@@ -17,6 +17,9 @@ node server.js
 
 ## 📲 Установка на iPhone
 
+**Готовый `.ipa` собирается в GitHub Actions** (`.github/workflows/main.yml`): Actions → **iOS Release** → Artifacts → скачать `RobRun-unsigned-ipa` → подписать своим Apple ID (Sideloadly/AltStore/Xcode). С секретами подписи собирается и готовый подписанный `.ipa`.
+
+
 1. Открой игру в **Safari** (по HTTPS-адресу деплоя).
 2. **«Поделиться» ⤴️ → «На экран „Домой“»**.
 3. Запускай с иконки 🏃 — на весь экран, с заставкой, одиночный режим работает офлайн.

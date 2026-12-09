@@ -847,7 +847,8 @@ function netHost(){
   }catch(e){}
   const saved=localStorage.getItem('rrm_server');
   if(saved)return saved;
-  if(/^https?:$/.test(location.protocol))return location.host;
+  // внутри нативной обёртки (Capacitor) хоста игры нет — нужен внешний сервер
+  if(/^https?:$/.test(location.protocol)&&!/app\.robrun\.mobile/.test(location.host))return location.host;
   return DEFAULT_NET_SERVER;
 }
 

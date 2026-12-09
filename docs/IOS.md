@@ -22,7 +22,49 @@
 
 ---
 
-## Вариант B — App Store / TestFlight (нативная сборка, Capacitor)
+## Вариант B — GitHub Actions: готовый `.ipa` без Mac ⭐⭐
+
+Workflow `.github/workflows/main.yml` уже настроен: на каждый push в `main` или `arena/**` он на macOS-раннере собирает настоящий **`.ipa`**.
+
+1. Открой вкладку **Actions → iOS Release → последний запуск**.
+2. Внизу в разделе **Artifacts** скачай:
+   - **`RobRun-unsigned-ipa`** — неподписанное приложение (`RobRun-unsigned-1.0.0-bN.ipa` + инструкция);
+   - **`RobRun-signed-ipa`** — если добавил секреты подписи (см. ниже).
+3. Подпиши своим Apple ID и установи:
+
+| Способ | Что делать |
+|---|---|
+| **Sideloadly** (Windows/Mac) | Перетащи `.ipa`, введи Apple ID, Start. Приложение появится на iPhone. |
+| **AltStore / SideStore** | Установка по Wi-Fi, подпись тем же Apple ID. |
+| **Xcode** (Mac) | Devices → перетащи `.ipa` на iPhone (нужен твой Team в Signing). |
+| **Apple Configurator 2** (Mac) | Add → Apps. |
+
+4. На iPhone: **Настройки → Основные → VPN и управление устройством → Доверять разработчику**.
+
+> Бесплатный Apple ID: подпись живёт 7 дней, потом приложение нужно переподписать (Sideloadly делает это в один клик). Платный аккаунт разработчика — 1 год.
+
+### Подписанная сборка прямо в Actions (секреты)
+
+Добавь в **Settings → Secrets and variables → Actions**:
+
+| Секрет | Что это |
+|---|---|
+| `BUILD_CERTIFICATE_BASE64` | твой сертификат `.p12` в base64: `base64 -i cert.p12 \| pbcopy` |
+| `P12_PASSWORD` | пароль от `.p12` |
+| `PROVISIONING_PROFILE_BASE64` | профиль `.mobileprovision` в base64: `base64 -i profile.mobileprovision \| pbcopy` |
+| `TEAM_ID` | Team ID из Apple Developer (10 символов) |
+| `PROVISIONING_PROFILE_NAME` | имя профиля (как в Xcode → Signing) |
+| `BUNDLE_ID` | `com.robrun.mobile` (по умолчанию) |
+| `EXPORT_METHOD` | `development` / `ad-hoc` / `app-store` (по умолчанию `development`) |
+| `KEYCHAIN_PASSWORD` | любой пароль для временного keychain |
+
+После этого появится job **«Сборка подписанного IPA»**, а в артефактах — готовый `.ipa` для установки (development/ad-hoc) или для Transporter → App Store Connect (app-store).
+
+> Если секретов нет — workflow соберёт только неподписанный `.ipa` и не упадёт.
+
+---
+
+## Вариант C — App Store / TestFlight (нативная сборка, Capacitor)
 
 Нужно: **Mac**, **Xcode 15+**, аккаунт **Apple Developer Program** (99 $/год). Собрать и подписать `.ipa` можно только с ними — из этой среды подпись невозможна.
 
@@ -72,7 +114,7 @@ npx cap sync ios            # после любых изменений в index.
 
 ---
 
-## Вариант C — PWABuilder (быстрый `.ipa` без Xcode)
+## Вариант D — PWABuilder (быстрый `.ipa` без Xcode)
 
 1. Задеплой игру на HTTPS-хостинг.
 2. Открой [pwabuilder.com](https://www.pwabuilder.com), вставь адрес игры.
@@ -90,4 +132,5 @@ npx cap sync ios            # после любых изменений в index.
 - [x] Мобильное управление свайпами и кнопками, пауза при сворачивании
 - [x] Чат и сетевой режим, одиночный режим для владельца
 - [x] `capacitor.config.json` + `npm run build:web` для нативной сборки
-- [ ] Аккаунт Apple Developer и подпись (нужны твои данные, Mac и Xcode)
+- [x] GitHub Actions workflow — собирает `.ipa` на macOS-раннере
+- [ ] Подпись Apple ID / Apple Developer (нужны твои данные)

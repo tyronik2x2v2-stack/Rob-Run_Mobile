@@ -1,0 +1,281 @@
+name: iOS Release
+
+run-name: iOS build · ${{ github.ref_name }} · #${{ github.run_number }}
+
+on:
+  push:
+    branches:
+      - main
+      - 'arena/**'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Версия приложения (CFBundleShortVersionString)'
+        required: true
+        default: '1.0.0'
+
+concurrency:
+  group: ios-release-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  MARKETING_VERSION: ${{ inputs.version || '1.0.0' }}
+
+jobs:
+  # ------------------------------------------------------------------
+  # 1. Сборка НЕПОДПИСАННОГО .ipa — качаешь и подписываешь своим сертификатом
+  # ------------------------------------------------------------------
+  unsigned:
+    name: Сборка IPA (без подписи)
+    runs-on: macos-14
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Установка зависимостей
+        run: npm install --no-audit --no-fund
+
+      - name: Веб-ассеты → www/
+        run: npm run build:web
+
+      - name: Capacitor
+        run: |
+          npm install --no-save @capacitor/cli@6 @capacitor/core@6 @capacitor/ios@6
+          npx cap add ios
+
+      - name: Иконка, заставка, Info.plist
+        run: bash scripts/ios-patch.sh
+
+      - name: CocoaPods
+        working-directory: ios/App
+        run: pod install
+
+      - name: Xcode archive без подписи
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -workspace ios/App/App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/RobRun.xcarchive" \
+            MARKETING_VERSION="$MARKETING_VERSION" \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            DEVELOPMENT_TEAM="" \
+            archive
+
+      - name: Собрать .ipa
+        run: |
+          APP="$RUNNER_TEMP/RobRun.xcarchive/Products/Applications/App.app"
+          test -d "$APP" || { echo "❌ App.app не собран"; exit 1; }
+          NAME="RobRun-unsigned-${MARKETING_VERSION}-b${GITHUB_RUN_NUMBER}"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry "$NAME.ipa" Payload
+          rm -rf Payload
+          ls -lh "$NAME.ipa"
+          echo "IPA_NAME=$NAME" >> "$GITHUB_ENV"
+
+      - name: Инструкция по установке
+        run: |
+          cat > INSTALL.txt <<'TXT'
+          ROB RUN MOBILE — неподписанный .ipa
+          ===================================
+          1. Скачай RobRun-unsigned-*.ipa из артефакта сборки.
+          2. Подпиши своим Apple ID / сертификатом:
+             • Sideloadly (Windows/Mac) — самый простой: перетащи .ipa,
+               введи Apple ID, нажми Start. Приложение установится на iPhone.
+             • AltStore / SideStore — установка по Wi-Fi.
+             • Xcode → Devices: перетащи .ipa на подключённый iPhone
+               (нужен твой Team в Signing).
+             • macOS: Apple Configurator 2 → Add → Apps.
+          3. На iPhone: Настройки → Основные → VPN и управление устройством →
+             Доверять разработчику.
+          ВАЖНО: без подписи iOS не установит приложение — подпись обязательна.
+          TXT
+
+      - name: Артефакт
+        uses: actions/upload-artifact@v4
+        with:
+          name: RobRun-unsigned-ipa
+          path: |
+            ${{ env.IPA_NAME }}.ipa
+            INSTALL.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Итог
+        run: |
+          {
+            echo "## ✅ Неподписанный IPA готов"
+            echo ""
+            echo "**Файл:** \`${{ env.IPA_NAME }}.ipa\`"
+            echo "**Версия:** $MARKETING_VERSION (build ${{ github.run_number }})"
+            echo ""
+            echo "Скачай архив **RobRun-unsigned-ipa** в разделе Artifacts ниже"
+            echo "и подпиши своим Apple ID через Sideloadly / AltStore / Xcode."
+            echo ""
+            echo "Хочешь готовый подписанный .ipa? Добавь секреты (см. docs/IOS.md) —"
+            echo "и вторая сборка **RobRun-signed-ipa** соберётся автоматически."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # ------------------------------------------------------------------
+  # 2. Проверка: есть ли секреты для подписи
+  # ------------------------------------------------------------------
+  check-signing:
+    name: Проверка секретов подписи
+    runs-on: ubuntu-latest
+    outputs:
+      has: ${{ steps.check.outputs.has }}
+    steps:
+      - id: check
+        env:
+          CERT: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
+          PROFILE: ${{ secrets.PROVISIONING_PROFILE_BASE64 }}
+        run: |
+          if [ -n "$CERT" ] && [ -n "$PROFILE" ]; then
+            echo "has=true" >> "$GITHUB_OUTPUT"
+            echo "🔐 Секреты подписи найдены — будет подписанная сборка"
+          else
+            echo "has=false" >> "$GITHUB_OUTPUT"
+            echo "ℹ️ Секретов подписи нет — собираем только неподписанный .ipa"
+          fi
+
+  # ------------------------------------------------------------------
+  # 3. Подписанная сборка (если добавлены секреты)
+  # ------------------------------------------------------------------
+  signed:
+    name: Сборка подписанного IPA
+    needs: [unsigned, check-signing]
+    if: needs.check-signing.outputs.has == 'true'
+    runs-on: macos-14
+    timeout-minutes: 60
+    env:
+      BUNDLE_ID: ${{ secrets.BUNDLE_ID || 'com.robrun.mobile' }}
+      EXPORT_METHOD: ${{ secrets.EXPORT_METHOD || 'development' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Зависимости и веб-ассеты
+        run: |
+          npm install --no-audit --no-fund
+          npm run build:web
+          npm install --no-save @capacitor/cli@6 @capacitor/core@6 @capacitor/ios@6
+          npx cap add ios
+          bash scripts/ios-patch.sh
+
+      - name: CocoaPods
+        working-directory: ios/App
+        run: pod install
+
+      - name: Импорт сертификата и профиля
+        env:
+          CERT_B64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.P12_PASSWORD }}
+          PROFILE_B64: ${{ secrets.PROVISIONING_PROFILE_BASE64 }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD || 'rob-run-ci' }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN="$RUNNER_TEMP/build.keychain-db"
+          echo -n "$CERT_B64" | python3 -c "import base64,sys;sys.stdout.buffer.write(base64.b64decode(sys.stdin.read()))" > "$RUNNER_TEMP/cert.p12"
+          echo -n "$PROFILE_B64" | python3 -c "import base64,sys;sys.stdout.buffer.write(base64.b64decode(sys.stdin.read()))" > "$RUNNER_TEMP/profile.mobileprovision"
+
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          cp "$RUNNER_TEMP/profile.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/ci.mobileprovision"
+
+      - name: Xcode archive с подписью
+        env:
+          TEAM_ID: ${{ secrets.TEAM_ID }}
+          PROFILE_NAME: ${{ secrets.PROVISIONING_PROFILE_NAME }}
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -workspace ios/App/App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/RobRun.xcarchive" \
+            MARKETING_VERSION="$MARKETING_VERSION" \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
+            DEVELOPMENT_TEAM="$TEAM_ID" \
+            CODE_SIGN_STYLE=Manual \
+            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
+            archive
+
+      - name: Экспорт .ipa
+        env:
+          TEAM_ID: ${{ secrets.TEAM_ID }}
+          PROFILE_NAME: ${{ secrets.PROVISIONING_PROFILE_NAME }}
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>${EXPORT_METHOD}</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>teamID</key><string>${TEAM_ID}</string>
+            <key>stripSwiftSymbols</key><true/>
+            <key>compileBitcode</key><false/>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>${BUNDLE_ID}</key><string>${PROFILE_NAME}</string>
+            </dict>
+          </dict>
+          </plist>
+          PLIST
+          mkdir -p "$RUNNER_TEMP/export"
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/RobRun.xcarchive" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist"
+          mkdir -p signed
+          cp "$RUNNER_TEMP/export"/*.ipa signed/ 2>/dev/null || cp -R "$RUNNER_TEMP/export" signed/files
+          ls -lh signed || true
+
+      - name: Артефакт
+        uses: actions/upload-artifact@v4
+        with:
+          name: RobRun-signed-ipa
+          path: signed/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Итог
+        run: |
+          {
+            echo "## 🔐 Подписанный IPA готов"
+            echo ""
+            echo "Метод экспорта: \`$EXPORT_METHOD\` · Bundle ID: \`$BUNDLE_ID\`"
+            echo ""
+            echo "Скачай артефакт **RobRun-signed-ipa** и установи:"
+            echo "- **development / ad-hoc** — через Apple Configurator 2 (Mac) или Xcode → Devices;"
+            echo "- **app-store** — загрузи в App Store Connect через Transporter."
+          } >> "$GITHUB_STEP_SUMMARY"
