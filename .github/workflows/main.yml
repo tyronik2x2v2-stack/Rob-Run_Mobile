@@ -407,28 +407,45 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Скачать артефакт прошлого прогона
+      - name: Найти и скачать IPA
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ vars.IPA_RUN_ID || '48342450972' }}
+          RUN_ID: ${{ vars.IPA_RUN_ID }}
         run: |
           set -euo pipefail
-          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" -n RobRun-unsigned-ipa -D artefact
-          ls -lh artefact
+          RUN="${RUN_ID:-}"
+          if [ -z "$RUN" ]; then
+            echo "Ищу последний прогон с артефактом…"
+            for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/runs?per_page=25" --jq '.workflow_runs[] | select(.path==".github/workflows/main.yml") | .id'); do
+              n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" --jq '[.artifacts[] | select(.name|startswith("RobRun-unsigned-ipa"))] | length' 2>/dev/null || echo 0)
+              if [ "$n" != "0" ] && [ -n "$n" ]; then RUN="$id"; echo "Беру прогон $id"; break; fi
+            done
+          fi
+          test -n "$RUN" || { echo "❌ Не нашёл артефактов"; exit 1; }
+          gh run download "$RUN" --repo "$GITHUB_REPOSITORY" -D artefact
+          find artefact -type f | head -n 20
 
       - name: Опубликовать релиз
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          IPA=$(find artefact -name '*.ipa' | head -n1)
+          test -n "$IPA" || { echo "❌ IPA не найден"; exit 1; }
+          ls -lh "$IPA"
           TAG="v$(node -p "require('./package.json').version")"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" artefact/*.ipa artefact/INSTALL.txt --clobber --repo "$GITHUB_REPOSITORY"
+            gh release upload "$TAG" "$IPA" --clobber --repo "$GITHUB_REPOSITORY"
             gh release edit "$TAG" --notes-file docs/RELEASE-NOTES.md --repo "$GITHUB_REPOSITORY"
+            for old in $(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | select(.name|endswith(".ipa")) | .name'); do
+              if [ "$old" != "$(basename "$IPA")" ]; then
+                gh release delete-asset "$TAG" "$old" -y --repo "$GITHUB_REPOSITORY" || true
+              fi
+            done
           else
-            gh release create "$TAG" artefact/*.ipa artefact/INSTALL.txt \
+            gh release create "$TAG" "$IPA" \
               --title "Rob Run Mobile $TAG — копы и грабители" \
               --notes-file docs/RELEASE-NOTES.md \
               --repo "$GITHUB_REPOSITORY"
           fi
-          echo "### ✅ Релиз $TAG опубликован" >> "$GITHUB_STEP_SUMMARY"
+          echo "### ✅ Релиз $TAG обновлён: $(basename "$IPA")" >> "$GITHUB_STEP_SUMMARY"
