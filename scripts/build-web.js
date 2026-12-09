@@ -36,7 +36,7 @@ const versionInfo = {
   version: pkg.version,
   build: Number(process.env.GITHUB_RUN_NUMBER || 0) || Date.now(),
   updated: new Date().toISOString().slice(0, 10),
-  notes: 'Копы и грабители: ограбления, аресты, тюрьма, боты и сетевой режим.'
+  notes: 'Looty Bay 3.1: реальные 3D-модели города и анимированные персонажи, настоящие звуки, стрельба, погони.'
 };
 fs.writeFileSync(path.join(out, 'version.json'), JSON.stringify(versionInfo, null, 2));
 console.log(`🔖 версия ${versionInfo.version} (build ${versionInfo.build})`);

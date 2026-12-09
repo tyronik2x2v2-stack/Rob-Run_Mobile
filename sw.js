@@ -1,21 +1,36 @@
 // Rob Run Mobile — service worker: офлайн-кэш игры
-const VERSION = 'rrm-v3.0.1';
+const VERSION = 'rrm-v3.1.0';
 const CORE = [
   './',
   './index.html',
   './manifest.webmanifest',
   './vendor/three.min.js',
   './vendor/GLTFLoader.js',
+  './vendor/SkeletonUtils.js',
   './js/game.js',
   './version.json',
   './icons/icon-180.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './assets/splash-1170x2532.png',
-  './assets/models/characters/char-a.glb',
-  './assets/models/characters/char-b.glb',
+  './assets/models/humans/Soldier.glb',
+  './assets/models/humans/Xbot.glb',
+  './assets/models/city2/banco.glb',
+  './assets/models/city2/hotel.glb',
+  './assets/models/city2/mercado.glb',
+  './assets/models/city2/loja_esquina.glb',
+  './assets/models/city2/posto_recarga.glb',
+  './assets/models/city2/predio_alto.glb',
+  './assets/models/city2/predio_apartamentos.glb',
+  './assets/models/city2/carro.glb',
+  './assets/models/city2/taxi.glb',
+  './assets/models/city2/onibus.glb',
+  './assets/models/city2/caminhao.glb',
   './assets/models/cars/police.glb',
-  './assets/models/cars/van.glb'
+  './assets/audio/city.ogg',
+  './assets/audio/gunshot.wav',
+  './assets/audio/punch.wav',
+  './assets/audio/coin.ogg'
 ];
 
 self.addEventListener('install', (e) => {

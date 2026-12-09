@@ -82,7 +82,10 @@ jobs:
           npm run build:web
           N=$(find www/assets/models -name '*.glb' | wc -l | tr -d ' ')
           echo "GLB-моделей в сборке: $N"
-          test "$N" -ge 18 || { echo "❌ 3D-модели не попали в www"; exit 1; }
+          test "$N" -ge 40 || { echo "❌ 3D-модели не попали в www"; exit 1; }
+          A=$(find www/assets/audio -type f \( -name '*.ogg' -o -name '*.wav' \) | wc -l | tr -d ' ')
+          echo "Звуковых файлов в сборке: $A"
+          test "$A" -ge 8 || { echo "❌ звуки не попали в www"; exit 1; }
 
       - name: iOS-проект
         run: npx cap add ios && bash scripts/ios-patch.sh
@@ -113,7 +116,9 @@ jobs:
           NAME="RobRun-unsigned-${MARKETING_VERSION}-b${GITHUB_RUN_NUMBER}"
           M=$(find "$APP" -path '*assets/models*' -name '*.glb' | wc -l | tr -d ' ')
           echo "GLB внутри App.app: $M"
-          test "$M" -ge 18 || { echo "❌ в .app нет 3D-моделей"; exit 1; }
+          test "$M" -ge 40 || { echo "❌ в .app нет 3D-моделей"; exit 1; }
+          A2=$(find "$APP" -path '*assets/audio*' -type f \( -name '*.ogg' -o -name '*.wav' \) | wc -l | tr -d ' ')
+          test "$A2" -ge 8 || { echo "❌ в .app нет звуков"; exit 1; }
           mkdir Payload && cp -R "$APP" Payload/
           zip -qry "$NAME.ipa" Payload && rm -rf Payload
           ls -lh "$NAME.ipa"

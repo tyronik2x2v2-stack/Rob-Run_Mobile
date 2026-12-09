@@ -111,7 +111,7 @@ HTTPS обязателен для установки PWA на iPhone и для `
 Игра **только портретная**: `manifest.webmanifest` → `"orientation": "portrait"`, iOS `Info.plist` — только `UIInterfaceOrientationPortrait`
 (ставится `scripts/ios-patch.sh`), в браузере при альбомной ориентации показывается экран «Поверни телефон» и игра ставится на паузу.
 
-## 🎮 Как играть (v3.0.0 — Looty Bay)
+## 🎮 Как играть (v3.1.0 — Looty Bay)
 
 Это мобильная версия по мотивам **ROB RUN** (Kefir, Steam): третье лицо, маска, ограбления и полиция.
 
