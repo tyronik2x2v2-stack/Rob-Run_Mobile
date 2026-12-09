@@ -32,3 +32,5 @@
 Хочешь готовый подписанный `.ipa`? Добавь секреты `BUILD_CERTIFICATE_BASE64`, `P12_PASSWORD`,
 `PROVISIONING_PROFILE_BASE64`, `TEAM_ID`, `PROVISIONING_PROFILE_NAME` в Settings → Secrets → Actions
 (подробно в `docs/IOS.md`) — соберётся `RobRun-signed-ipa`.
+
+_Сборка 2.1.0: PWA + обновлённый `.ipa` (см. ассеты релиза)._

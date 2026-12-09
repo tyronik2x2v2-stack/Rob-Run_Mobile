@@ -78,7 +78,11 @@ jobs:
         run: npm ci --no-audit --no-fund --prefer-offline
 
       - name: Веб-ассеты
-        run: npm run build:web
+        run: |
+          npm run build:web
+          N=$(find www/assets/models -name '*.glb' | wc -l | tr -d ' ')
+          echo "GLB-моделей в сборке: $N"
+          test "$N" -ge 18 || { echo "❌ 3D-модели не попали в www"; exit 1; }
 
       - name: iOS-проект
         run: npx cap add ios && bash scripts/ios-patch.sh
@@ -107,6 +111,9 @@ jobs:
           APP="$RUNNER_TEMP/RobRun.xcarchive/Products/Applications/App.app"
           test -d "$APP" || { echo "❌ нет App.app"; exit 1; }
           NAME="RobRun-unsigned-${MARKETING_VERSION}-b${GITHUB_RUN_NUMBER}"
+          M=$(find "$APP" -path '*assets/models*' -name '*.glb' | wc -l | tr -d ' ')
+          echo "GLB внутри App.app: $M"
+          test "$M" -ge 18 || { echo "❌ в .app нет 3D-моделей"; exit 1; }
           mkdir Payload && cp -R "$APP" Payload/
           zip -qry "$NAME.ipa" Payload && rm -rf Payload
           ls -lh "$NAME.ipa"
