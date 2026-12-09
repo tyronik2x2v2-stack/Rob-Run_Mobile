@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Rob Run Mobile",
+  "name": "Rob Run Mobile — Looty Bay",
   "short_name": "Rob Run",
-  "description": "3D-игра про полицейских и грабителей: ограбь банк, уйди от погони или арестуй банду.",
+  "description": "Rob Run Mobile — криминальная песочница Looty Bay: маска, ограбления, скупщик, полиция и аресты.",
   "lang": "ru",
   "dir": "ltr",
   "start_url": "./",

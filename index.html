@@ -12,7 +12,7 @@
 <meta name="x5-orientation" content="portrait">
 <meta name="format-detection" content="telephone=no">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="description" content="Rob Run Mobile — 3D-игра про полицейских и грабителей: ограбь банк и убеги или арестуй банду.">
+<meta name="description" content="Rob Run Mobile — криминальная песочница Looty Bay: грабь магазины и банк, уходи от полиции, сдавай куш скупщику.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
 <link rel="apple-touch-icon" sizes="192x192" href="icons/icon-192.png">
@@ -20,265 +20,238 @@
 <link rel="apple-touch-icon" sizes="512x512" href="icons/icon-512.png">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)" href="assets/splash-1125x2436.png">
 <link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)" href="assets/splash-1170x2532.png">
-<link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3)" href="assets/splash-1179x2556.png">
-<link rel="apple-touch-startup-image" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3)" href="assets/splash-1284x2778.png">
-<link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3)" href="assets/splash-1290x2796.png">
-<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3)" href="assets/splash-1242x2688.png">
-<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2)" href="assets/splash-828x1792.png">
-<link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2)" href="assets/splash-750x1334.png">
-<link rel="apple-touch-startup-image" media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2)" href="assets/splash-2048x2732.png">
-<title>Rob Run Mobile — полицейские и грабители</title>
-<script src="vendor/three.min.js"></script>
-<script>window.THREE||document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"><\/script>')</script>
+<title>Rob Run Mobile — Looty Bay</title>
 <style>
-*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{width:100%;height:100%;overflow:hidden;background:#0b1026;font-family:'Segoe UI',system-ui,-apple-system,Roboto,Arial,sans-serif;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none}
-#game{position:fixed;inset:0}
-canvas{display:block}
-.hidden{display:none!important}
-/* ---------- HUD ---------- */
-#hud{position:fixed;top:0;left:0;right:0;z-index:20;pointer-events:none;padding:calc(8px + env(safe-area-inset-top)) 10px 8px}
-#hudTop{display:flex;align-items:flex-start;gap:8px}
-.roleChip{background:rgba(10,14,35,.8);border:1px solid rgba(255,255,255,.2);border-radius:12px;padding:7px 11px;font-size:12px;font-weight:900;letter-spacing:.5px;backdrop-filter:blur(6px);line-height:1.15}
-.roleChip small{display:block;font-size:9px;letter-spacing:2px;opacity:.7;font-weight:700}
-.roleChip.cop{background:linear-gradient(135deg,rgba(37,99,235,.9),rgba(59,130,246,.7));border-color:#93c5fd}
-.roleChip.robber{background:linear-gradient(135deg,rgba(127,29,29,.9),rgba(239,68,68,.7));border-color:#fca5a5}
-.pills{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
-.pill{background:rgba(10,14,35,.72);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:6px 10px;font-size:13px;font-weight:800;backdrop-filter:blur(6px);white-space:nowrap}
-.pill b{color:#ffd23f}
-.pill .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#22c55e;margin-right:5px;box-shadow:0 0 8px #22c55e}
-.iconBtn{pointer-events:auto;background:rgba(10,14,35,.78);border:1px solid rgba(255,255,255,.22);color:#fff;border-radius:12px;width:42px;height:42px;font-size:18px;cursor:pointer;backdrop-filter:blur(6px)}
-.iconBtn:active{transform:scale(.93)}
-#objective{margin-top:8px;text-align:center;font-size:12px;font-weight:800;color:#fde68a;text-shadow:0 2px 6px #000;pointer-events:none;opacity:.95}
-#staminaWrap{margin:7px auto 0;width:min(220px,55%);height:7px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.2);border-radius:999px;overflow:hidden}
-#staminaBar{height:100%;width:100%;background:linear-gradient(90deg,#22c55e,#a3e635);transition:width .1s}
-/* ---------- Action hint / progress ---------- */
-#actionHint{position:fixed;left:50%;bottom:calc(190px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:21;background:rgba(5,8,25,.82);border:1px solid rgba(255,255,255,.25);border-radius:14px;padding:8px 14px;text-align:center;pointer-events:none;min-width:160px;backdrop-filter:blur(6px)}
-#actionHintText{font-size:13px;font-weight:900;letter-spacing:.4px}
-#actionProgress{margin-top:6px;height:8px;border-radius:999px;background:rgba(255,255,255,.16);overflow:hidden}
-#actionProgress i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffd23f,#f97316);border-radius:999px;transition:width .05s linear}
-/* ---------- Controls ---------- */
-#controls{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;justify-content:space-between;align-items:flex-end;padding:10px 16px calc(16px + env(safe-area-inset-bottom));pointer-events:none}
-#stick{width:132px;height:132px;border-radius:50%;background:rgba(10,14,35,.45);border:2px solid rgba(255,255,255,.25);pointer-events:auto;position:relative;backdrop-filter:blur(4px);touch-action:none}
-#knob{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#93c5fd,#2563eb);box-shadow:0 4px 14px rgba(0,0,0,.5);border:2px solid rgba(255,255,255,.55)}
-#rightPad{display:flex;align-items:flex-end;gap:12px;pointer-events:auto}
-.roundBtn{width:86px;height:86px;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:rgba(15,23,52,.65);color:#fff;font-size:34px;font-weight:900;backdrop-filter:blur(8px);box-shadow:0 6px 18px rgba(0,0,0,.45);cursor:pointer;display:flex;align-items:center;justify-content:center;line-height:1;touch-action:none}
-.roundBtn.small{width:58px;height:58px;font-size:24px;margin-bottom:14px}
-.roundBtn:active,.roundBtn.on{background:rgba(56,189,248,.55);transform:scale(.94)}
-#actionBtn.ready{border-color:#ffd23f;box-shadow:0 0 22px rgba(255,210,63,.65)}
-#actionBtn.copReady{border-color:#60a5fa;box-shadow:0 0 22px rgba(96,165,250,.7)}
-#chatBtn{position:fixed;right:14px;bottom:calc(184px + env(safe-area-inset-bottom));z-index:25;width:54px;height:54px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:linear-gradient(135deg,#2563eb,#06b6d4);font-size:24px;cursor:pointer;box-shadow:0 8px 20px rgba(0,0,0,.5)}
-#chatBtn .badge{position:absolute;top:-4px;right:-4px;background:#ef4444;color:#fff;font-size:11px;font-weight:900;min-width:20px;height:20px;border-radius:999px;display:flex;align-items:center;justify-content:center;padding:0 5px}
-/* ---------- Chat ---------- */
-#chatPanel{position:fixed;right:0;bottom:0;z-index:30;width:min(380px,100vw);height:min(62vh,520px);height:min(62dvh,520px);background:rgba(8,12,30,.95);border-left:1px solid rgba(255,255,255,.15);border-top:1px solid rgba(255,255,255,.15);display:flex;flex-direction:column;backdrop-filter:blur(12px);border-radius:18px 0 0 0;box-shadow:-10px 0 30px rgba(0,0,0,.5)}
-#chatHead{display:flex;align-items:center;gap:8px;padding:12px;border-bottom:1px solid rgba(255,255,255,.12)}
-#chatHead b{font-size:15px}
-#chatHead span{font-size:12px;color:#94a3b8}
-#chatClose{margin-left:auto;background:rgba(255,255,255,.1);border:none;color:#fff;width:34px;height:34px;border-radius:10px;font-size:16px;cursor:pointer}
-#playersBar{display:flex;gap:6px;padding:8px 12px;overflow-x:auto;border-bottom:1px solid rgba(255,255,255,.08)}
-.chip{flex:0 0 auto;font-size:11px;font-weight:800;padding:5px 9px;border-radius:999px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.15)}
-#chatMsgs{flex:1;overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:7px}
-.msg{font-size:13px;line-height:1.35;background:rgba(255,255,255,.07);padding:7px 10px;border-radius:12px;max-width:92%}
-.msg .who{font-weight:900;margin-right:6px}
-.msg.sys{background:rgba(250,204,21,.14);color:#fde68a;text-align:center;align-self:center;font-size:12px}
-.msg .time{font-size:10px;color:#94a3b8;margin-left:6px}
-#chatForm{display:flex;gap:8px;padding:10px;border-top:1px solid rgba(255,255,255,.12)}
-#chatInput{flex:1;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);color:#fff;border-radius:12px;padding:11px 12px;font-size:14px;outline:none;user-select:text;-webkit-user-select:text}
-#chatInput:focus{border-color:#38bdf8}
-#chatSend{background:linear-gradient(135deg,#2563eb,#06b6d4);border:none;color:#fff;font-weight:900;border-radius:12px;padding:0 16px;cursor:pointer}
-/* ---------- Overlays ---------- */
-.overlay{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;padding:16px;background:radial-gradient(ellipse at 50% 30%,rgba(37,99,235,.35),rgba(5,8,25,.93) 70%)}
-.card{width:min(470px,100%);max-height:92vh;overflow-y:auto;background:rgba(10,15,40,.9);border:1px solid rgba(255,255,255,.16);border-radius:24px;padding:22px 20px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.6);backdrop-filter:blur(14px)}
-.gameTitle{font-size:clamp(34px,9vw,52px);font-weight:900;line-height:.95;letter-spacing:1px;text-shadow:0 4px 0 #1e3a8a,0 8px 24px rgba(0,0,0,.6)}
-.gameTitle span{color:#ffd23f}
-.gameSub{margin-top:6px;color:#7dd3fc;font-weight:800;letter-spacing:4px;font-size:12px}
-.tagline{margin:12px 0 4px;color:#cbd5e1;font-size:14px;line-height:1.5}
-label.lbl{display:block;text-align:left;font-size:12px;font-weight:800;letter-spacing:1px;color:#94a3b8;margin:16px 0 6px}
-#nickInput{width:100%;background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.2);color:#fff;border-radius:14px;padding:13px 14px;font-size:17px;font-weight:800;outline:none;text-align:center;user-select:text;-webkit-user-select:text}
-#nickInput:focus{border-color:#ffd23f}
-.colors{display:flex;gap:8px;justify-content:center;margin-top:4px}
-.swatch{width:38px;height:38px;border-radius:50%;border:3px solid transparent;cursor:pointer;box-shadow:0 4px 10px rgba(0,0,0,.4)}
-.swatch.sel{border-color:#fff;transform:scale(1.15)}
-.roles{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:4px}
-.roleCard{border-radius:14px;border:2px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);padding:10px 6px;cursor:pointer;color:#fff;font-family:inherit}
-.roleCard .ic{font-size:26px;display:block}
-.roleCard b{display:block;font-size:12px;margin-top:4px}
-.roleCard.sel{border-color:#ffd23f;background:rgba(255,210,63,.16)}
-.modeBtn{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:none;cursor:pointer;color:#fff;border-radius:16px;padding:14px 16px;margin-top:10px;font-family:inherit}
-.modeBtn .ic{font-size:28px}
-.modeBtn b{display:block;font-size:17px}
-.modeBtn small{display:block;font-size:12px;opacity:.85;margin-top:2px}
-.modeBtn:active{transform:scale(.98)}
-#btnSolo{background:linear-gradient(135deg,#16a34a,#22c55e)}
-#btnNet{background:linear-gradient(135deg,#2563eb,#06b6d4)}
-#btnInstall{background:linear-gradient(135deg,#7c3aed,#a855f7)}
-#netStatus{margin-top:10px;font-size:12px;font-weight:700;color:#94a3b8;min-height:16px}
-#srvRow{display:flex;gap:8px;margin-top:10px}
-#srvInput{flex:1;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.25);color:#fff;border-radius:12px;padding:10px 12px;font-size:13px;outline:none;user-select:text;-webkit-user-select:text}
-#srvInput:focus{border-color:#38bdf8}
-#srvSave{background:rgba(56,189,248,.3);border:1px solid rgba(56,189,248,.6);color:#fff;border-radius:12px;padding:0 14px;font-weight:900;cursor:pointer}
-.linkBtn{pointer-events:auto;margin-top:8px;background:none;border:none;color:#7dd3fc;font-size:12px;font-weight:800;text-decoration:underline;cursor:pointer}
-.howto{margin-top:16px;text-align:left;background:rgba(255,255,255,.06);border-radius:14px;padding:12px 14px;font-size:13px;line-height:1.7;color:#e2e8f0}
-.howto b{color:#ffd23f}
-.bigScore{font-size:48px;font-weight:900;color:#ffd23f;line-height:1}
-.statGrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:14px 0}
-.stat{background:rgba(255,255,255,.07);border-radius:14px;padding:10px 6px}
-.stat b{display:block;font-size:20px}
-.stat span{font-size:11px;color:#94a3b8;font-weight:700}
-.btnRow{display:flex;gap:10px;margin-top:14px}
-.btnRow button{flex:1;border:none;border-radius:14px;padding:14px;font-size:16px;font-weight:900;color:#fff;cursor:pointer;font-family:inherit}
-#btnRestart{background:linear-gradient(135deg,#f59e0b,#ef4444)}
-#btnMenu{background:rgba(255,255,255,.14)}
-#board{display:flex;flex-direction:column;gap:6px;margin:12px 0;text-align:left}
-.row{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.07);border-radius:12px;padding:9px 11px;font-size:14px}
-.row.me{background:rgba(255,210,63,.16);border:1px solid rgba(255,210,63,.4)}
-.row .pos{width:20px;font-weight:900;color:#94a3b8}
-.row .nm{flex:1;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.row .sc{font-weight:900;color:#ffd23f}
-#countdown{position:fixed;inset:0;z-index:35;display:flex;align-items:center;justify-content:center;font-size:110px;font-weight:900;color:#ffd23f;text-shadow:0 6px 0 #000;pointer-events:none}
-#updateBar{position:fixed;left:50%;top:calc(78px + env(safe-area-inset-top));transform:translateX(-50%);z-index:45;background:linear-gradient(135deg,#f59e0b,#ef4444);border:none;color:#fff;font-weight:900;font-size:13px;padding:11px 18px;border-radius:999px;cursor:pointer;box-shadow:0 8px 24px rgba(239,68,68,.5);white-space:nowrap;font-family:inherit}
-#updateBar:active{transform:translateX(-50%) scale(.96)}
-#toast{position:fixed;top:110px;left:50%;transform:translateX(-50%);z-index:36;background:rgba(0,0,0,.78);padding:10px 18px;border-radius:999px;font-weight:800;font-size:14px;pointer-events:none;transition:opacity .3s}
-#jailBar{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:38;text-align:center;pointer-events:none}
-#jailBar .big{font-size:72px;line-height:1}
-#jailBar .txt{font-size:18px;font-weight:900;margin-top:8px;text-shadow:0 2px 8px #000}
-#jailBar .sub{font-size:13px;color:#fca5a5;margin-top:4px;font-weight:800}
-.floaty{position:fixed;z-index:24;font-weight:900;font-size:18px;color:#86efac;text-shadow:0 2px 6px #000;pointer-events:none;animation:fly 1.1s ease-out forwards}
-@keyframes fly{to{transform:translateY(-46px);opacity:0}}
-#rotate{position:fixed;inset:0;z-index:70;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#050817;color:#fff;text-align:center;padding:20px}
-#rotate .rotIcon{font-size:64px;animation:rot 1.6s ease-in-out infinite}
-#rotate b{font-size:20px}
-#rotate span{font-size:13px;color:#94a3b8}
-@keyframes rot{0%,100%{transform:rotate(90deg)}50%{transform:rotate(0)}}
-#loader{position:fixed;inset:0;z-index:65;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(5,8,25,.94);color:#fff;font-weight:800}
-#loader .spin{width:52px;height:52px;border-radius:50%;border:5px solid rgba(255,255,255,.15);border-top-color:#ffd23f;animation:spin .9s linear infinite}
-#loader .bar{width:min(240px,60vw);height:8px;background:rgba(255,255,255,.15);border-radius:999px;overflow:hidden}
-#loader .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#22c55e,#ffd23f)}
-@keyframes spin{to{transform:rotate(360deg)}}
-@media (max-width:520px){
- .roleChip{font-size:11px;padding:6px 9px}
- .pill{font-size:11px;padding:5px 8px}
- .roundBtn{width:78px;height:78px;font-size:30px}
- .roundBtn.small{width:54px;height:54px;font-size:22px}
- #stick{width:118px;height:118px}
- #chatPanel{width:100vw;height:58vh;border-radius:18px 18px 0 0}
-}
+  :root{
+    --bg:#0a0d18; --panel:rgba(9,13,24,.82); --line:rgba(255,255,255,.12);
+    --yellow:#ffd23f; --green:#39d98a; --red:#ff5c5c; --blue:#5b8cff; --muted:#93a1b5;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:#fff;
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
+  #game{position:fixed;inset:0}
+  #game canvas{display:block;width:100%;height:100%}
+  .hidden{display:none!important}
+
+  /* ---------- меню ---------- */
+  #menu{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
+    padding:24px;background:radial-gradient(120% 80% at 50% 0%,#17233f 0%,#0a0d18 60%,#05070f 100%);text-align:center}
+  .logo{font-size:clamp(42px,14vw,64px);font-weight:900;letter-spacing:2px;line-height:.9;
+    text-shadow:0 6px 30px rgba(255,210,63,.35)}
+  .logo span{color:var(--yellow)}
+  .logo small{display:block;font-size:12px;letter-spacing:6px;color:var(--muted);margin-top:8px;font-weight:700}
+  .tag{margin:0;color:var(--muted);font-size:13px;letter-spacing:.5px}
+  #nameIn{width:min(280px,80vw);padding:13px 16px;border-radius:12px;border:1px solid var(--line);
+    background:rgba(255,255,255,.06);color:#fff;font-size:16px;text-align:center;outline:none}
+  #nameIn:focus{border-color:var(--yellow)}
+  .menuBtns{display:flex;flex-direction:column;gap:10px;width:min(300px,84vw)}
+  button{font-family:inherit;cursor:pointer;border:0}
+  .primary,.ghost{padding:15px 18px;border-radius:14px;font-size:16px;font-weight:800;letter-spacing:.3px}
+  .primary{background:linear-gradient(180deg,#ffe066,#ffc21a);color:#1a1205;box-shadow:0 10px 26px rgba(255,196,26,.25)}
+  .ghost{background:rgba(255,255,255,.08);color:#fff;border:1px solid var(--line)}
+  .hint{max-width:340px;font-size:12px;line-height:1.5;color:var(--muted)}
+  .ver{position:absolute;bottom:14px;left:0;right:0;font-size:11px;color:#5b6b82;text-align:center}
+  #muteBtn{position:absolute;top:14px;right:14px;width:42px;height:42px;border-radius:12px;background:rgba(255,255,255,.08);color:#fff;font-size:18px}
+
+  /* ---------- HUD ---------- */
+  #hud{position:fixed;inset:0;z-index:12;pointer-events:none}
+  #miniWrap{position:absolute;top:calc(10px + env(safe-area-inset-top));left:10px;width:104px;height:104px;
+    border-radius:14px;overflow:hidden;background:rgba(6,10,20,.62);border:1px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.35)}
+  #minimap{width:100%;height:100%;display:block}
+  #compass{position:absolute;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+    min-width:74px;padding:5px 10px;border-radius:10px;background:rgba(6,10,20,.6);border:1px solid var(--line);
+    font-size:12px;font-weight:800;letter-spacing:1px;text-align:center;color:#dfe7f3}
+  #topRight{position:absolute;top:calc(10px + env(safe-area-inset-top));right:10px;text-align:right}
+  #money{font-size:24px;font-weight:900;color:var(--yellow);text-shadow:0 2px 10px rgba(0,0,0,.6);line-height:1}
+  #stars{font-size:14px;letter-spacing:2px;color:#ff5c5c;margin-top:3px;height:16px}
+  #roleLbl{font-size:11px;font-weight:800;letter-spacing:1px;color:var(--muted);margin-top:2px}
+  #timer{font-size:12px;color:#cfd8e6;margin-top:3px;font-weight:700}
+  #bagWrap{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(188px + env(safe-area-inset-bottom));width:190px;text-align:center}
+  .bagLbl{font-size:10px;letter-spacing:1.5px;color:var(--muted);font-weight:800;margin-bottom:4px}
+  .bagBar{height:9px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden;border:1px solid rgba(255,255,255,.1)}
+  .bagBar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#39d98a,#a3e635);transition:width .2s}
+  #prompt{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(214px + env(safe-area-inset-bottom));
+    display:flex;align-items:center;gap:8px;padding:9px 14px;border-radius:12px;background:rgba(6,10,20,.8);
+    border:1px solid rgba(255,210,63,.35);font-size:13px;font-weight:800;white-space:nowrap}
+  #promptKey{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 6px;
+    border-radius:7px;background:var(--yellow);color:#1a1205;font-size:13px}
+  #promptProg{position:absolute;left:0;bottom:0;height:3px;width:0;background:var(--yellow);border-radius:0 0 12px 12px}
+  #jailBar{position:absolute;top:38%;left:50%;transform:translateX(-50%);padding:12px 20px;border-radius:14px;
+    background:rgba(20,8,8,.86);border:1px solid rgba(255,92,92,.5);color:#ffd7d7;font-weight:800;font-size:15px;text-align:center}
+  #toast{position:absolute;left:50%;top:22%;transform:translateX(-50%);padding:9px 16px;border-radius:12px;
+    background:rgba(6,10,20,.9);border:1px solid var(--line);font-size:13px;font-weight:700;white-space:nowrap;opacity:0;transition:opacity .2s}
+  #toast.show{opacity:1}
+
+  /* ---------- управление ---------- */
+  #controls{position:fixed;inset:0;z-index:14;pointer-events:none}
+  #stick{position:absolute;left:18px;bottom:calc(22px + env(safe-area-inset-bottom));width:124px;height:124px;border-radius:50%;
+    background:radial-gradient(circle at 50% 50%,rgba(255,255,255,.10),rgba(255,255,255,.04));
+    border:1px solid var(--line);pointer-events:auto;touch-action:none}
+  #knob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;
+    background:linear-gradient(180deg,#f6f8ff,#c8d2e6);box-shadow:0 6px 16px rgba(0,0,0,.4)}
+  #keys{position:absolute;right:14px;bottom:calc(20px + env(safe-area-inset-bottom));display:grid;
+    grid-template-columns:repeat(3,64px);grid-template-rows:repeat(2,64px);gap:10px;pointer-events:none}
+  .cbtn{width:64px;height:64px;border-radius:50%;background:rgba(12,18,32,.82);border:1px solid var(--line);
+    color:#fff;font-size:24px;display:flex;align-items:center;justify-content:center;pointer-events:auto;
+    box-shadow:0 8px 20px rgba(0,0,0,.35);transition:transform .08s,background .15s}
+  .cbtn:active{transform:scale(.94)}
+  .cbtn.on{background:rgba(255,210,63,.9);color:#1a1205}
+  .cbtn.big{width:78px;height:78px;font-size:30px;background:linear-gradient(180deg,#ffe066,#ffc21a);color:#1a1205;
+    border:0;grid-column:3;grid-row:1/span 2;align-self:center;justify-self:end}
+  #btnSprint{grid-column:2;grid-row:2}
+  #btnMask{grid-column:1;grid-row:1}
+  #btnCar{grid-column:2;grid-row:1}
+  #btnSiren{grid-column:1;grid-row:2;display:none}
+  #chatBtn{position:absolute;left:18px;bottom:calc(158px + env(safe-area-inset-bottom));width:46px;height:46px;border-radius:14px;
+    background:rgba(12,18,32,.8);border:1px solid var(--line);color:#fff;font-size:20px;pointer-events:auto}
+  #pauseBtn{position:absolute;right:14px;top:calc(112px + env(safe-area-inset-top));width:42px;height:42px;border-radius:12px;
+    background:rgba(12,18,32,.8);border:1px solid var(--line);color:#fff;font-size:16px;pointer-events:auto}
+
+  /* ---------- чат ---------- */
+  #chat{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:20;
+    background:rgba(6,10,20,.94);border:1px solid var(--line);border-radius:16px;padding:10px;max-height:52vh;
+    display:flex;flex-direction:column;gap:8px}
+  #chatHead{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--muted)}
+  #chatHead b{color:#fff;font-size:13px}
+  #chatClose{width:32px;height:32px;border-radius:9px;background:rgba(255,255,255,.1);color:#fff;font-size:14px}
+  #chatMsgs{overflow-y:auto;display:flex;flex-direction:column;gap:6px;font-size:12.5px;line-height:1.35;max-height:34vh}
+  #chatMsgs div{word-break:break-word}
+  #chatForm{display:flex;gap:8px}
+  #chatIn{flex:1;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.07);color:#fff;font-size:14px;outline:none}
+  #chatSend{padding:0 16px;border-radius:10px;background:var(--yellow);color:#1a1205;font-weight:900}
+
+  /* ---------- оверлеи ---------- */
+  .overlay{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:14px;padding:24px;background:rgba(4,7,15,.9);text-align:center}
+  .overlay h2{margin:0;font-size:26px;letter-spacing:.5px}
+  .overlay p{margin:0;color:var(--muted);font-size:13px;line-height:1.5;max-width:330px}
+  .stats{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:6px 0}
+  .stat{min-width:96px;padding:12px;border-radius:14px;background:rgba(255,255,255,.06);border:1px solid var(--line)}
+  .stat b{display:block;font-size:20px;color:var(--yellow)}
+  .stat span{font-size:10px;letter-spacing:1px;color:var(--muted);text-transform:uppercase}
+  #endBtns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+
+  #loader{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+    background:rgba(5,8,25,.96);color:#fff;font-weight:800}
+  #loader .spin{width:52px;height:52px;border-radius:50%;border:5px solid rgba(255,255,255,.15);border-top-color:var(--yellow);animation:spin .9s linear infinite}
+  #loader .bar{width:min(240px,60vw);height:8px;background:rgba(255,255,255,.15);border-radius:999px;overflow:hidden}
+  #loader .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#39d98a,var(--yellow))}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  #rotate{position:fixed;inset:0;z-index:70;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;
+    background:#050817;color:#fff;text-align:center;padding:20px}
+  #rotate .rotIcon{font-size:64px;animation:rot 1.6s ease-in-out infinite}
+  #rotate b{font-size:20px}
+  #rotate span{font-size:13px;color:var(--muted)}
+  @keyframes rot{0%,100%{transform:rotate(90deg)}50%{transform:rotate(0)}}
+
+  #updateBar{position:fixed;left:10px;right:10px;top:calc(8px + env(safe-area-inset-top));z-index:50;
+    padding:10px 14px;border-radius:12px;background:linear-gradient(90deg,#ffd23f,#ffa62b);color:#1a1205;
+    font-size:13px;font-weight:900;text-align:center;text-decoration:none}
+  #countdown{position:fixed;inset:0;z-index:35;display:flex;align-items:center;justify-content:center;
+    font-size:22vw;font-weight:900;color:#fff;text-shadow:0 10px 40px rgba(0,0,0,.7);pointer-events:none}
 </style>
 </head>
 <body>
 <div id="game"></div>
 
-<!-- HUD -->
-<div id="hud" class="hidden">
-  <div id="hudTop">
-    <div class="roleChip" id="roleChip">🦹 ГРАБИТЕЛЬ<small>ТВОЯ РОЛЬ</small></div>
-    <div class="pills">
-      <div class="pill">💰 <b id="moneyVal">0</b></div>
-      <div class="pill">🎒 <b id="carryVal">0</b></div>
-      <div class="pill">⏱ <b id="timerVal">2:30</b></div>
-      <div class="pill"><span class="dot"></span><b id="onlineVal">1</b></div>
-      <button class="iconBtn" id="soundBtn" title="Звук">🔊</button>
-      <button class="iconBtn" id="pauseBtn" title="Пауза">⏸</button>
-    </div>
-  </div>
-  <div id="objective">Ограбь банк и унеси деньги в фургон</div>
-  <div id="staminaWrap"><div id="staminaBar"></div></div>
+<div id="rotate" class="hidden">
+  <div class="rotIcon">📱</div>
+  <b>Поверни телефон вертикально</b>
+  <span>Rob Run Mobile работает в портретном режиме</span>
 </div>
 
-<div id="actionHint" class="hidden"><span id="actionHintText">ГРАБИТЬ</span><div id="actionProgress"><i></i></div></div>
+<div id="loader" class="hidden">
+  <div class="spin"></div>
+  <b id="loadText">Загрузка Looty Bay…</b>
+  <div class="bar"><i id="loadBar"></i></div>
+</div>
 
-<!-- Controls -->
+<div id="menu">
+  <div class="logo">ROB<span>RUN</span><small>MOBILE · LOOTY BAY</small></div>
+  <p class="tag">Надень маску — и город твой. Сними — и ты обычный прохожий.</p>
+  <input id="nameIn" maxlength="14" placeholder="Твой ник" autocomplete="off">
+  <div class="menuBtns">
+    <button id="btnSolo" class="primary">▶ Войти в город</button>
+    <button id="btnOnline" class="ghost">🌐 Онлайн-сервер</button>
+    <button id="btnInstall" class="ghost" style="display:none">📲 Установить приложение</button>
+  </div>
+  <div class="hint">
+    Джойстик — идти · свайп по экрану — камера · 🎭 — маска (грабитель)
+    · ✊ — ограбить / арестовать / сдать куш · 🚗 — машина
+  </div>
+  <div class="ver">v3.0.0 · <span id="verLbl">3.0.0</span></div>
+  <button id="muteBtn">🔊</button>
+</div>
+
+<div id="hud" class="hidden">
+  <div id="miniWrap"><canvas id="minimap" width="220" height="220"></canvas></div>
+  <div id="compass"><span id="compassTxt">N</span></div>
+  <div id="topRight">
+    <div id="money">$0</div>
+    <div id="stars"></div>
+    <div id="roleLbl">ПРОХОЖИЙ</div>
+    <div id="timer">7:00</div>
+  </div>
+  <div id="bagWrap">
+    <div class="bagLbl">ГРУЗ <b id="bagTxt">0 / 2000</b></div>
+    <div class="bagBar"><i id="bagFill"></i></div>
+  </div>
+  <div id="prompt" class="hidden">
+    <b id="promptKey">✊</b><span id="promptTxt">Ограбить</span>
+    <i id="promptProg"></i>
+  </div>
+  <div id="jailBar" class="hidden">ТЫ АРЕСТОВАН · 8</div>
+  <div id="toast"></div>
+</div>
+
 <div id="controls" class="hidden">
   <div id="stick"><div id="knob"></div></div>
-  <div id="rightPad">
-    <button class="roundBtn small" id="sprintBtn">🏃</button>
-    <button class="roundBtn" id="actionBtn">✊</button>
+  <button id="chatBtn">💬</button>
+  <button id="pauseBtn">⏸</button>
+  <div id="keys">
+    <button id="btnMask" class="cbtn">🎭</button>
+    <button id="btnCar" class="cbtn">🚗</button>
+    <button id="btnSiren" class="cbtn">🚨</button>
+    <button id="btnSprint" class="cbtn">🏃</button>
+    <button id="btnAction" class="cbtn big">✊</button>
   </div>
 </div>
 
-<button id="chatBtn" class="hidden">💬<span class="badge hidden" id="chatBadge">0</span></button>
-<div id="chatPanel" class="hidden">
-  <div id="chatHead"><b>💬 Чат</b><span id="chatModeLbl">одиночный режим</span><button id="chatClose">✕</button></div>
-  <div id="playersBar"></div>
+<div id="chat" class="hidden">
+  <div id="chatHead"><b>💬 Чат Looty Bay</b><span id="chatModeLbl">одиночный режим</span><button id="chatClose">✕</button></div>
   <div id="chatMsgs"></div>
-  <form id="chatForm"><input id="chatInput" maxlength="120" placeholder="Написать сообщение…" autocomplete="off"><button id="chatSend" type="submit">➤</button></form>
+  <form id="chatForm"><input id="chatIn" maxlength="90" placeholder="Сообщение…" autocomplete="off"><button id="chatSend" type="submit">➤</button></form>
 </div>
 
-<!-- Menu -->
-<div class="overlay" id="menu">
-  <div class="card">
-    <div class="gameTitle">ROB <span>RUN</span></div>
-    <div class="gameSub">M O B I L E</div>
-    <p class="tagline">Город поделён на две банды: <b style="color:#fca5a5">грабители</b> чистят банк и магазины,<br><b style="color:#93c5fd">полиция</b> ловит их и сажает в тюрьму.</p>
-
-    <label class="lbl">ТВОЯ РОЛЬ</label>
-    <div class="roles" id="roles">
-      <button class="roleCard sel" data-role="robber"><span class="ic">🦹</span><b>ГРАБИТЕЛЬ</b></button>
-      <button class="roleCard" data-role="cop"><span class="ic">👮</span><b>ПОЛИЦЕЙСКИЙ</b></button>
-      <button class="roleCard" data-role="random"><span class="ic">🎲</span><b>СЛУЧАЙНО</b></button>
-    </div>
-
-    <label class="lbl">ТВОЙ НИК</label>
-    <input id="nickInput" maxlength="14" value="Игрок" placeholder="Придумай ник">
-    <label class="lbl">ЦВЕТ</label>
-    <div class="colors" id="colors"></div>
-
-    <button class="modeBtn" id="btnSolo"><span class="ic">🏃</span><span><b>ОДИНОЧНЫЙ РЕЖИМ</b><small>Для владельца · офлайн · с ботами-грабителями и копами</small></span></button>
-    <button class="modeBtn" id="btnInstall" style="display:none"><span class="ic">📲</span><span><b>УСТАНОВИТЬ ПРИЛОЖЕНИЕ</b><small>Добавить иконку на домашний экран</small></span></button>
-    <button class="modeBtn" id="btnNet"><span class="ic">🌐</span><span><b>ИГРА ПО СЕТИ</b><small>Живые копы и грабители · чат · нужен сервер</small></span></button>
-    <div id="netStatus"></div>
-    <button class="linkBtn" id="srvToggle">⚙️ адрес сетевого сервера</button>
-    <div id="srvRow" class="hidden">
-      <input id="srvInput" placeholder="например: rob-run.up.railway.app" autocomplete="off" spellcheck="false">
-      <button id="srvSave">OK</button>
-    </div>
-
-    <div class="howto" id="installTip" style="display:none;background:rgba(56,189,248,.16);border:1px solid rgba(56,189,248,.45)">
-      📲 <b>Установить на iPhone:</b> Safari → «Поделиться» <b>⤴️</b> → «На экран „Домой“».
-    </div>
-    <div class="howto">
-      <b>Как играть:</b> джойстик — идти, 🏃 — бежать (тратит выносливость), ✊ — ограбить / арестовать.<br>
-      🦹 <b>Грабитель:</b> подойди к банку или магазину, держи ✊ — греби деньги и неси их в зелёный фургон.<br>
-      👮 <b>Коп:</b> догони грабителя и держи ✊ рядом — он поедет в тюрьму.<br>
-      ⏱ Раунд 2:30. Побеждает тот, у кого больше денег у банды копов / у банды грабителей.
-    </div>
-    <button class="linkBtn" id="updateCheck">🔄 проверить обновления</button>
-    <div style="margin-top:6px;font-size:11px;color:#64748b;font-weight:700">ROB RUN MOBILE · <span id="verLabel">v2.0.0</span> · полицейские и грабители</div>
+<div id="pauseOv" class="overlay hidden">
+  <h2>Пауза</h2>
+  <p>Looty Bay ждёт. Копы тоже.</p>
+  <div class="menuBtns">
+    <button id="btnResume" class="primary">▶ Продолжить</button>
+    <button id="btnQuit" class="ghost">🏠 В меню</button>
   </div>
 </div>
 
-<!-- Round results -->
-<div class="overlay hidden" id="gameover">
-  <div class="card">
-    <div style="font-size:40px" id="resultIcon">🏁</div>
-    <div class="gameTitle" style="font-size:30px">РАУНД <span>ОКОНЧЕН</span></div>
-    <div class="bigScore" id="finalScore">0</div>
-    <div style="font-size:12px;color:#94a3b8;font-weight:800;margin-top:2px" id="finalCaption">ЗАРАБОТАНО</div>
-    <div id="board"></div>
-    <div class="btnRow"><button id="btnMenu2">МЕНЮ</button><button id="btnRestart">↻ ЕЩЁ РАУНД</button></div>
+<div id="endOv" class="overlay hidden">
+  <h2 id="endTitle">Рейд окончен</h2>
+  <p id="endSub">Город закрыт, всех ждёт пересчёт.</p>
+  <div class="stats">
+    <div class="stat"><b id="endMoney">$0</b><span>куш</span></div>
+    <div class="stat"><b id="endLoot">$0</b><span>украдено</span></div>
+    <div class="stat"><b id="endArrests">0</b><span>арестов</span></div>
+    <div class="stat"><b id="endDays">0</b><span>дней срока</span></div>
+  </div>
+  <div id="endBtns">
+    <button id="btnAgain" class="primary">▶ Ещё рейд</button>
+    <button id="btnMenu" class="ghost">🏠 В меню</button>
   </div>
 </div>
 
-<!-- Pause -->
-<div class="overlay hidden" id="pauseOv">
-  <div class="card"><div class="gameTitle" style="font-size:32px">ПАУЗА</div>
-    <div class="btnRow"><button id="btnResume">▶ ПРОДОЛЖИТЬ</button><button id="btnQuit">В МЕНЮ</button></div>
-  </div>
-</div>
-
-<!-- Jail -->
-<div id="jailBar" class="hidden">
-  <div class="big">🚔</div>
-  <div class="txt">ТЫ В ТЮРЬМЕ</div>
-  <div class="sub" id="jailSub">5…</div>
-</div>
-
-<button id="updateBar" class="hidden">🔥 Доступно обновление — нажми, чтобы обновить</button>
-<div id="rotate" class="hidden"><div class="rotIcon">📱</div><b>Поверни телефон вертикально</b><span>Игра работает в портретном режиме</span></div>
-<div id="loader" class="hidden"><div class="spin"></div><b id="loadText">Загрузка моделей…</b><div class="bar"><i id="loadBar"></i></div></div>
 <div id="countdown" class="hidden">3</div>
-<div id="toast" class="hidden"></div>
+<a id="updateBar" class="hidden" href="#" target="_blank" rel="noopener">🔥 Доступно обновление</a>
 
+<script src="vendor/three.min.js"></script>
 <script src="vendor/GLTFLoader.js"></script>
 <script src="js/game.js"></script>
 </body>
