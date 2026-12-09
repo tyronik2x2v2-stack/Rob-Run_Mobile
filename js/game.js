@@ -843,7 +843,10 @@ function executeInteraction(it) {
   }
 }
 
-function useAction() { input.action = true; }
+function useAction() {
+  input.action = true;
+  if (!input.holdPointer) setTimeout(() => { if (!input.holdPointer) input.action = false; }, 220);
+}
 function releaseAction() { input.action = false; }
 
 /* ---------------- боты ---------------- */
@@ -1305,11 +1308,12 @@ function setupUi() {
   };
 
   const action = $('btnAction');
-  action.addEventListener('touchstart', (e) => { e.preventDefault(); useAction(); }, { passive: false });
-  action.addEventListener('touchend', (e) => { e.preventDefault(); releaseAction(); }, { passive: false });
-  action.addEventListener('mousedown', useAction);
-  action.addEventListener('mouseup', releaseAction);
-  action.addEventListener('mouseleave', releaseAction);
+  action.addEventListener('touchstart', (e) => { e.preventDefault(); input.holdPointer = true; useAction(); }, { passive: false });
+  action.addEventListener('touchend', (e) => { e.preventDefault(); input.holdPointer = false; releaseAction(); }, { passive: false });
+  action.addEventListener('touchcancel', () => { input.holdPointer = false; releaseAction(); });
+  action.addEventListener('mousedown', () => { input.holdPointer = true; useAction(); });
+  action.addEventListener('mouseup', () => { input.holdPointer = false; releaseAction(); });
+  action.addEventListener('mouseleave', () => { input.holdPointer = false; releaseAction(); });
 
   $('btnSprint').addEventListener('touchstart', (e) => { e.preventDefault(); input.sprint = true; }, { passive: false });
   $('btnSprint').addEventListener('touchend', (e) => { e.preventDefault(); input.sprint = false; }, { passive: false });
@@ -1356,7 +1360,7 @@ function setupUi() {
 }
 
 /* ---------------- автообновление ---------------- */
-const APP_VERSION = '3.0.0';
+const APP_VERSION = '3.0.1';
 function cmpVer(a, b) {
   const pa = String(a || '0').split('.').map((n) => parseInt(n, 10) || 0);
   const pb = String(b || '0').split('.').map((n) => parseInt(n, 10) || 0);
