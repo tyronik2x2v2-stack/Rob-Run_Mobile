@@ -1,0 +1,56 @@
+name: Publish IPA from run
+
+# Публикует уже собранный .ipa из другого прогона (без macOS-раннера).
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'ID прогона, где лежит артефакт ipa-*'
+        required: true
+      tag:
+        description: 'Тег релиза (например v3.1.0)'
+        required: true
+      title:
+        description: 'Заголовок релиза'
+        required: false
+        default: 'Rob Run Mobile'
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Скачать артефакт из прогона
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          pattern: ipa-*
+          merge-multiple: true
+
+      - name: Опубликовать релиз
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+          TITLE: ${{ inputs.title }}
+        run: |
+          set -euo pipefail
+          IPA=$(ls -t ./*.ipa 2>/dev/null | head -n1)
+          test -n "$IPA" || { echo "❌ ipa не найден"; exit 1; }
+          ls -lh "$IPA"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$IPA" INSTALL.txt --clobber
+            gh release edit "$TAG" --notes-file docs/RELEASE-NOTES.md --title "$TITLE"
+            for old in $(gh release view "$TAG" --json assets --jq '.assets[] | select(.name|endswith(".ipa")) | .name'); do
+              if [ "$old" != "$(basename "$IPA")" ]; then gh release delete-asset "$TAG" "$old" -y || true; fi
+            done
+          else
+            gh release create "$TAG" "$IPA" INSTALL.txt \
+              --title "$TITLE" --notes-file docs/RELEASE-NOTES.md
+          fi
+          echo "### ✅ $TAG ← $(basename "$IPA")" >> "$GITHUB_STEP_SUMMARY"
