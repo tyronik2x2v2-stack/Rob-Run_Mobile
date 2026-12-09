@@ -1,6 +1,15 @@
 name: iOS Release
 
-run-name: iOS build · ${{ github.ref_name }} · #${{ github.run_number }}
+run-name: iOS · ${{ github.ref_name }} · #${{ github.run_number }}
+
+# ------------------------------------------------------------------
+#  Быстрая сборка .ipa для iPhone без подписи.
+#  • matrix из двух macOS-раннеров — кто первый освободился, тот и собрал
+#  • релиз публикуется сразу, как только появился первый артефакт
+#    (не ждём «отстающих» раннеров)
+#  • [publish] в сообщении коммита — мгновенная публикация последнего .ipa
+#  • [release] — собрать и обновить релиз версии из package.json
+# ------------------------------------------------------------------
 
 on:
   push:
@@ -12,71 +21,74 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Версия приложения (CFBundleShortVersionString)'
+        description: 'Версия приложения'
         required: true
-        default: '1.0.0'
+        default: '2.0.0'
 
 concurrency:
-  group: ios-release-${{ github.ref }}
+  group: ios-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 env:
-  MARKETING_VERSION: ${{ inputs.version || '1.0.0' }}
+  MARKETING_VERSION: ${{ inputs.version || '2.0.0' }}
 
 jobs:
   # ------------------------------------------------------------------
-  # 1. Сборка НЕПОДПИСАННОГО .ipa — качаешь и подписываешь своим сертификатом
+  # 1. Сборка неподписанного .ipa
   # ------------------------------------------------------------------
   unsigned:
-    name: Сборка IPA (${{ matrix.os }})
+    name: IPA (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-13, macos-15, macos-latest]
+        os: [macos-latest, macos-15]
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Версия приложения
+      - name: Версия
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            echo "MARKETING_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+            V="${GITHUB_REF_NAME#v}"
           else
-            echo "MARKETING_VERSION=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
+            V="$(node -p "require('./package.json').version")"
           fi
-          echo "Версия: $MARKETING_VERSION"
+          echo "MARKETING_VERSION=$V" >> "$GITHUB_ENV"
+          echo "Версия: $V"
 
-      - name: Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: '20'
+          cache: 'npm'
 
-      - name: Установка зависимостей
-        run: npm install --no-audit --no-fund
+      - name: Кэш CocoaPods
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cocoapods
+            ~/Library/Caches/CocoaPods
+          key: pods-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: pods-${{ runner.os }}-
 
-      - name: Веб-ассеты → www/
+      - name: Зависимости
+        run: npm ci --no-audit --no-fund --prefer-offline
+
+      - name: Веб-ассеты
         run: npm run build:web
 
-      - name: Capacitor
-        run: |
-          npm install --no-save @capacitor/cli@6 @capacitor/core@6 @capacitor/ios@6
-          npx cap add ios
-
-      - name: Иконка, заставка, Info.plist
-        run: bash scripts/ios-patch.sh
+      - name: iOS-проект
+        run: npx cap add ios && bash scripts/ios-patch.sh
 
       - name: CocoaPods
         working-directory: ios/App
-        run: pod install
+        run: pod install --silent
 
-      - name: Xcode archive без подписи
+      - name: Сборка (без подписи)
         run: |
-          set -o pipefail
           xcodebuild \
             -workspace ios/App/App.xcworkspace \
             -scheme App \
@@ -86,70 +98,47 @@ jobs:
             -archivePath "$RUNNER_TEMP/RobRun.xcarchive" \
             MARKETING_VERSION="$MARKETING_VERSION" \
             CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGN_ENTITLEMENTS="" \
-            DEVELOPMENT_TEAM="" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" CODE_SIGN_ENTITLEMENTS="" DEVELOPMENT_TEAM="" \
             archive
 
-      - name: Собрать .ipa
+      - name: Упаковать .ipa
         run: |
           APP="$RUNNER_TEMP/RobRun.xcarchive/Products/Applications/App.app"
-          test -d "$APP" || { echo "❌ App.app не собран"; exit 1; }
+          test -d "$APP" || { echo "❌ нет App.app"; exit 1; }
           NAME="RobRun-unsigned-${MARKETING_VERSION}-b${GITHUB_RUN_NUMBER}"
-          mkdir -p Payload
-          cp -R "$APP" Payload/
-          zip -qry "$NAME.ipa" Payload
-          rm -rf Payload
+          mkdir Payload && cp -R "$APP" Payload/
+          zip -qry "$NAME.ipa" Payload && rm -rf Payload
           ls -lh "$NAME.ipa"
           echo "IPA_NAME=$NAME" >> "$GITHUB_ENV"
 
-      - name: Инструкция по установке
+      - name: Памятка
         run: |
           cat > INSTALL.txt <<'TXT'
           ROB RUN MOBILE — неподписанный .ipa
           ===================================
-          1. Скачай RobRun-unsigned-*.ipa из артефакта сборки.
-          2. Подпиши своим Apple ID / сертификатом:
-             • Sideloadly (Windows/Mac) — самый простой: перетащи .ipa,
-               введи Apple ID, нажми Start. Приложение установится на iPhone.
-             • AltStore / SideStore — установка по Wi-Fi.
-             • Xcode → Devices: перетащи .ipa на подключённый iPhone
-               (нужен твой Team в Signing).
-             • macOS: Apple Configurator 2 → Add → Apps.
-          3. На iPhone: Настройки → Основные → VPN и управление устройством →
+          1. Скачай RobRun-unsigned-*.ipa.
+          2. Подпиши своим Apple ID:
+             • Sideloadly (Windows/Mac) — .ipa + Apple ID → Start;
+             • AltStore / SideStore;
+             • Xcode → Devices → перетащи .ipa на iPhone;
+             • Apple Configurator 2 → Add → Apps.
+          3. iPhone: Настройки → Основные → VPN и управление устройством →
              Доверять разработчику.
-          ВАЖНО: без подписи iOS не установит приложение — подпись обязательна.
+          Без подписи iOS приложение не установит.
           TXT
 
-      - name: Артефакт
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: RobRun-unsigned-ipa-${{ matrix.os }}
+          name: ipa-${{ matrix.os }}
           path: |
             ${{ env.IPA_NAME }}.ipa
             INSTALL.txt
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Итог
-        run: |
-          {
-            echo "## ✅ IPA готов"
-            echo ""
-            echo "**Файл:** \`${{ env.IPA_NAME }}.ipa\`"
-            echo "**Версия:** $MARKETING_VERSION (build ${{ github.run_number }})"
-            echo ""
-            echo "Скачай архив **RobRun-unsigned-ipa** в разделе Artifacts ниже"
-            echo "и подпиши своим Apple ID через Sideloadly / AltStore / Xcode."
-            echo ""
-            echo "Хочешь готовый подписанный .ipa? Добавь секреты (см. docs/IOS.md) —"
-            echo "и вторая сборка **RobRun-signed-ipa** соберётся автоматически."
-          } >> "$GITHUB_STEP_SUMMARY"
+          if-no-files-found: ignore
+          retention-days: 14
 
   # ------------------------------------------------------------------
-  # 2. Проверка: есть ли секреты для подписи
+  # 2. Есть ли секреты подписи
   # ------------------------------------------------------------------
   check-signing:
     name: Проверка секретов подписи
@@ -164,21 +153,19 @@ jobs:
         run: |
           if [ -n "$CERT" ] && [ -n "$PROFILE" ]; then
             echo "has=true" >> "$GITHUB_OUTPUT"
-            echo "🔐 Секреты подписи найдены — будет подписанная сборка"
           else
             echo "has=false" >> "$GITHUB_OUTPUT"
-            echo "ℹ️ Секретов подписи нет — собираем только неподписанный .ipa"
           fi
 
   # ------------------------------------------------------------------
   # 3. Подписанная сборка (если добавлены секреты)
   # ------------------------------------------------------------------
   signed:
-    name: Сборка подписанного IPA
+    name: Подписанный IPA
     needs: [unsigned, check-signing]
     if: needs.check-signing.outputs.has == 'true'
-    runs-on: macos-13
-    timeout-minutes: 60
+    runs-on: macos-latest
+    timeout-minutes: 30
     env:
       BUNDLE_ID: ${{ secrets.BUNDLE_ID || 'com.robrun.mobile' }}
       EXPORT_METHOD: ${{ secrets.EXPORT_METHOD || 'development' }}
@@ -188,20 +175,20 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
+          cache: 'npm'
 
       - name: Зависимости и веб-ассеты
         run: |
-          npm install --no-audit --no-fund
+          npm ci --no-audit --no-fund --prefer-offline
           npm run build:web
-          npm install --no-save @capacitor/cli@6 @capacitor/core@6 @capacitor/ios@6
           npx cap add ios
           bash scripts/ios-patch.sh
 
       - name: CocoaPods
         working-directory: ios/App
-        run: pod install
+        run: pod install --silent
 
-      - name: Импорт сертификата и профиля
+      - name: Сертификат и профиль
         env:
           CERT_B64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
           CERT_PASSWORD: ${{ secrets.P12_PASSWORD }}
@@ -212,39 +199,28 @@ jobs:
           KEYCHAIN="$RUNNER_TEMP/build.keychain-db"
           echo -n "$CERT_B64" | python3 -c "import base64,sys;sys.stdout.buffer.write(base64.b64decode(sys.stdin.read()))" > "$RUNNER_TEMP/cert.p12"
           echo -n "$PROFILE_B64" | python3 -c "import base64,sys;sys.stdout.buffer.write(base64.b64decode(sys.stdin.read()))" > "$RUNNER_TEMP/profile.mobileprovision"
-
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
           security set-keychain-settings -lut 21600 "$KEYCHAIN"
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
           security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
           security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$CERT_PASSWORD" -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
-
           mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
           cp "$RUNNER_TEMP/profile.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/ci.mobileprovision"
 
-      - name: Xcode archive с подписью
+      - name: Archive
         env:
           TEAM_ID: ${{ secrets.TEAM_ID }}
           PROFILE_NAME: ${{ secrets.PROVISIONING_PROFILE_NAME }}
         run: |
-          set -o pipefail
-          xcodebuild \
-            -workspace ios/App/App.xcworkspace \
-            -scheme App \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
+          xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/RobRun.xcarchive" \
-            MARKETING_VERSION="$MARKETING_VERSION" \
-            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
-            PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
-            DEVELOPMENT_TEAM="$TEAM_ID" \
-            CODE_SIGN_STYLE=Manual \
-            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
-            archive
+            MARKETING_VERSION="$MARKETING_VERSION" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" DEVELOPMENT_TEAM="$TEAM_ID" \
+            CODE_SIGN_STYLE=Manual PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" archive
 
-      - name: Экспорт .ipa
+      - name: Export .ipa
         env:
           TEAM_ID: ${{ secrets.TEAM_ID }}
           PROFILE_NAME: ${{ secrets.PROVISIONING_PROFILE_NAME }}
@@ -252,150 +228,89 @@ jobs:
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
+          <plist version="1.0"><dict>
             <key>method</key><string>${EXPORT_METHOD}</string>
             <key>signingStyle</key><string>manual</string>
             <key>teamID</key><string>${TEAM_ID}</string>
+            <key>provisioningProfiles</key><dict><key>${BUNDLE_ID}</key><string>${PROFILE_NAME}</string></dict>
             <key>stripSwiftSymbols</key><true/>
-            <key>compileBitcode</key><false/>
-            <key>provisioningProfiles</key>
-            <dict>
-              <key>${BUNDLE_ID}</key><string>${PROFILE_NAME}</string>
-            </dict>
-          </dict>
-          </plist>
+          </dict></plist>
           PLIST
-          mkdir -p "$RUNNER_TEMP/export"
-          xcodebuild -exportArchive \
-            -archivePath "$RUNNER_TEMP/RobRun.xcarchive" \
-            -exportPath "$RUNNER_TEMP/export" \
-            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist"
           mkdir -p signed
-          cp "$RUNNER_TEMP/export"/*.ipa signed/ 2>/dev/null || cp -R "$RUNNER_TEMP/export" signed/files
-          ls -lh signed || true
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/RobRun.xcarchive" \
+            -exportPath signed -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist"
 
-      - name: Артефакт
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: RobRun-signed-ipa
-          path: signed/
+          name: ipa-signed
+          path: signed/*.ipa
           if-no-files-found: warn
-          retention-days: 30
-
-      - name: Итог
-        run: |
-          {
-            echo "## 🔐 Подписанный IPA готов"
-            echo ""
-            echo "Метод экспорта: \`$EXPORT_METHOD\` · Bundle ID: \`$BUNDLE_ID\`"
-            echo ""
-            echo "Скачай артефакт **RobRun-signed-ipa** и установи:"
-            echo "- **development / ad-hoc** — через Apple Configurator 2 (Mac) или Xcode → Devices;"
-            echo "- **app-store** — загрузи в App Store Connect через Transporter."
-          } >> "$GITHUB_STEP_SUMMARY"
 
   # ------------------------------------------------------------------
-  # 4. Публикация в GitHub Releases при пуше тега v* (например v1.0.0)
-  #    Релиз = одна ссылка, откуда .ipa качается без похода в Actions.
+  # 4. Публикация: ждём первый артефакт текущего прогона и сразу релизим.
+  #    Триггеры: тег v*, ветка с [release] в сообщении коммита.
   # ------------------------------------------------------------------
-  release:
+  publish:
     name: Публикация релиза
-    needs: [unsigned, check-signing]
-    if: always() && startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (startsWith(github.ref, 'refs/heads/') && contains(github.event.head_commit.message, '[release]'))
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
 
-      - name: Скачать собранный IPA
-        uses: actions/download-artifact@v4
-        with:
-          pattern: RobRun-unsigned-ipa-*
-          merge-multiple: true
-
-      - name: Опубликовать релиз
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REF_NAME: ${{ github.ref_name }}
-          BUILD: ${{ github.run_number }}
-        run: |
-          ls -lh
-          NOTES="$(cat <<'TXT'
-          ## 📱 Rob Run Mobile для iPhone — копы и грабители
-
-          Грабители чистят банк, копы их ловят — раунд 2:30, чат и сеть.
-
-          **Как установить (нужна подпись — iOS не ставит неподписанные приложения):**
-
-          1. Скачай `RobRun-unsigned-*.ipa` ниже.
-          2. Подпиши своим Apple ID:
-             - **Sideloadly** (Windows / Mac) — перетащи .ipa, введи Apple ID, Start;
-             - **AltStore / SideStore** — установка по Wi-Fi;
-             - **Xcode** (Mac) — Devices → перетащи .ipa на iPhone;
-             - **Apple Configurator 2** — Add → Apps.
-          3. iPhone: Настройки → Основные → VPN и управление устройством → Доверять разработчику.
-
-          Бесплатный Apple ID: подпись действует 7 дней, затем переподписать (Sideloadly — 1 клик).
-
-          **Хочешь подписанный .ipa прямо из CI?** Добавь секреты `BUILD_CERTIFICATE_BASE64`,
-          `P12_PASSWORD`, `PROVISIONING_PROFILE_BASE64`, `TEAM_ID`, `PROVISIONING_PROFILE_NAME`
-          в Settings → Secrets → Actions (подробно в `docs/IOS.md`) — появится сборка `RobRun-signed-ipa`.
-          TXT
-          )"
-          gh release create "$REF_NAME" ./*.ipa INSTALL.txt \
-            --title "Rob Run Mobile $REF_NAME" \
-            --notes "$NOTES" \
-            --repo "$GITHUB_REPOSITORY"
-
-  # ------------------------------------------------------------------
-  # 5. Публикация релиза из обычной сборки ветки.
-  #    Достаточно пуша с "[release]" в сообщении коммита.
-  # ------------------------------------------------------------------
-  release-branch:
-    name: Публикация релиза (branch)
-    needs: [unsigned]
-    if: always() && startsWith(github.ref, 'refs/heads/') && contains(github.event.head_commit.message, '[release]')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Скачать собранный IPA
-        uses: actions/download-artifact@v4
-        with:
-          pattern: RobRun-unsigned-ipa-*
-          merge-multiple: true
-
-      - name: Опубликовать релиз
+      - name: Ждать первый готовый .ipa
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          ls -lh
-          if ! ls ./*.ipa >/dev/null 2>&1; then
-            echo "⚠️ Ни один macOS-раннер не выдал артефакт — релиз не обновляю"
-            exit 0
-          fi
-          TAG="v$(node -p "require('./package.json').version")"
-          echo "Релиз: $TAG"
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" ./*.ipa INSTALL.txt --clobber --repo "$GITHUB_REPOSITORY"
-            gh release edit "$TAG" --notes-file docs/RELEASE-NOTES.md --repo "$GITHUB_REPOSITORY"
+          for i in $(seq 1 100); do
+            N=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '[.artifacts[] | select(.name|startswith("ipa-")) | select(.name!="ipa-signed")] | length' 2>/dev/null || echo 0)
+            if [ "$N" != "0" ] && [ -n "$N" ]; then
+              echo "Готово: $N артефакт(ов)"; exit 0
+            fi
+            sleep 15
+          done
+          echo "❌ За 25 минут никто не собрал — раннеры GitHub заняты"; exit 1
+
+      - name: Скачать
+        uses: actions/download-artifact@v4
+        with:
+          pattern: ipa-*
+          merge-multiple: true
+
+      - name: Опубликовать
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          IPA=$(ls -t ./*.ipa 2>/dev/null | head -n1)
+          test -n "$IPA" || { echo "❌ ipa не найден"; exit 1; }
+          ls -lh "$IPA"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            TAG="$GITHUB_REF_NAME"
           else
-            gh release create "$TAG" ./*.ipa INSTALL.txt \
+            TAG="v$(node -p "require('./package.json').version")"
+          fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$IPA" INSTALL.txt --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --notes-file docs/RELEASE-NOTES.md --repo "$GITHUB_REPOSITORY"
+            for old in $(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | select(.name|endswith(".ipa")) | .name'); do
+              if [ "$old" != "$(basename "$IPA")" ]; then
+                gh release delete-asset "$TAG" "$old" -y --repo "$GITHUB_REPOSITORY" || true
+              fi
+            done
+          else
+            gh release create "$TAG" "$IPA" INSTALL.txt \
               --title "Rob Run Mobile $TAG — копы и грабители" \
               --notes-file docs/RELEASE-NOTES.md \
-              --target "$GITHUB_SHA" \
               --repo "$GITHUB_REPOSITORY"
           fi
-          echo "### ✅ Релиз $TAG опубликован" >> "$GITHUB_STEP_SUMMARY"
+          echo "### ✅ $TAG ← $(basename "$IPA")" >> "$GITHUB_STEP_SUMMARY"
 
   # ------------------------------------------------------------------
-  # 6. Публикация релиза из уже готового артефакта (без macOS-раннера).
-  #    Триггер: "[publish]" в сообщении коммита. RUN_ID — прогон с .ipa.
+  # 5. Мгновенная публикация уже собранного .ipa ([publish]) — без macOS
   # ------------------------------------------------------------------
   publish-existing:
     name: Публикация готового IPA
@@ -415,24 +330,22 @@ jobs:
           set -euo pipefail
           RUN="${RUN_ID:-}"
           if [ -z "$RUN" ]; then
-            echo "Ищу последний прогон с артефактом…"
             for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/runs?per_page=25" --jq '.workflow_runs[] | select(.path==".github/workflows/main.yml") | .id'); do
-              n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" --jq '[.artifacts[] | select(.name|startswith("RobRun-unsigned-ipa"))] | length' 2>/dev/null || echo 0)
-              if [ "$n" != "0" ] && [ -n "$n" ]; then RUN="$id"; echo "Беру прогон $id"; break; fi
+              n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" --jq '[.artifacts[] | select(.name|startswith("ipa-"))] | length' 2>/dev/null || echo 0)
+              if [ "$n" != "0" ] && [ -n "$n" ]; then RUN="$id"; echo "Прогон $id"; break; fi
             done
           fi
-          test -n "$RUN" || { echo "❌ Не нашёл артефактов"; exit 1; }
+          test -n "$RUN" || { echo "❌ Артефактов нет"; exit 1; }
           gh run download "$RUN" --repo "$GITHUB_REPOSITORY" -D artefact
-          find artefact -type f | head -n 20
+          find artefact -name '*.ipa' | head -n 5
 
-      - name: Опубликовать релиз
+      - name: Опубликовать
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           IPA=$(find artefact -name '*.ipa' | head -n1)
-          test -n "$IPA" || { echo "❌ IPA не найден"; exit 1; }
-          ls -lh "$IPA"
+          test -n "$IPA" || { echo "❌ ipa не найден"; exit 1; }
           TAG="v$(node -p "require('./package.json').version")"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" "$IPA" --clobber --repo "$GITHUB_REPOSITORY"
@@ -448,4 +361,4 @@ jobs:
               --notes-file docs/RELEASE-NOTES.md \
               --repo "$GITHUB_REPOSITORY"
           fi
-          echo "### ✅ Релиз $TAG обновлён: $(basename "$IPA")" >> "$GITHUB_STEP_SUMMARY"
+          echo "### ✅ $TAG ← $(basename "$IPA")" >> "$GITHUB_STEP_SUMMARY"
