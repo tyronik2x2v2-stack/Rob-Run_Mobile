@@ -69,6 +69,7 @@ const lootPoints = [];      // точки ограбления
 const decor = [];           // декор для анимации
 const bots = [];
 const playerParts = {};
+let localRig = null;
 let player = null;
 let playerRing = null;
 const peerMap = new Map();  // id -> {obj,parts,label,x,z,tx,tz,role,name,score}
@@ -84,8 +85,64 @@ function box(w, h, d, color, opts) {
   m.castShadow = true; m.receiveShadow = true; return m;
 }
 
+
+/* ---------- 3D-модели (GLB, скачаны из CC0-наборов Kenney) ---------- */
+const MODEL_BASE = 'assets/models/';
+const MODEL = {};          // key -> THREE.Object3D
+const CLIPS = {};          // key -> [AnimationClip]
+const MODEL_LIST = {
+  'char-a': 'characters/char-a.glb', 'char-b': 'characters/char-b.glb',
+  'char-c': 'characters/char-c.glb', 'char-d': 'characters/char-d.glb',
+  'char-e': 'characters/char-e.glb',
+  'building-small-a': 'city/building-small-a.glb', 'building-small-b': 'city/building-small-b.glb',
+  'building-small-c': 'city/building-small-c.glb', 'building-small-d': 'city/building-small-d.glb',
+  'building-garage': 'city/building-garage.glb',
+  'grass-trees': 'city/grass-trees.glb', 'grass-trees-tall': 'city/grass-trees-tall.glb',
+  'pavement-fountain': 'city/pavement-fountain.glb',
+  'police': 'cars/police.glb', 'van': 'cars/van.glb', 'sedan': 'cars/sedan.glb',
+  'taxi': 'cars/taxi.glb', 'suv': 'cars/suv.glb',
+  'pistol': 'weapons/pistol.glb', 'knife': 'weapons/knife.glb'
+};
+const BUILDING_KEYS = ['building-small-a', 'building-small-b', 'building-small-c', 'building-small-d', 'building-garage'];
+const CAR_KEYS = ['sedan', 'taxi', 'suv', 'police'];
+
+function modelReady(key) { return !!(MODEL[key] && MODEL[key].isObject3D); }
+
+function preloadModels() {
+  return new Promise((resolve) => {
+    if (typeof THREE.GLTFLoader !== 'function') { resolve(); return; }
+    const keys = Object.keys(MODEL_LIST);
+    let done = 0, finished = false;
+    const finish = () => { if (!finished) { finished = true; resolve(); } };
+    const tick = () => {
+      done++;
+      const bar = $('loadBar'), txt = $('loadText');
+      if (bar) bar.style.width = Math.round((done / keys.length) * 100) + '%';
+      if (txt) txt.textContent = 'Загрузка моделей… ' + done + '/' + keys.length;
+      if (done >= keys.length) finish();
+    };
+    const loader = new THREE.GLTFLoader();
+    keys.forEach((k) => {
+      loader.load(MODEL_BASE + MODEL_LIST[k], (gltf) => {
+        MODEL[k] = gltf.scene;
+        CLIPS[k] = gltf.animations || [];
+        MODEL[k].traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+        tick();
+      }, undefined, () => tick());
+    });
+    setTimeout(finish, 20000);
+  });
+}
+
+function fitObject(obj, scale) {
+  obj.updateMatrixWorld(true);
+  const bb = new THREE.Box3().setFromObject(obj);
+  const size = new THREE.Vector3(); bb.getSize(size);
+  return { bb, size, scale };
+}
+
 /* ---------- Персонаж ---------- */
-function makeCharacter(role, accent) {
+function makeBoxCharacter(role, accent) {
   const g = new THREE.Group();
   const isCop = role === 'cop';
   const torsoColor = isCop ? 0x1d4ed8 : 0x1f2937;
@@ -158,7 +215,93 @@ function makeCharacter(role, accent) {
   );
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; g.add(ring);
 
-  return { group: g, parts: { legL, legR, armL, armR, bag, ring, head, torso }, phase: 0 };
+  return { group: g, parts: { legL, legR, armL, armR, bag, ring, head, torso }, phase: 0, gl: false, update: () => {} };
+}
+
+/* ---------- Персонаж ---------- */
+function makeCharacter(role, accent) {
+  if (!modelReady('char-a') && !modelReady('char-b')) return makeBoxCharacter(role, accent);
+  return makeGLCharacter(role, accent) || makeBoxCharacter(role, accent);
+}
+
+function makeGLCharacter(role, accent) {
+  const isCop = role === 'cop';
+  const variants = (isCop ? ['char-a', 'char-c', 'char-e'] : ['char-b', 'char-d']).filter(modelReady);
+  const key = variants.length ? pick(variants) : null;
+  if (!key) return null;
+
+  const group = new THREE.Group();
+  const rig = MODEL[key].clone(true);
+  const tint = new THREE.Color(isCop ? 0x5b8cff : 0xd9534f);
+  rig.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    const cloned = mats.map((m) => {
+      const c = m.clone();
+      if (c.color) c.color.lerp(tint, isCop ? 0.35 : 0.28);
+      return c;
+    });
+    o.material = Array.isArray(o.material) ? cloned : cloned[0];
+  });
+  rig.updateMatrixWorld(true);
+  const bb = new THREE.Box3().setFromObject(rig);
+  const size = new THREE.Vector3(); bb.getSize(size);
+  const k = 2.05 / Math.max(0.001, size.y);
+  rig.scale.setScalar(k);
+  rig.position.y = -bb.min.y * k;
+  group.add(rig);
+
+  // оружие в правой руке
+  const arm = rig.getObjectByName('arm-right');
+  const wkey = isCop ? 'pistol' : 'knife';
+  if (arm && modelReady(wkey)) {
+    const w = MODEL[wkey].clone(true);
+    const wb = new THREE.Box3().setFromObject(w);
+    const ws = new THREE.Vector3(); wb.getSize(ws);
+    const len = Math.max(ws.x, ws.y, ws.z) || 1;
+    w.scale.setScalar((isCop ? 1.15 : 1.5) / len);
+    w.position.set(0, -1.05, 0.15);
+    if (!isCop) w.rotation.set(Math.PI / 2, 0, 0.5);
+    arm.add(w);
+  }
+
+  // сумка с деньгами
+  const bag = new THREE.Group();
+  const bagBody = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8), mat(0xd9a400));
+  bagBody.castShadow = true; bag.add(bagBody);
+  const bagTag = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.03), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  bagTag.position.set(0, 0.04, 0.24); bag.add(bagTag);
+  bag.position.set(0, 1.05, -0.34); bag.visible = false; group.add(bag);
+
+  // кольцо роли
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.55, 0.74, 24),
+    new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.8, side: THREE.DoubleSide })
+  );
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; group.add(ring);
+
+  const mixer = new THREE.AnimationMixer(rig);
+  const actions = {};
+  (CLIPS[key] || []).forEach((clip) => {
+    const a = mixer.clipAction(clip);
+    a.setLoop(THREE.LoopRepeat, Infinity);
+    actions[clip.name] = a;
+  });
+  let cur = null;
+  const play = (name) => {
+    const a = actions[name];
+    if (!a || cur === name) return;
+    if (cur && actions[cur]) actions[cur].fadeOut(0.14);
+    a.reset().setEffectiveWeight(1).fadeIn(0.14).play();
+    cur = name;
+  };
+  play('idle');
+  mixer.update(0);
+
+  return {
+    group, parts: { bag, ring }, phase: 0, gl: true, mixer, actions, play,
+    update: (dt) => mixer.update(dt)
+  };
 }
 
 /* ---------- Подпись с ником ---------- */
@@ -203,6 +346,30 @@ function addSidewalk(w, d, x, z) {
 
 function addBuilding(opts) {
   const { x, z, w, d, h, color, sign, signColor, roofColor } = opts;
+  const key = opts.model && modelReady(opts.model) ? opts.model
+    : (BUILDING_KEYS.filter(modelReady).length ? BUILDING_KEYS.filter(modelReady)[Math.abs(Math.round(x * 7 + z * 13)) % BUILDING_KEYS.filter(modelReady).length] : null);
+  if (key) {
+    const clone = MODEL[key].clone(true);
+    clone.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(clone);
+    const sz = new THREE.Vector3(); bb.getSize(sz);
+    const k = Math.min(w / Math.max(0.001, sz.x), d / Math.max(0.001, sz.z), (h * 1.9) / Math.max(0.001, sz.y));
+    clone.scale.setScalar(k);
+    clone.position.set(x, -bb.min.y * k, z);
+    clone.rotation.y = Math.round(rand(0, 3)) * (Math.PI / 2);
+    scene.add(clone);
+    solids.push({ x, z, w: sz.x * k * 0.9, d: sz.z * k * 0.9 });
+    if (sign) {
+      const label = makeLabel(sign, '#0b1026');
+      label.position.set(x, h * 0.72, z + d / 2 + 0.6);
+      label.scale.set(w * 0.62, 1.6, 1);
+      scene.add(label);
+      const door = box(w * 0.22, h * 0.32, 0.3, signColor || 0xffd23f);
+      door.position.set(x, h * 0.16, z + d / 2 + 0.18);
+      scene.add(door);
+    }
+    return clone;
+  }
   const b = box(w, h, d, color);
   b.position.set(x, h / 2, z);
   scene.add(b);
@@ -270,6 +437,27 @@ function addLootPoint(cfg) {
 }
 
 function addVan(x, z) {
+  if (modelReady('van')) {
+    const g = new THREE.Group();
+    const m = MODEL['van'].clone(true);
+    m.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(m);
+    const sz = new THREE.Vector3(); bb.getSize(sz);
+    const k = 5.8 / Math.max(sz.z, sz.x);
+    m.scale.setScalar(k);
+    m.position.y = -bb.min.y * k;
+    m.rotation.y = Math.PI;
+    g.add(m);
+    const sign = makeLabel('ФУРГОН · СДАТЬ КУШ', '#eaffea');
+    sign.position.set(0, 3.2, 0); sign.scale.set(4.4, 1.1, 1); g.add(sign);
+    const glow = new THREE.Mesh(new THREE.RingGeometry(3.6, 4.4, 28),
+      new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.4, side: THREE.DoubleSide }));
+    glow.rotation.x = -Math.PI / 2; glow.position.y = 0.06; g.add(glow);
+    g.position.set(x, 0, z);
+    scene.add(g);
+    solids.push({ x, z, w: 3.6, d: 6.2 });
+    return g;
+  }
   const g = new THREE.Group();
   const body = box(3.2, 2.6, 5.6, 0x16a34a);
   body.position.y = 1.6; g.add(body);
@@ -305,6 +493,19 @@ function addJailZone(x, z) {
 }
 
 function addTree(x, z) {
+  const trees = (Math.random() < 0.5 ? ['grass-trees', 'grass-trees-tall'] : ['grass-trees-tall', 'grass-trees']).filter(modelReady);
+  if (trees.length) {
+    const m = MODEL[pick(trees)].clone(true);
+    m.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(m);
+    const k = rand(4.5, 7.5) * Math.min(1, 1 / Math.max(0.8, (bb.max.x - bb.min.x)));
+    m.scale.setScalar(k);
+    m.position.set(x, -bb.min.y * k, z);
+    m.rotation.y = rand(0, Math.PI * 2);
+    scene.add(m);
+    solids.push({ x, z, w: 1.2, d: 1.2 });
+    return m;
+  }
   const t = new THREE.Group();
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 1.4, 7), mat(0x7c4a21));
   trunk.position.y = 0.7; t.add(trunk);
@@ -327,6 +528,22 @@ function addLamp(x, z) {
 }
 
 function addCar(x, z, color, rotY = 0) {
+  const keys = CAR_KEYS.filter(modelReady);
+  if (keys.length) {
+    const m = MODEL[keys[Math.abs(Math.round(x * 3 + z * 5)) % keys.length]].clone(true);
+    m.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(m);
+    const sz = new THREE.Vector3(); bb.getSize(sz);
+    const k = 4.4 / Math.max(sz.z, sz.x);
+    m.scale.setScalar(k);
+    m.position.y = -bb.min.y * k;
+    const holder = new THREE.Group();
+    holder.add(m);
+    holder.position.set(x, 0, z); holder.rotation.y = rotY;
+    scene.add(holder);
+    solids.push({ x, z, w: 2.5, d: 4.7 });
+    return holder;
+  }
   const g = new THREE.Group();
   const body = box(2.0, 0.7, 3.8, color); body.position.y = 0.7; g.add(body);
   const cab = box(1.7, 0.6, 1.9, 0x111827); cab.position.set(0, 1.3, -0.2); g.add(cab);
@@ -439,7 +656,7 @@ function initThree() {
   c.left = -70; c.right = 70; c.top = 70; c.bottom = -70; c.near = 1; c.far = 200;
   scene.add(sun);
 
-  buildCity();
+  // город строится после загрузки моделей (см. boot внизу)
 
   // облака
   for (let i = 0; i < 12; i++) {
@@ -455,9 +672,13 @@ function initThree() {
 
   clock = new THREE.Clock();
   addEventListener('resize', () => {
-    camera.aspect = innerWidth / innerHeight;
+    const aspect = innerWidth / innerHeight;
+    camera.aspect = aspect;
+    camera.fov = aspect < 1 ? 64 : 52;
     camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight);
+    const ov = $('rotate');
+    if (ov && typeof checkOrientation === 'function') checkOrientation();
   });
 }
 
@@ -501,6 +722,7 @@ function spawnPlayer() {
   obj.group.position.set(spawn.x, 0, spawn.z);
   scene.add(obj.group);
   const label = makeLabel(S.name, '#ffffff');
+  label.position.y = 2.55;
   obj.group.add(label);
   player = obj.group;
   playerParts.legL = obj.parts.legL;
@@ -508,14 +730,25 @@ function spawnPlayer() {
   playerParts.armL = obj.parts.armL;
   playerParts.armR = obj.parts.armR;
   playerParts.bag = obj.parts.bag;
+  playerParts.ring = obj.parts.ring;
   playerParts.phase = 0;
   playerParts.label = label;
+  localRig = obj;
   player.position.set(spawn.x, 0, spawn.z);
   player.role = S.role;
 }
 
-function updateLocalAnimation(dt, moving, speed) {
-  const p = playerParts;
+function charAnim(rig, dt, moving, speed, clipOverride) {
+  if (!rig) return;
+  if (rig.gl) {
+    rig.update(dt);
+    let name = clipOverride;
+    if (!name) name = !moving ? 'idle' : (speed > 8.6 ? 'sprint' : 'walk');
+    if (!rig.actions[name]) name = !moving ? 'idle' : 'walk';
+    rig.play(name);
+    return;
+  }
+  const p = rig.parts;
   if (moving) {
     p.phase += dt * (6 + speed * 0.7);
     const a = Math.sin(p.phase) * (0.5 + speed * 0.05);
@@ -527,7 +760,13 @@ function updateLocalAnimation(dt, moving, speed) {
     p.legL.rotation.x = idle; p.legR.rotation.x = -idle;
     p.armL.rotation.x = idle; p.armR.rotation.x = -idle;
   }
-  p.bag.visible = S.carried > 0;
+  rig.update(dt);
+}
+
+function updateLocalAnimation(dt, moving, speed) {
+  const act = S.action > 0 ? (S.role === 'cop' ? 'attack-melee-right' : 'pick-up') : null;
+  charAnim(localRig, dt, moving, speed, act);
+  playerParts.bag.visible = S.carried > 0;
 }
 
 /* ---------- Ввод ---------- */
@@ -758,10 +997,11 @@ function spawnBots() {
     const ch = makeCharacter(role, role === 'cop' ? '#3b82f6' : pick(ACCENT_COLORS));
     ch.group.position.set(x, 0, z);
     const label = makeLabel(name, role === 'cop' ? '#bfdbfe' : '#fecaca');
+    label.position.y = 2.55;
     ch.group.add(label);
     scene.add(ch.group);
     const b = {
-      role, name, x, z, group: ch.group, parts: ch.parts, phase: rand(0, 5),
+      role, name, x, z, group: ch.group, parts: ch.parts, rig: ch, phase: rand(0, 5),
       state: role === 'cop' ? 'hunt' : 'loot', target: null, carried: 0, money: 0,
       jailUntil: 0, jailed: false, progress: 0, chatT: rand(10, 30), stuck: 0,
       lastX: x, lastZ: z, avoid: 1
@@ -913,11 +1153,10 @@ function updateBots(dt) {
     } else b.stuck = 0;
     b.lastX = b.x; b.lastZ = b.z;
 
-    // анимация
-    b.phase += dt * (moved > 0.02 ? 9 : 2);
-    const a = Math.sin(b.phase) * (moved > 0.02 ? 0.9 : 0.08);
-    b.parts.legL.rotation.x = a; b.parts.legR.rotation.x = -a;
-    b.parts.armL.rotation.x = -a * 0.85; b.parts.armR.rotation.x = a * 0.85;
+    // анимация (GLB-клипы или процедурная заглушка)
+    const botSpeed = b.state === 'chase' || b.state === 'hunt' ? 9.5 : 6.5;
+    const botClip = b.role === 'cop' && b.state === 'arrest' ? 'attack-melee-right' : null;
+    charAnim(b.rig, dt, moved > 0.02, botSpeed, botClip);
     b.parts.bag.visible = b.carried > 0;
     b.group.position.set(b.x, 0, b.z);
 
@@ -1028,9 +1267,10 @@ function addPeer(p) {
   const ch = makeCharacter(role, role === 'cop' ? '#60a5fa' : '#f87171');
   ch.group.position.set(0, 0, 0);
   const label = makeLabel(p.name || 'Игрок', role === 'cop' ? '#bfdbfe' : '#fecaca');
+  label.position.y = 2.55;
   ch.group.add(label);
   scene.add(ch.group);
-  rec = { id: p.id, name: p.name || 'Игрок', color: p.color || '#fff', role, x: 0, z: 0, tx: 0, tz: 0, group: ch.group, parts: ch.parts, phase: 0, jailed: false, money: 0, arrests: 0 };
+  rec = { id: p.id, name: p.name || 'Игрок', color: p.color || '#fff', role, x: 0, z: 0, tx: 0, tz: 0, group: ch.group, parts: ch.parts, rig: ch, phase: 0, jailed: false, money: 0, arrests: 0 };
   peerMap.set(p.id, rec);
   return rec;
 }
@@ -1047,10 +1287,7 @@ function updatePeers(dt) {
     p.z += dz * Math.min(1, dt * 10);
     p.group.position.set(p.x, p.jailed ? 0 : 0, p.z);
     if (moved > 0.02) p.group.rotation.y = Math.atan2(dx, dz);
-    p.phase += dt * (moved > 0.05 ? 9 : 2);
-    const a = Math.sin(p.phase) * (moved > 0.05 ? 0.9 : 0.08);
-    p.parts.legL.rotation.x = a; p.parts.legR.rotation.x = -a;
-    p.parts.armL.rotation.x = -a * 0.85; p.parts.armR.rotation.x = a * 0.85;
+    charAnim(p.rig, dt, moved > 0.05, 8.8);
   });
 }
 
@@ -1219,11 +1456,12 @@ function endRound() {
 
 function updateCamera(dt) {
   const px = player.position.x, pz = player.position.z;
-  const tx = px, ty = 27, tz = pz + 21;
+  const portrait = innerHeight > innerWidth;
+  const tx = px, ty = portrait ? 30 : 27, tz = pz + (portrait ? 27 : 21);
   camera.position.x += (tx - camera.position.x) * Math.min(1, dt * 4);
   camera.position.y += (ty - camera.position.y) * Math.min(1, dt * 4);
   camera.position.z += (tz - camera.position.z) * Math.min(1, dt * 4);
-  camera.lookAt(px, 1.2, pz - 2.5);
+  camera.lookAt(px, 1.5, pz - (portrait ? 4 : 2));
 }
 
 function updateLoot(dt) {
@@ -1332,7 +1570,7 @@ function togglePause() {
 }
 
 /* ---------- Автообновление ---------- */
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.1.0';
 const RELEASES_URL = 'https://github.com/tyronik2x2v2-stack/Rob-Run_Mobile/releases/latest';
 
 function cmpVer(a, b) {
@@ -1529,16 +1767,42 @@ function setupMenu() {
 
 }
 
+/* ---------- Портретная ориентация ---------- */
+function isTouchDevice() { return ('ontouchstart' in window) || navigator.maxTouchPoints > 0; }
+function checkOrientation() {
+  const portrait = innerHeight >= innerWidth;
+  const ov = $('rotate');
+  if (!ov) return;
+  const show = !portrait && isTouchDevice();
+  ov.classList.toggle('hidden', !show);
+  if (show && S.running && !S.paused) { S.paused = true; S.pausedByRotate = true; }
+  if (!show && S.pausedByRotate) { S.paused = false; S.pausedByRotate = false; }
+}
+function setupOrientation() {
+  addEventListener('resize', checkOrientation);
+  addEventListener('orientationchange', () => setTimeout(checkOrientation, 120));
+  try {
+    if (screen.orientation && screen.orientation.lock) screen.orientation.lock('portrait').catch(() => {});
+  } catch (e) {}
+  checkOrientation();
+}
+
 /* ---------- Запуск ---------- */
 initThree();
 setupStick();
 setupButtons();
 setupMenu();
 setupAutoUpdate();
+setupOrientation();
 
-// превью-персонаж в меню
-spawnPlayer();
-S.role = 'robber';
-player.position.set(0, 0, 0);
-updateCamera(1);
-animate();
+const bootLoader = $('loader');
+if (bootLoader) bootLoader.classList.remove('hidden');
+preloadModels().then(() => {
+  buildCity();
+  spawnPlayer();
+  S.role = 'robber';
+  player.position.set(0, 0, 0);
+  updateCamera(1);
+  if (bootLoader) bootLoader.classList.add('hidden');
+  animate();
+});

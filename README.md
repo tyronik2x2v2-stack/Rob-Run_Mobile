@@ -92,3 +92,21 @@ npm run ios:sync      # обновить ассеты в iOS-проекте
 
 Любой хостинг Node.js (Railway, Render, Fly.io, VPS): `npm install && npm start`, порт берётся из `PORT`.
 HTTPS обязателен для установки PWA на iPhone и для `wss://` в сетевом режиме.
+
+## 🎨 3D-модели (v2.1.0)
+
+Игра использует реальные GLB-модели (CC0, Kenney), лежат в `assets/models/`:
+
+| Папка | Что внутри |
+|-------|------------|
+| `characters/` | 5 анимированных персонажей + `Textures/` (27 клипов: idle, walk, sprint, pick-up, attack…) |
+| `city/` | дома, гараж, деревья, фонтан + `Textures/colormap.png` |
+| `cars/` | полицейская машина, фургон, седан, такси, внедорожник + текстура |
+| `weapons/` | пистолет (коп) и нож (грабитель) |
+
+Загрузчик — `vendor/GLTFLoader.js` (three r128), анимации через `THREE.AnimationMixer`.
+
+## 📱 Ориентация
+
+Игра **только портретная**: `manifest.webmanifest` → `"orientation": "portrait"`, iOS `Info.plist` — только `UIInterfaceOrientationPortrait`
+(ставится `scripts/ios-patch.sh`), в браузере при альбомной ориентации показывается экран «Поверни телефон» и игра ставится на паузу.

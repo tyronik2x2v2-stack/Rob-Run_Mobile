@@ -1,16 +1,21 @@
 // Rob Run Mobile — service worker: офлайн-кэш игры
-const VERSION = 'rrm-v2.0.1';
+const VERSION = 'rrm-v2.1.0';
 const CORE = [
   './',
   './index.html',
   './manifest.webmanifest',
   './vendor/three.min.js',
+  './vendor/GLTFLoader.js',
   './js/game.js',
   './version.json',
   './icons/icon-180.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
-  './assets/splash-1170x2532.png'
+  './assets/splash-1170x2532.png',
+  './assets/models/characters/char-a.glb',
+  './assets/models/characters/char-b.glb',
+  './assets/models/cars/police.glb',
+  './assets/models/cars/van.glb'
 ];
 
 self.addEventListener('install', (e) => {
