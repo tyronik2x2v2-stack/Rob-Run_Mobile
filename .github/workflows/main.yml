@@ -377,3 +377,43 @@ jobs:
               --repo "$GITHUB_REPOSITORY"
           fi
           echo "### ✅ Релиз $TAG опубликован" >> "$GITHUB_STEP_SUMMARY"
+
+  # ------------------------------------------------------------------
+  # 6. Публикация релиза из уже готового артефакта (без macOS-раннера).
+  #    Триггер: "[publish]" в сообщении коммита. RUN_ID — прогон с .ipa.
+  # ------------------------------------------------------------------
+  publish-existing:
+    name: Публикация готового IPA
+    if: contains(github.event.head_commit.message, '[publish]')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Скачать артефакт прошлого прогона
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ vars.IPA_RUN_ID || '48342450972' }}
+        run: |
+          set -euo pipefail
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" -n RobRun-unsigned-ipa -D artefact
+          ls -lh artefact
+
+      - name: Опубликовать релиз
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="v$(node -p "require('./package.json').version")"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" artefact/*.ipa artefact/INSTALL.txt --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --notes-file docs/RELEASE-NOTES.md --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" artefact/*.ipa artefact/INSTALL.txt \
+              --title "Rob Run Mobile $TAG — копы и грабители" \
+              --notes-file docs/RELEASE-NOTES.md \
+              --repo "$GITHUB_REPOSITORY"
+          fi
+          echo "### ✅ Релиз $TAG опубликован" >> "$GITHUB_STEP_SUMMARY"
