@@ -1,0 +1,23 @@
+{
+  "appId": "com.robrun.mobile",
+  "appName": "Rob Run Mobile",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#050817",
+    "preferredContentMode": "mobile",
+    "scrollEnabled": false
+  },
+  "server": {
+    "iosScheme": "https",
+    "hostname": "app.robrun.mobile"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1200,
+      "backgroundColor": "#050817",
+      "showSpinner": false
+    }
+  }
+}
