@@ -1,1 +1,798 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b1026">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="Rob Run Mobile — мобильная 3D-бегалка: город, машины, монеты, чат и сетевой режим.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230b1026'/><text x='50' y='72' font-size='60' text-anchor='middle'>🏃</text></svg>">
+<title>Rob Run Mobile — 3D бегалка по городу</title>
+<script src="vendor/three.min.js"></script>
+<script>window.THREE||document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"><\/script>')</script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;background:#0b1026;font-family:'Segoe UI',system-ui,-apple-system,Roboto,Arial,sans-serif;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none}
+#game{position:fixed;inset:0}
+canvas{display:block}
+.hidden{display:none!important}
+/* ---------- HUD ---------- */
+#hud{position:fixed;top:0;left:0;right:0;z-index:20;pointer-events:none;padding:calc(8px + env(safe-area-inset-top)) 10px 8px}
+#hudTop{display:flex;align-items:flex-start;gap:8px}
+.logo{font-weight:900;font-size:18px;letter-spacing:.5px;line-height:1;text-shadow:0 2px 0 #000,0 0 14px rgba(0,180,255,.6)}
+.logo span{color:#ffd23f}
+.logo small{display:block;font-size:9px;font-weight:700;letter-spacing:3px;color:#7dd3fc;margin-top:3px}
+.pills{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
+.pill{background:rgba(10,14,35,.72);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:6px 10px;font-size:13px;font-weight:800;backdrop-filter:blur(6px);white-space:nowrap}
+.pill b{color:#ffd23f}
+.pill .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#22c55e;margin-right:5px;box-shadow:0 0 8px #22c55e}
+.iconBtn{pointer-events:auto;background:rgba(10,14,35,.78);border:1px solid rgba(255,255,255,.22);color:#fff;border-radius:12px;width:42px;height:42px;font-size:20px;cursor:pointer;backdrop-filter:blur(6px)}
+.iconBtn:active{transform:scale(.93)}
+#speedBarWrap{margin-top:8px;background:rgba(0,0,0,.45);border-radius:999px;height:10px;overflow:hidden;border:1px solid rgba(255,255,255,.2)}
+#speedBar{height:100%;width:20%;background:linear-gradient(90deg,#22c55e,#ffd23f,#ef4444);transition:width .2s}
+#combo{position:fixed;top:86px;left:50%;transform:translateX(-50%);z-index:20;font-weight:900;font-size:22px;color:#ffd23f;text-shadow:0 2px 0 #000;pointer-events:none;opacity:0;transition:opacity .2s}
+/* ---------- Controls ---------- */
+#controls{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;justify-content:space-between;align-items:flex-end;padding:10px 12px calc(12px + env(safe-area-inset-bottom));pointer-events:none}
+.ctrlGroup{display:flex;gap:10px;pointer-events:auto}
+.ctrlBtn{width:68px;height:68px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(15,23,52,.62);color:#fff;font-size:28px;font-weight:900;backdrop-filter:blur(8px);box-shadow:0 6px 18px rgba(0,0,0,.45);cursor:pointer}
+.ctrlBtn:active{background:rgba(56,189,248,.55);transform:scale(.92)}
+.ctrlBtn.small{width:56px;height:56px;font-size:22px}
+.ctrlBtn.jump{background:rgba(34,197,94,.35)}
+.ctrlBtn.slide{background:rgba(239,68,68,.35)}
+#hint{position:fixed;bottom:96px;left:50%;transform:translateX(-50%);z-index:19;background:rgba(0,0,0,.55);padding:6px 14px;border-radius:999px;font-size:12px;font-weight:700;pointer-events:none;white-space:nowrap}
+/* ---------- Chat ---------- */
+#chatBtn{position:fixed;right:12px;bottom:172px;z-index:25;width:56px;height:56px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:linear-gradient(135deg,#2563eb,#06b6d4);font-size:26px;cursor:pointer;box-shadow:0 8px 20px rgba(0,0,0,.5)}
+#chatBtn .badge{position:absolute;top:-4px;right:-4px;background:#ef4444;color:#fff;font-size:11px;font-weight:900;min-width:20px;height:20px;border-radius:999px;display:flex;align-items:center;justify-content:center;padding:0 5px}
+#chatPanel{position:fixed;right:0;bottom:0;z-index:30;width:min(380px,100vw);height:min(62vh,520px);background:rgba(8,12,30,.94);border-left:1px solid rgba(255,255,255,.15);border-top:1px solid rgba(255,255,255,.15);display:flex;flex-direction:column;backdrop-filter:blur(12px);border-radius:18px 0 0 0;box-shadow:-10px 0 30px rgba(0,0,0,.5)}
+#chatHead{display:flex;align-items:center;gap:8px;padding:12px;border-bottom:1px solid rgba(255,255,255,.12)}
+#chatHead b{font-size:15px}
+#chatHead span{font-size:12px;color:#94a3b8}
+#chatClose{margin-left:auto;background:rgba(255,255,255,.1);border:none;color:#fff;width:34px;height:34px;border-radius:10px;font-size:16px;cursor:pointer}
+#playersBar{display:flex;gap:6px;padding:8px 12px;overflow-x:auto;border-bottom:1px solid rgba(255,255,255,.08)}
+.chip{flex:0 0 auto;font-size:11px;font-weight:800;padding:5px 9px;border-radius:999px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.15)}
+#chatMsgs{flex:1;overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:7px}
+.msg{font-size:13px;line-height:1.35;background:rgba(255,255,255,.07);padding:7px 10px;border-radius:12px;max-width:92%}
+.msg .who{font-weight:900;margin-right:6px}
+.msg.sys{background:rgba(250,204,21,.14);color:#fde68a;text-align:center;align-self:center;font-size:12px}
+.msg .time{font-size:10px;color:#94a3b8;margin-left:6px}
+#chatForm{display:flex;gap:8px;padding:10px;border-top:1px solid rgba(255,255,255,.12)}
+#chatInput{flex:1;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);color:#fff;border-radius:12px;padding:11px 12px;font-size:14px;outline:none;user-select:text;-webkit-user-select:text}
+#chatInput:focus{border-color:#38bdf8}
+#chatSend{background:linear-gradient(135deg,#2563eb,#06b6d4);border:none;color:#fff;font-weight:900;border-radius:12px;padding:0 16px;cursor:pointer}
+/* ---------- Overlays ---------- */
+.overlay{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;padding:16px;background:radial-gradient(ellipse at 50% 30%,rgba(37,99,235,.35),rgba(5,8,25,.92) 70%)}
+.card{width:min(460px,100%);max-height:92vh;overflow-y:auto;background:rgba(10,15,40,.88);border:1px solid rgba(255,255,255,.16);border-radius:24px;padding:22px 20px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.6);backdrop-filter:blur(14px)}
+.gameTitle{font-size:clamp(34px,9vw,52px);font-weight:900;line-height:.95;letter-spacing:1px;text-shadow:0 4px 0 #1e3a8a,0 8px 24px rgba(0,0,0,.6)}
+.gameTitle span{color:#ffd23f}
+.gameSub{margin-top:6px;color:#7dd3fc;font-weight:800;letter-spacing:4px;font-size:12px}
+.tagline{margin:12px 0 4px;color:#cbd5e1;font-size:14px;line-height:1.5}
+label.lbl{display:block;text-align:left;font-size:12px;font-weight:800;letter-spacing:1px;color:#94a3b8;margin:16px 0 6px}
+#nickInput{width:100%;background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.2);color:#fff;border-radius:14px;padding:13px 14px;font-size:17px;font-weight:800;outline:none;text-align:center;user-select:text;-webkit-user-select:text}
+#nickInput:focus{border-color:#ffd23f}
+.colors{display:flex;gap:8px;justify-content:center;margin-top:4px}
+.swatch{width:42px;height:42px;border-radius:50%;border:3px solid transparent;cursor:pointer;box-shadow:0 4px 10px rgba(0,0,0,.4)}
+.swatch.sel{border-color:#fff;transform:scale(1.15)}
+.modeBtn{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:none;cursor:pointer;color:#fff;border-radius:16px;padding:14px 16px;margin-top:10px;font-family:inherit}
+.modeBtn .ic{font-size:28px}
+.modeBtn b{display:block;font-size:17px}
+.modeBtn small{display:block;font-size:12px;opacity:.85;margin-top:2px}
+.modeBtn:active{transform:scale(.98)}
+#btnSolo{background:linear-gradient(135deg,#16a34a,#22c55e)}
+#btnNet{background:linear-gradient(135deg,#2563eb,#06b6d4)}
+#netStatus{margin-top:10px;font-size:12px;font-weight:700;color:#94a3b8;min-height:16px}
+.howto{margin-top:16px;text-align:left;background:rgba(255,255,255,.06);border-radius:14px;padding:12px 14px;font-size:13px;line-height:1.7;color:#e2e8f0}
+.howto b{color:#ffd23f}
+.bigScore{font-size:52px;font-weight:900;color:#ffd23f;line-height:1}
+.statGrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:14px 0}
+.stat{background:rgba(255,255,255,.07);border-radius:14px;padding:10px 6px}
+.stat b{display:block;font-size:20px}
+.stat span{font-size:11px;color:#94a3b8;font-weight:700}
+.btnRow{display:flex;gap:10px;margin-top:14px}
+.btnRow button{flex:1;border:none;border-radius:14px;padding:14px;font-size:16px;font-weight:900;color:#fff;cursor:pointer;font-family:inherit}
+#btnRestart{background:linear-gradient(135deg,#f59e0b,#ef4444)}
+#btnMenu{background:rgba(255,255,255,.14)}
+#countdown{position:fixed;inset:0;z-index:35;display:flex;align-items:center;justify-content:center;font-size:110px;font-weight:900;color:#ffd23f;text-shadow:0 6px 0 #000;pointer-events:none}
+#toast{position:fixed;top:110px;left:50%;transform:translateX(-50%);z-index:36;background:rgba(0,0,0,.75);padding:10px 18px;border-radius:999px;font-weight:800;font-size:14px;pointer-events:none;transition:opacity .3s}
+@media (max-width:520px){.logo{font-size:15px}.pill{font-size:11px;padding:5px 8px}.ctrlBtn{width:62px;height:62px}#chatPanel{width:100vw;height:58vh;border-radius:18px 18px 0 0}}
+</style>
+</head>
+<body>
+<div id="game"></div>
 
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="hudTop">
+    <div class="logo">ROB <span>RUN</span><small>MOBILE</small></div>
+    <div class="pills">
+      <div class="pill">🏆 <b id="scoreVal">0</b></div>
+      <div class="pill">🪙 <b id="coinVal">0</b></div>
+      <div class="pill">📏 <b id="distVal">0</b>м</div>
+      <div class="pill"><span class="dot"></span><b id="onlineVal">1</b></div>
+      <button class="iconBtn" id="soundBtn" title="Звук">🔊</button>
+      <button class="iconBtn" id="pauseBtn" title="Пауза">⏸</button>
+    </div>
+  </div>
+  <div id="speedBarWrap"><div id="speedBar"></div></div>
+</div>
+<div id="combo"></div>
+<div id="hint" class="hidden">👆 Свайп: ← → смена ряда · ↑ прыжок · ↓ подкат</div>
+
+<!-- Controls -->
+<div id="controls" class="hidden">
+  <div class="ctrlGroup">
+    <button class="ctrlBtn" id="btnLeft">◀</button>
+    <button class="ctrlBtn" id="btnRight">▶</button>
+  </div>
+  <div class="ctrlGroup">
+    <button class="ctrlBtn small slide" id="btnSlide">▼</button>
+    <button class="ctrlBtn jump" id="btnJump">▲</button>
+  </div>
+</div>
+
+<!-- Chat -->
+<button id="chatBtn" class="hidden">💬<span class="badge hidden" id="chatBadge">0</span></button>
+<div id="chatPanel" class="hidden">
+  <div id="chatHead"><b>💬 Чат</b><span id="chatModeLbl">одиночный режим</span><button id="chatClose">✕</button></div>
+  <div id="playersBar"></div>
+  <div id="chatMsgs"></div>
+  <form id="chatForm"><input id="chatInput" maxlength="120" placeholder="Написать сообщение…" autocomplete="off"><button id="chatSend" type="submit">➤</button></form>
+</div>
+
+<!-- Menu -->
+<div class="overlay" id="menu">
+  <div class="card">
+    <div class="gameTitle">ROB <span>RUN</span></div>
+    <div class="gameSub">M O B I L E</div>
+    <p class="tagline">Беги по городу, уворачивайся от машин и барьеров,<br>собирай монеты и общайся с друзьями в чате!</p>
+    <label class="lbl">ТВОЙ НИК</label>
+    <input id="nickInput" maxlength="14" value="Игрок" placeholder="Придумай ник">
+    <label class="lbl">ЦВЕТ БЕГУНА</label>
+    <div class="colors" id="colors"></div>
+    <button class="modeBtn" id="btnSolo"><span class="ic">🏃</span><span><b>ОДИНОЧНЫЙ РЕЖИМ</b><small>Для владельца · без интернета · с ботами-соперниками</small></span></button>
+    <button class="modeBtn" id="btnNet"><span class="ic">🌐</span><span><b>ИГРА ПО СЕТИ</b><small>Чат и живые игроки · нужен сервер (server.js)</small></span></button>
+    <div id="netStatus"></div>
+    <div class="howto">
+      <b>Как играть:</b> свайп или кнопки ◀ ▶ — ряд, ▲ — прыжок, ▼ — подкат.<br>
+      🪙 Монеты = очки · 🚗 Машина = конец игры · 🏆 Рекорд сохраняется.<br>
+      На ПК: стрелки / WASD + Enter — чат.
+    </div>
+  </div>
+</div>
+
+<!-- Game over -->
+<div class="overlay hidden" id="gameover">
+  <div class="card">
+    <div style="font-size:44px">💥</div>
+    <div class="gameTitle" style="font-size:34px">ИГРА <span>ОКОНЧЕНА</span></div>
+    <div class="bigScore" id="finalScore">0</div>
+    <div class="statGrid">
+      <div class="stat"><b id="finalCoins">0</b><span>МОНЕТ</span></div>
+      <div class="stat"><b id="finalDist">0м</b><span>ДИСТАНЦИЯ</span></div>
+      <div class="stat"><b id="finalBest">0</b><span>РЕКОРД</span></div>
+    </div>
+    <div class="btnRow"><button id="btnMenu2">МЕНЮ</button><button id="btnRestart">↻ ЕЩЁ РАЗ</button></div>
+  </div>
+</div>
+
+<!-- Pause -->
+<div class="overlay hidden" id="pauseOv">
+  <div class="card"><div class="gameTitle" style="font-size:32px">ПАУЗА</div>
+    <div class="btnRow"><button id="btnResume">▶ ПРОДОЛЖИТЬ</button><button id="btnQuit">В МЕНЮ</button></div>
+  </div>
+</div>
+
+<div id="countdown" class="hidden">3</div>
+<div id="toast" class="hidden"></div>
+
+<script>
+"use strict";
+/* ============================================================
+   ROB RUN MOBILE — мобильная 3D-бегалка
+   Модели (персонаж, машины, здания, монеты) генерируются
+   процедурно кодом — не нужно скачивать файлы, работает офлайн.
+   Сеть: WebSocket к server.js (чат + позиции игроков).
+   Без сервера — одиночный режим с ботами.
+   ============================================================ */
+const $=id=>document.getElementById(id);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const rand=(a,b)=>a+Math.random()*(b-a);
+const randi=(a,b)=>Math.floor(rand(a,b+1));
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+
+/* ---------- Состояние ---------- */
+const S={
+  mode:'menu', // menu | solo | net
+  running:false, paused:false, over:false,
+  name:'Игрок', color:'#3b82f6', isOwner:false,
+  score:0, coins:0, dist:0, speed:12, best:+(localStorage.getItem('rrm_best')||0),
+  lane:1, targetX:0, y:0, vy:0, sliding:0, dead:false,
+  sound:true, unread:0, myId:null, ws:null, wsOk:false,
+  lastPosSent:0, elapsed:0
+};
+const LANES=[-2.3,0,2.3];
+const COLORS=['#3b82f6','#ef4444','#22c55e','#f59e0b','#a855f7','#ec4899','#06b6d4','#f8fafc'];
+
+/* ---------- Звук (WebAudio, без файлов) ---------- */
+let AC=null;
+function beep(f,d,type='square',v=0.12,slide=0){
+  if(!S.sound)return;
+  try{
+    AC=AC||new (window.AudioContext||window.webkitAudioContext)();
+    const o=AC.createOscillator(),g=AC.createGain();
+    o.type=type;o.frequency.value=f;
+    if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(40,f+slide),AC.currentTime+d);
+    g.gain.setValueAtTime(v,AC.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001,AC.currentTime+d);
+    o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+d);
+  }catch(e){}
+}
+const sfx={
+  coin(){beep(880,.09,'square',.1);setTimeout(()=>beep(1320,.12,'square',.1),60)},
+  jump(){beep(300,.18,'sine',.14,500)},
+  slide(){beep(500,.15,'sawtooth',.06,-300)},
+  crash(){beep(160,.5,'sawtooth',.2,-120)},
+  click(){beep(600,.06,'square',.08)},
+  msg(){beep(740,.08,'sine',.07)}
+};
+
+/* ---------- Three.js сцена ---------- */
+let scene,camera,renderer,player,playerParts={},roadGroup,clock;
+const obstacles=[],coinsArr=[],buildings=[],cars=[],trees=[],bots=[];
+const SEG_LEN=60, SEG_COUNT=6;
+let segments=[];
+
+function makeWindowTexture(){
+  const c=document.createElement('canvas');c.width=128;c.height=256;
+  const g=c.getContext('2d');
+  g.fillStyle='#1e293b';g.fillRect(0,0,128,256);
+  for(let y=0;y<8;y++)for(let x=0;x<4;x++){
+    g.fillStyle=Math.random()<.45?'#fde68a':'#334155';
+    g.fillRect(8+x*30,10+y*30,20,20);
+  }
+  const t=new THREE.CanvasTexture(c);return t;
+}
+let winTex=null;
+
+function makeBuilding(w,h,d,color){
+  const grp=new THREE.Group();
+  const mat=new THREE.MeshLambertMaterial({color});
+  const body=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+  body.position.y=h/2;grp.add(body);
+  const winMat=new THREE.MeshBasicMaterial({map:winTex});
+  const face=new THREE.Mesh(new THREE.PlaneGeometry(w*.92,h*.92),winMat);
+  face.position.set(0,h/2,d/2+0.01);grp.add(face);
+  const roof=new THREE.Mesh(new THREE.BoxGeometry(w+.4,.5,d+.4),new THREE.MeshLambertMaterial({color:0x0f172a}));
+  roof.position.y=h+.25;grp.add(roof);
+  return grp;
+}
+/* Машина из примитивов: кузов + кабина + 4 колеса + фары */
+function makeCar(color){
+  const grp=new THREE.Group();
+  const bodyMat=new THREE.MeshLambertMaterial({color});
+  const body=new THREE.Mesh(new THREE.BoxGeometry(1.9,.55,3.6),bodyMat);
+  body.position.y=.55;grp.add(body);
+  const cab=new THREE.Mesh(new THREE.BoxGeometry(1.6,.5,1.8),new THREE.MeshLambertMaterial({color:0x111827}));
+  cab.position.set(0,1.05,-.2);grp.add(cab);
+  const wheelG=new THREE.CylinderGeometry(.32,.32,.24,10);
+  const wheelM=new THREE.MeshLambertMaterial({color:0x0a0a0a});
+  [[-.95,1.15],[.95,1.15],[-.95,-1.15],[.95,-1.15]].forEach(p=>{
+    const w=new THREE.Mesh(wheelG,wheelM);
+    w.rotation.z=Math.PI/2;w.position.set(p[0],.32,p[1]);grp.add(w);
+  });
+  const lightM=new THREE.MeshBasicMaterial({color:0xfff7ae});
+  [-.6,.6].forEach(x=>{
+    const l=new THREE.Mesh(new THREE.BoxGeometry(.4,.16,.06),lightM);
+    l.position.set(x,.55,1.82);grp.add(l);
+  });
+  return grp;
+}
+/* Блочный персонаж в стиле Roblox: голова, торс, руки, ноги */
+function makeRunner(color){
+  const grp=new THREE.Group();
+  const skin=new THREE.MeshLambertMaterial({color:0xfbbf24});
+  const shirt=new THREE.MeshLambertMaterial({color});
+  const pants=new THREE.MeshLambertMaterial({color:0x1e3a8a});
+  const head=new THREE.Mesh(new THREE.BoxGeometry(.62,.62,.62),skin);head.position.y=1.62;grp.add(head);
+  const eyeM=new THREE.MeshBasicMaterial({color:0x111111});
+  [-.14,.14].forEach(x=>{const e=new THREE.Mesh(new THREE.BoxGeometry(.09,.14,.02),eyeM);e.position.set(x,1.66,.32);grp.add(e)});
+  const smile=new THREE.Mesh(new THREE.BoxGeometry(.3,.06,.02),eyeM);smile.position.set(0,1.48,.32);grp.add(smile);
+  const torso=new THREE.Mesh(new THREE.BoxGeometry(.85,.75,.45),shirt);torso.position.y=1.0;grp.add(torso);
+  const armG=new THREE.BoxGeometry(.24,.7,.24);
+  const armL=new THREE.Mesh(armG,shirt);armL.position.set(-.58,1.05,0);grp.add(armL);
+  const armR=new THREE.Mesh(armG,shirt);armR.position.set(.58,1.05,0);grp.add(armR);
+  const legG=new THREE.BoxGeometry(.3,.65,.3);
+  const legL=new THREE.Mesh(legG,pants);legL.position.set(-.22,.32,0);grp.add(legL);
+  const legR=new THREE.Mesh(legG,pants);legR.position.set(.22,.32,0);grp.add(legR);
+  grp.userData={armL,armR,legL,legR,head,torso};
+  return grp;
+}
+function makeCoin(){
+  const m=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.12,18),
+    new THREE.MeshLambertMaterial({color:0xffd23f,emissive:0x8a6d00}));
+  m.rotation.x=Math.PI/2;return m;
+}
+function makeBarrier(){
+  const g=new THREE.Group();
+  const bar=new THREE.Mesh(new THREE.BoxGeometry(2.0,.9,.3),new THREE.MeshLambertMaterial({color:0xf97316}));
+  bar.position.y=.45;g.add(bar);
+  const stripe=new THREE.Mesh(new THREE.BoxGeometry(2.02,.22,.32),new THREE.MeshBasicMaterial({color:0xffffff}));
+  stripe.position.y=.55;g.add(stripe);
+  [-.8,.8].forEach(x=>{const leg=new THREE.Mesh(new THREE.BoxGeometry(.16,.5,.4),new THREE.MeshLambertMaterial({color:0x374151}));leg.position.set(x,.25,0);g.add(leg)});
+  return g;
+}
+function makeOverhead(){
+  const g=new THREE.Group();
+  const sign=new THREE.Mesh(new THREE.BoxGeometry(2.2,1.0,.3),new THREE.MeshLambertMaterial({color:0xdc2626}));
+  sign.position.y=1.55;g.add(sign);
+  [-1.05,1.05].forEach(x=>{const p=new THREE.Mesh(new THREE.BoxGeometry(.18,2.1,.18),new THREE.MeshLambertMaterial({color:0x6b7280}));p.position.set(x,1.05,0);g.add(p)});
+  return g;
+}
+function makeCone(){
+  const c=new THREE.Mesh(new THREE.ConeGeometry(.4,.85,10),new THREE.MeshLambertMaterial({color:0xea580c}));
+  c.position.y=.42;return c;
+}
+
+function initThree(){
+  scene=new THREE.Scene();
+  scene.background=new THREE.Color(0x87ceeb);
+  scene.fog=new THREE.Fog(0x87ceeb,30,95);
+  camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.1,300);
+  camera.position.set(0,5.2,8.5);camera.lookAt(0,1.4,-6);
+  renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+  renderer.setSize(innerWidth,innerHeight);
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer.shadowMap.enabled=true;
+  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  $('game').appendChild(renderer.domElement);
+  winTex=makeWindowTexture();
+
+  scene.add(new THREE.HemisphereLight(0xbfe3ff,0x3a5f2a,.95));
+  const sun=new THREE.DirectionalLight(0xfff2cc,.85);
+  sun.position.set(8,18,6);sun.castShadow=true;
+  sun.shadow.camera.left=-14;sun.shadow.camera.right=14;sun.shadow.camera.top=20;sun.shadow.camera.bottom=-20;
+  scene.add(sun);
+
+  roadGroup=new THREE.Group();scene.add(roadGroup);
+  // Дорога + тротуары + трава
+  const road=new THREE.Mesh(new THREE.PlaneGeometry(9,SEG_LEN*SEG_COUNT),new THREE.MeshLambertMaterial({color:0x2b2f36}));
+  road.rotation.x=-Math.PI/2;road.position.set(0,0,-SEG_LEN*SEG_COUNT/2+20);road.receiveShadow=true;roadGroup.add(road);
+  [-5.4,5.4].forEach(x=>{
+    const sw=new THREE.Mesh(new THREE.PlaneGeometry(2.6,SEG_LEN*SEG_COUNT),new THREE.MeshLambertMaterial({color:0x9ca3af}));
+    sw.rotation.x=-Math.PI/2;sw.position.set(x,.02,-SEG_LEN*SEG_COUNT/2+20);sw.receiveShadow=true;roadGroup.add(sw);
+  });
+  [-11,11].forEach(x=>{
+    const gr=new THREE.Mesh(new THREE.PlaneGeometry(9,SEG_LEN*SEG_COUNT),new THREE.MeshLambertMaterial({color:0x3f7d2e}));
+    gr.rotation.x=-Math.PI/2;gr.position.set(x,-.02,-SEG_LEN*SEG_COUNT/2+20);roadGroup.add(gr);
+  });
+  // Разметка
+  for(let i=0;i<40;i++){
+    const dash=new THREE.Mesh(new THREE.PlaneGeometry(.22,2.2),new THREE.MeshBasicMaterial({color:0xf8fafc}));
+    dash.rotation.x=-Math.PI/2;dash.position.set(0,.03,14-i*9);roadGroup.add(dash);
+  }
+  // Облака
+  for(let i=0;i<10;i++){
+    const cl=new THREE.Group();
+    const m=new THREE.MeshLambertMaterial({color:0xffffff,transparent:true,opacity:.9});
+    for(let j=0;j<3;j++){const s=new THREE.Mesh(new THREE.SphereGeometry(rand(1.4,2.6),8,6),m);s.position.set(j*1.8-1.8,rand(-.3,.3),0);cl.add(s)}
+    cl.position.set(rand(-30,30),rand(14,22),rand(-120,10));scene.add(cl);clouds.push(cl);
+  }
+  player=makeRunner(S.color);player.position.set(0,0,0);player.traverse(o=>{if(o.isMesh)o.castShadow=true});scene.add(player);
+  playerParts=player.userData;
+  clock=new THREE.Clock();
+  addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+}
+const clouds=[];
+
+/* ---------- Спавн мира ---------- */
+function spawnSegment(z){
+  // здания по бокам (3 ряда на сегмент)
+  for(let side=-1;side<=1;side+=2){
+    for(let k=0;k<3;k++){
+    const h=rand(5,18);
+    const b=makeBuilding(rand(3.4,5),h,rand(3.4,5),pick([0xf8fafc,0xfde68a,0xbfdbfe,0xfecaca,0xd9f99d,0xe9d5ff,0xfed7aa,0xbbf7d0]));
+    b.position.set(side*rand(8.5,11),0,z-k*20-rand(0,8));
+    b.traverse(o=>{o.castShadow=true});
+    scene.add(b);buildings.push(b);
+    }
+    // фонари
+    for(let k=0;k<2;k++){
+      const lamp=new THREE.Group();
+      const pole=new THREE.Mesh(new THREE.CylinderGeometry(.1,.12,5,6),new THREE.MeshLambertMaterial({color:0x475569}));
+      pole.position.y=2.5;lamp.add(pole);
+      const arm=new THREE.Mesh(new THREE.BoxGeometry(1.1,.12,.12),new THREE.MeshLambertMaterial({color:0x475569}));
+      arm.position.set(-side*.5,5,0);lamp.add(arm);
+      const bulb=new THREE.Mesh(new THREE.BoxGeometry(.5,.16,.3),new THREE.MeshBasicMaterial({color:0xfff1a8}));
+      bulb.position.set(-side*1,4.92,0);lamp.add(bulb);
+      lamp.position.set(side*6.4,0,z-k*30-rand(0,10));
+      lamp.traverse(o=>{o.castShadow=true});
+      scene.add(lamp);trees.push(lamp);
+    }
+    // деревья
+    if(Math.random()<.7){
+      const t=new THREE.Group();
+      const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.14,.18,1.1,6),new THREE.MeshLambertMaterial({color:0x7c4a21}));
+      trunk.position.y=.55;t.add(trunk);
+      const top=new THREE.Mesh(new THREE.SphereGeometry(rand(.9,1.4),8,6),new THREE.MeshLambertMaterial({color:0x2f9e44}));
+      top.position.y=1.7;t.add(top);
+      t.position.set(side*6.6,0,z-rand(0,SEG_LEN));scene.add(t);trees.push(t);
+    }
+    // припаркованные машины
+    if(Math.random()<.55){
+      const c=makeCar(pick([0xef4444,0x3b82f6,0xf8fafc,0x111827,0xf59e0b,0x22c55e]));
+      c.position.set(side*4.3,0,z-rand(0,SEG_LEN));scene.add(c);cars.push(c);
+    }
+  }
+}
+
+/* ---------- Поток препятствий и монет ---------- */
+const FAR_Z=-165;
+function spawnRow(){
+  const n = (S.speed>18 && Math.random()<.35) ? 2 : 1;
+  const used = new Set();
+  for(let i=0;i<n;i++){
+    let lane = randi(0,2);
+    let guard = 0;
+    while(used.has(lane) && guard++ < 8) lane = randi(0,2);
+    used.add(lane);
+    const kind = pick(['barrier','overhead','cone','car','barrier','cone']);
+    let obj, type;
+    const zz = FAR_Z - (i? rand(2,6) : 0);
+    if(kind==='car'){obj=makeCar(pick([0xef4444,0x111827,0xf59e0b,0x3b82f6,0x22c55e]));type='car';obj.position.set(LANES[lane],0,zz)}
+    else if(kind==='barrier'){obj=makeBarrier();type='barrier';obj.position.set(LANES[lane],0,zz)}
+    else if(kind==='overhead'){obj=makeOverhead();type='overhead';obj.position.set(LANES[lane],0,zz)}
+    else{obj=makeCone();type='cone';obj.position.set(LANES[lane],0,zz)}
+    obj.traverse(o=>{o.castShadow=true});
+    scene.add(obj);obstacles.push({obj,type,lane,z:zz,hit:false});
+  }
+  spawnCoinRun([...used]);
+}
+function spawnCoinRun(busy){
+  const free=[];for(let l=0;l<3;l++)if(!busy.includes(l)&&Math.random()<.8)free.push(l);
+  if(!free.length)return;
+  const lane=pick(free);
+  const zz=FAR_Z-rand(3,10);
+  const arc=Math.random()<.45;
+  const count=arc?5:4;
+  for(let i=0;i<count;i++){
+    const c=makeCoin();
+    const y=arc? .9+Math.sin(i/(count-1)*Math.PI)*1.3 : .9;
+    c.position.set(LANES[lane],y,zz-i*1.7);
+    scene.add(c);coinsArr.push({obj:c,taken:false});
+  }
+}
+function clearWorld(){
+  [...obstacles,...coinsArr].forEach(o=>scene.remove(o.obj));
+  obstacles.length=0;coinsArr.length=0;
+  buildings.forEach(b=>scene.remove(b));buildings.length=0;
+  cars.forEach(c=>scene.remove(c));cars.length=0;
+  trees.forEach(t=>scene.remove(t));trees.length=0;
+  segments=[];
+  for(let i=0;i<SEG_COUNT;i++){const z=20-i*SEG_LEN;segments.push(z);spawnSegment(z)}
+}
+
+/* ---------- Боты (одиночный режим) ---------- */
+const BOT_NAMES=['Робот_Боб','Крутыш','Ниндзя','Спринтер','Луна','Гром','Зайка','Турбо'];
+const BOT_CHATS=['Го быстрее! 🏃','Кто первый?','Монеты мои! 🪙','Осторожно, машина!','Я лечу! 🚀','Почти рекорд!','Вперёд!','Классная игра 😎','Не упади!','Скорость огонь 🔥'];
+function spawnBots(){
+  bots.forEach(b=>scene.remove(b.obj));bots.length=0;
+  const n=randi(3,5);
+  for(let i=0;i<n;i++){
+    const name=BOT_NAMES[i%BOT_NAMES.length]+(i>=BOT_NAMES.length?'_'+i:'');
+    const col=pick(COLORS.filter(c=>c!==S.color));
+    const obj=makeRunner(col);scene.add(obj);
+    bots.push({name,color:col,obj,lane:randi(0,2),x:0,y:0,vy:0,speed:rand(9,13),phase:rand(0,6),chatT:rand(6,20),z:-22-rand(0,22)});
+  }
+  renderPlayers();
+}
+function updateBots(dt){
+  bots.forEach(b=>{
+    b.phase+=dt;
+    if(Math.random()<dt*.25)b.lane=randi(0,2);
+    b.x+= (LANES[b.lane]-b.x)*Math.min(1,dt*6);
+    // боты бегут рядом: их "мир" движется вместе с нашим
+    b.obj.position.set(b.x, Math.abs(Math.sin(b.phase*7))*.12, b.z);
+    b.obj.rotation.y=Math.PI;
+    const u=b.obj.userData;
+    u.legL.rotation.x=Math.sin(b.phase*10)*.9;u.legR.rotation.x=-Math.sin(b.phase*10)*.9;
+    u.armL.rotation.x=-Math.sin(b.phase*10)*.8;u.armR.rotation.x=Math.sin(b.phase*10)*.8;
+    b.chatT-=dt;
+    if(b.chatT<=0){b.chatT=rand(12,30);addChat(b.name,pick(BOT_CHATS),b.color,true)}
+  });
+}
+
+/* ---------- Игровой цикл ---------- */
+let runPhase=0;
+function resetGame(){
+  S.score=0;S.coins=0;S.dist=0;S.speed=12;S.lane=1;S.y=0;S.vy=0;S.sliding=0;S.dead=false;S.over=false;S.elapsed=0;S.spawnGap=6;
+  player.position.set(0,0,0);player.rotation.set(0,0,0);player.scale.set(1,1,1);
+  clearWorld();
+  if(S.mode==='solo')spawnBots();
+  updateHUD();
+}
+function doJump(){if(!S.running||S.paused||S.dead)return;if(S.y<=0.01){S.vy=9.5;S.sliding=0;sfx.jump()}}
+function doSlide(){if(!S.running||S.paused||S.dead)return;if(S.y>0.01){S.vy=-14}S.sliding=.75;sfx.slide()}
+function doLeft(){if(!S.running||S.paused||S.dead)return;S.lane=clamp(S.lane-1,0,2);sfx.click()}
+function doRight(){if(!S.running||S.paused||S.dead)return;S.lane=clamp(S.lane+1,0,2);sfx.click()}
+
+function gameOver(){
+  if(S.dead)return;S.dead=true;S.over=true;S.running=false;
+  sfx.crash();
+  player.rotation.x=-Math.PI/2;player.position.y=.3;
+  const sc=Math.floor(S.score);
+  if(sc>S.best){S.best=sc;localStorage.setItem('rrm_best',sc)}
+  setTimeout(()=>{
+    $('finalScore').textContent=sc;
+    $('finalCoins').textContent=S.coins;
+    $('finalDist').textContent=Math.floor(S.dist)+'м';
+    $('finalBest').textContent=S.best;
+    $('gameover').classList.remove('hidden');
+    $('controls').classList.add('hidden');
+  },900);
+}
+
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=Math.min(clock.getDelta(),.05);
+  if(S.running&&!S.paused&&!S.dead){
+    S.elapsed+=dt;
+    S.speed=Math.min(34,12+S.elapsed*.35);
+    S.dist+=S.speed*dt;
+    S.score+=S.speed*dt*1.2;
+    // физика прыжка
+    if(S.y>0||S.vy>0){S.y+=S.vy*dt;S.vy-=26*dt;if(S.y<=0){S.y=0;S.vy=0}}
+    if(S.sliding>0)S.sliding-=dt;
+    // движение по ряду
+    const tx=LANES[S.lane];
+    player.position.x+=(tx-player.position.x)*Math.min(1,dt*10);
+    player.position.y=S.y;
+    player.rotation.z=(tx-player.position.x)*-.12;
+    // анимация бега
+    runPhase+=dt*S.speed*.55;
+    const u=playerParts;
+    if(S.sliding>0){
+      player.rotation.x=.5;player.scale.y=.55;
+      u.legL.rotation.x=-1.2;u.legR.rotation.x=-.6;
+    }else{
+      player.rotation.x=0;player.scale.y=1;
+      u.legL.rotation.x=Math.sin(runPhase)*1.0;u.legR.rotation.x=-Math.sin(runPhase)*1.0;
+      u.armL.rotation.x=-Math.sin(runPhase)*.9;u.armR.rotation.x=Math.sin(runPhase)*.9;
+    }
+    // мир движется к игроку
+    const move=S.speed*dt;
+    S.spawnGap-=move;
+    if(S.spawnGap<=0){spawnRow();S.spawnGap=Math.max(11,S.speed*rand(.62,1.05))}
+    for(let i=obstacles.length-1;i>=0;i--){
+      const o=obstacles[i];o.obj.position.z+=move;o.z+=move;
+      if(o.obj.position.z>14){scene.remove(o.obj);obstacles.splice(i,1);continue}
+      if(!o.hit&&Math.abs(o.obj.position.z)<.9&&Math.abs(o.obj.position.x-player.position.x)<1.0){
+        if(o.type==='barrier'&&S.y<.75){o.hit=true;gameOver()}
+        else if(o.type==='cone'&&S.y<.5){o.hit=true;gameOver()}
+        else if(o.type==='car'){o.hit=true;gameOver()}
+        else if(o.type==='overhead'&&S.sliding<=0){o.hit=true;gameOver()}
+      }
+    }
+    for(let i=coinsArr.length-1;i>=0;i--){
+      const c=coinsArr[i];c.obj.position.z+=move;c.obj.rotation.y+=dt*5;
+      if(c.obj.position.z>14){scene.remove(c.obj);coinsArr.splice(i,1);continue}
+      if(!c.taken&&Math.abs(c.obj.position.z)<1.1&&Math.abs(c.obj.position.x-player.position.x)<1.1&&Math.abs(c.obj.position.y-(S.y+.9))<1.3){
+        c.taken=true;scene.remove(c.obj);coinsArr.splice(i,1);
+        S.coins++;S.score+=25;sfx.coin();showCombo('+25 🪙');
+      }
+    }
+    buildings.forEach(b=>{b.position.z+=move;if(b.position.z>30){b.position.z-=SEG_LEN*SEG_COUNT;}});
+    cars.forEach(c=>{c.position.z+=move;if(c.position.z>30){c.position.z-=SEG_LEN*SEG_COUNT;}});
+    trees.forEach(t=>{t.position.z+=move;if(t.position.z>30){t.position.z-=SEG_LEN*SEG_COUNT;}});
+    clouds.forEach(c=>{c.position.z+=move*.3;if(c.position.z>30){c.position.z-=140;c.position.x=rand(-30,30)}});
+    if(S.mode==='solo')updateBots(dt);
+    // сеть: отправка позиции
+    if(S.mode==='net'&&S.wsOk&&performance.now()-S.lastPosSent>80){
+      S.lastPosSent=performance.now();
+      wsSend({type:'pos',x:+player.position.x.toFixed(2),y:+S.y.toFixed(2),lane:S.lane,sliding:S.sliding>0?1:0,speed:+S.speed.toFixed(1),score:Math.floor(S.score)});
+    }
+    updateHUD();
+  }
+  camera.position.x+=(player.position.x*.45-camera.position.x)*.08;
+  camera.position.y=5.2+S.y*.35;
+  renderer.render(scene,camera);
+}
+function showCombo(t){const c=$('combo');c.textContent=t;c.style.opacity=1;clearTimeout(c._t);c._t=setTimeout(()=>c.style.opacity=0,700)}
+function updateHUD(){
+  $('scoreVal').textContent=Math.floor(S.score);
+  $('coinVal').textContent=S.coins;
+  $('distVal').textContent=Math.floor(S.dist);
+  $('speedBar').style.width=clamp((S.speed-12)/22*100,4,100)+'%';
+}
+
+/* ---------- Чат ---------- */
+function timeNow(){return new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}
+function addChat(who,text,color,bot=false){
+  const box=$('chatMsgs');
+  const d=document.createElement('div');
+  if(who==='__sys__'){d.className='msg sys';d.textContent=text}
+  else{
+    d.className='msg';
+    const crown=/^(владелец|owner|admin|админ)$/i.test(who)?'👑 ':'';
+    d.innerHTML='<span class="who" style="color:'+(color||'#7dd3fc')+'"></span><span class="txt"></span><span class="time">'+timeNow()+'</span>';
+    d.querySelector('.who').dataset.crown=crown;
+    d.querySelector('.who').textContent=crown+who;d.querySelector('.txt').textContent=text;
+  }
+  box.appendChild(d);box.scrollTop=box.scrollHeight;
+  while(box.children.length>80)box.removeChild(box.firstChild);
+  if($('chatPanel').classList.contains('hidden')){S.unread++;$('chatBadge').textContent=S.unread;$('chatBadge').classList.remove('hidden')}
+  else sfx.msg();
+}
+function renderPlayers(){
+  const bar=$('playersBar');bar.innerHTML='';
+  const list=[{name:S.name,color:S.color,me:true},...bots.map(b=>({name:b.name,color:b.color}))];
+  if(S.mode==='net'&&netPlayers.size){netPlayers.forEach(p=>list.push({name:p.name,color:p.color}))}
+  list.forEach(p=>{
+    const c=document.createElement('span');c.className='chip';
+    c.style.borderColor=p.color;c.textContent=(p.me?'⭐ ':'')+p.name;bar.appendChild(c);
+  });
+  $('onlineVal').textContent=list.length;
+}
+function toggleChat(){
+  const opening=$('chatPanel').classList.contains('hidden');
+  $('chatPanel').classList.toggle('hidden');
+  if(opening){
+    S.unread=0;$('chatBadge').classList.add('hidden');$('chatInput').focus();
+    if(S.running&&!S.paused&&!S.dead){S.paused=true;S.pausedByChat=true}
+  }else{
+    if(S.pausedByChat){S.paused=false;S.pausedByChat=false}
+    $('chatInput').blur();
+  }
+}
+$('chatBtn').onclick=()=>{sfx.click();toggleChat()};
+$('chatClose').onclick=()=>{sfx.click();toggleChat()};
+$('chatForm').onsubmit=e=>{
+  e.preventDefault();
+  const t=$('chatInput').value.trim();if(!t)return;
+  $('chatInput').value='';
+  if(S.mode==='net'&&S.wsOk){wsSend({type:'chat',text:t});addChat(S.name,t,S.color)}
+  else addChat(S.name,t,S.color);
+};
+
+/* ---------- Сеть (WebSocket к server.js) ---------- */
+const netPlayers=new Map(); // id -> {name,color,obj,x,y,...}
+function wsSend(o){if(S.ws&&S.ws.readyState===1)S.ws.send(JSON.stringify(o))}
+function connectNet(){
+  return new Promise(resolve=>{
+    const proto=location.protocol==='https:'?'wss:':'ws:';
+    const url=proto+'//'+location.host+'/ws';
+    $('netStatus').textContent='🔌 Подключение к серверу…';
+    let done=false;
+    try{
+      S.ws=new WebSocket(url);
+      S.ws.onopen=()=>{
+        S.wsOk=true;done=true;
+        $('netStatus').textContent='✅ Сервер найден! Заходим…';
+        wsSend({type:'join',name:S.name,color:S.color});
+        resolve(true);
+      };
+      S.ws.onmessage=ev=>{
+        let m;try{m=JSON.parse(ev.data)}catch(e){return}
+        if(m.type==='welcome'){S.myId=m.id;m.players.filter(p=>p.id!==S.myId).forEach(p=>netPlayers.set(p.id,p));renderPlayers();addChat('__sys__','Вы в сети! Игроков: '+m.players.length)}
+        else if(m.type==='player_join'){addChat('__sys__','🟢 '+m.player.name+' зашёл в игру');renderPlayers()}
+        else if(m.type==='player_leave'){addChat('__sys__','🔴 '+m.name+' вышел');const p=netPlayers.get(m.id);if(p&&p.obj)scene.remove(p.obj);netPlayers.delete(m.id);renderPlayers()}
+        else if(m.type==='chat'){addChat(m.from,m.text,m.color)}
+        else if(m.type==='players'){m.players.forEach(p=>{if(p.id!==S.myId)netPlayers.set(p.id,p)});renderPlayers()}
+        else if(m.type==='pos'){
+          let p=netPlayers.get(m.id);
+          if(!p){
+            p={name:m.name||'Игрок',color:m.color||'#fff',obj:makeRunner(m.color||'#fff'),x:0,y:0,off:12+Math.random()*18};
+            p.obj.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.material.transparent=true;o.material.opacity=.8}});
+            scene.add(p.obj);netPlayers.set(m.id,p);
+          }
+          p.x=m.x;p.y=m.y;p.sliding=m.sliding;p.obj.position.set(m.x,m.y,-p.off);
+          p.obj.rotation.y=Math.PI;
+        }
+      };
+      S.ws.onerror=()=>{if(!done){done=true;$('netStatus').textContent='❌ Сервер не найден. Запусти: node server.js — или играй в одиночном режиме.';resolve(false)}};
+      S.ws.onclose=()=>{S.wsOk=false;if(S.running)addChat('__sys__','⚠️ Соединение потеряно')};
+      setTimeout(()=>{if(!done){done=true;try{S.ws.close()}catch(e){}$('netStatus').textContent='⏱ Сервер не отвечает. Запусти: node server.js';resolve(false)}},4000);
+    }catch(e){resolve(false)}
+  });
+}
+
+/* ---------- Управление ---------- */
+$('btnLeft').onclick=doLeft;$('btnRight').onclick=doRight;
+$('btnJump').onclick=doJump;$('btnSlide').onclick=doSlide;
+let tx0=0,ty0=0;
+addEventListener('touchstart',e=>{
+  if(e.target.closest('button,input,.overlay,#chatPanel'))return;
+  tx0=e.touches[0].clientX;ty0=e.touches[0].clientY;
+},{passive:true});
+addEventListener('touchend',e=>{
+  if(e.target.closest('button,input,.overlay,#chatPanel'))return;
+  const dx=e.changedTouches[0].clientX-tx0,dy=e.changedTouches[0].clientY-ty0;
+  if(Math.max(Math.abs(dx),Math.abs(dy))<24)return;
+  if(Math.abs(dx)>Math.abs(dy))dx>0?doRight():doLeft();
+  else dy<0?doJump():doSlide();
+},{passive:true});
+addEventListener('keydown',e=>{
+  if(document.activeElement===$('chatInput')){if(e.key==='Enter')$('chatForm').requestSubmit();return}
+  if(e.key==='ArrowLeft'||e.key==='a'||e.key==='A')doLeft();
+  else if(e.key==='ArrowRight'||e.key==='d'||e.key==='D')doRight();
+  else if(e.key==='ArrowUp'||e.key==='w'||e.key==='W'||e.key===' ')doJump();
+  else if(e.key==='ArrowDown'||e.key==='s'||e.key==='S')doSlide();
+  else if(e.key==='Enter')toggleChat();
+  else if(e.key==='Escape'&&S.running)togglePause();
+});
+$('pauseBtn').onclick=togglePause;
+function togglePause(){
+  if(!S.running)return;
+  S.paused=!S.paused;
+  $('pauseOv').classList.toggle('hidden',!S.paused);
+  $('pauseBtn').textContent=S.paused?'▶':'⏸';
+}
+$('btnResume').onclick=()=>{togglePause()};
+$('btnQuit').onclick=()=>{S.paused=false;$('pauseOv').classList.add('hidden');toMenu()};
+$('soundBtn').onclick=()=>{S.sound=!S.sound;$('soundBtn').textContent=S.sound?'🔊':'🔇'};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&S.running&&!S.paused&&!S.dead)togglePause()});
+
+/* ---------- Меню / старт ---------- */
+const colorsBox=$('colors');
+COLORS.forEach((c,i)=>{
+  const s=document.createElement('button');s.className='swatch'+(i===0?' sel':'');s.style.background=c;
+  s.onclick=()=>{document.querySelectorAll('.swatch').forEach(x=>x.classList.remove('sel'));s.classList.add('sel');S.color=c;sfx.click();if(player){player.userData.torso.material.color.set(c)}};
+  colorsBox.appendChild(s);
+});
+function readNick(){
+  let n=$('nickInput').value.trim()||'Игрок';
+  S.name=n.slice(0,14);
+  S.isOwner=/^(владелец|owner|admin|админ)$/i.test(S.name);
+}
+function countdownThenStart(){
+  $('menu').classList.add('hidden');
+  $('hud').classList.remove('hidden');
+  $('controls').classList.remove('hidden');
+  $('chatBtn').classList.remove('hidden');
+  $('hint').classList.remove('hidden');
+  $('chatModeLbl').textContent=S.mode==='net'?'🌐 по сети':'🏃 одиночный (для владельца)';
+  resetGame();
+  S.running=true;S.paused=false;
+  const cd=$('countdown');cd.classList.remove('hidden');
+  let n=3;cd.textContent=n;beep(440,.12,'square',.1);
+  const iv=setInterval(()=>{
+    n--;
+    if(n<=0){clearInterval(iv);cd.classList.add('hidden');beep(880,.25,'square',.12)}
+    else{cd.textContent=n;beep(440,.12,'square',.1)}
+  },650);
+  setTimeout(()=>$('hint').classList.add('hidden'),7000);
+  addChat('__sys__',S.mode==='net'?'🌐 Вы в сети. Удачи!':'🏃 Одиночный режим. Боты уже бегут!');
+  renderPlayers();
+}
+$('btnSolo').onclick=()=>{
+  readNick();S.mode='solo';sfx.click();
+  if(player)player.userData.torso.material.color.set(S.color);
+  countdownThenStart();
+};
+$('btnNet').onclick=async()=>{
+  readNick();S.mode='net';sfx.click();
+  if(player)player.userData.torso.material.color.set(S.color);
+  const ok=await connectNet();
+  if(!ok){S.mode='solo';$('netStatus').textContent='ℹ️ Играем в одиночном режиме (ботов добавили автоматически).';setTimeout(countdownThenStart,900);return}
+  countdownThenStart();
+};
+$('btnRestart').onclick=()=>{$('gameover').classList.add('hidden');countdownThenStart()};
+$('btnMenu2').onclick=toMenu;
+function toMenu(){
+  S.running=false;S.over=false;
+  $('gameover').classList.add('hidden');$('pauseOv').classList.add('hidden');
+  $('hud').classList.add('hidden');$('controls').classList.add('hidden');
+  $('chatBtn').classList.add('hidden');$('chatPanel').classList.add('hidden');$('hint').classList.add('hidden');
+  $('menu').classList.remove('hidden');
+  $('netStatus').textContent='';
+  if(S.ws){try{S.ws.close()}catch(e){}S.ws=null;S.wsOk=false}
+  netPlayers.forEach(p=>scene.remove(p.obj));netPlayers.clear();
+  resetGame();
+}
+
+/* ---------- Запуск ---------- */
+initThree();
+clearWorld();
+animate();
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "name": "rob-run-mobile",
+  "version": "1.0.0",
+  "description": "Rob Run Mobile — мобильная 3D-бегалка с чатом и сетевой игрой",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.17.0"
+  }
+}
