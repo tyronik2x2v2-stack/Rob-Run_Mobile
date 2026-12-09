@@ -1,7 +1,7 @@
 {
   "name": "rob-run-mobile",
-  "version": "1.0.0",
-  "description": "Rob Run Mobile — мобильная 3D-бегалка с чатом и сетевой игрой",
+  "version": "2.0.0",
+  "description": "Rob Run Mobile — 3D-игра про полицейских и грабителей: ограбления, погони, чат и сетевой режим",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

@@ -1,10 +1,11 @@
 // Rob Run Mobile — service worker: офлайн-кэш игры
-const VERSION = 'rrm-v1.0.0';
+const VERSION = 'rrm-v2.0.0';
 const CORE = [
   './',
   './index.html',
   './manifest.webmanifest',
   './vendor/three.min.js',
+  './js/game.js',
   './icons/icon-180.png',
   './icons/icon-192.png',
   './icons/icon-512.png',

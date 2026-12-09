@@ -7,7 +7,7 @@ const root = __dirname.replace(/scripts$/, '');
 const out = path.join(root, 'www');
 
 const files = ['index.html', 'manifest.webmanifest', 'sw.js'];
-const dirs = ['vendor', 'icons', 'assets'];
+const dirs = ['vendor', 'icons', 'assets', 'js'];
 
 function copyRec(p, dest) {
   const st = fs.statSync(p);
