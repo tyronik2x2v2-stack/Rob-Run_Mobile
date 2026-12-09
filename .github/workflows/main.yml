@@ -32,7 +32,7 @@ jobs:
   # ------------------------------------------------------------------
   unsigned:
     name: Сборка IPA (без подписи)
-    runs-on: macos-latest
+    runs-on: macos-13
     timeout-minutes: 60
     steps:
       - name: Checkout
@@ -168,7 +168,7 @@ jobs:
     name: Сборка подписанного IPA
     needs: [unsigned, check-signing]
     if: needs.check-signing.outputs.has == 'true'
-    runs-on: macos-latest
+    runs-on: macos-13
     timeout-minutes: 60
     env:
       BUNDLE_ID: ${{ secrets.BUNDLE_ID || 'com.robrun.mobile' }}
