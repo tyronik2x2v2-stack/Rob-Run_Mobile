@@ -10,7 +10,7 @@ const PORT = process.env.PORT || 3000;
 const players = new Map(); // ws -> {id, name, color}
 let nextId = 1;
 
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.md': 'text/markdown; charset=utf-8' };
 
 const server = http.createServer((req, res) => {
   let urlPath = decodeURIComponent(req.url.split('?')[0]);
@@ -19,9 +19,10 @@ const server = http.createServer((req, res) => {
   const clean = path.normalize(urlPath).replace(/^(\.\.[\/\\])+/, '');
   const file = path.join(__dirname, clean);
   const rel = path.relative(__dirname, file);
-  const allowed = ['index.html', 'README.md'];
+  const allowed = ['index.html', 'README.md', 'sw.js', 'manifest.webmanifest'];
   const blocked = rel.startsWith('..') || rel.split(path.sep).some(p => p.startsWith('.')) || rel.startsWith('node_modules');
-  if (blocked || (!allowed.includes(rel) && !rel.startsWith('vendor' + path.sep) && !rel.startsWith('assets' + path.sep)) ||
+  const dirs = ['vendor', 'assets', 'icons', 'docs'];
+  if (blocked || (!allowed.includes(rel) && !dirs.some(d => rel.startsWith(d + path.sep))) ||
       !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
     res.writeHead(404); res.end('Not found'); return;
   }

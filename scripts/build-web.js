@@ -1,0 +1,44 @@
+#!/usr/bin/env node
+// Собирает веб-ассеты игры в папку www/ для нативной сборки (Capacitor → iOS)
+const fs = require('fs');
+const path = require('path');
+
+const root = __dirname.replace(/scripts$/, '');
+const out = path.join(root, 'www');
+
+const files = ['index.html', 'manifest.webmanifest', 'sw.js'];
+const dirs = ['vendor', 'icons', 'assets'];
+
+function copyRec(p, dest) {
+  const st = fs.statSync(p);
+  if (st.isDirectory()) {
+    fs.mkdirSync(dest, { recursive: true });
+    for (const name of fs.readdirSync(p)) copyRec(path.join(p, name), path.join(dest, name));
+  } else {
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(p, dest);
+  }
+}
+
+fs.rmSync(out, { recursive: true, force: true });
+fs.mkdirSync(out, { recursive: true });
+
+for (const f of files) {
+  if (fs.existsSync(path.join(root, f))) fs.copyFileSync(path.join(root, f), path.join(out, f));
+}
+for (const d of dirs) {
+  if (fs.existsSync(path.join(root, d))) copyRec(path.join(root, d), path.join(out, d));
+}
+
+let bytes = 0;
+(function walk(p) {
+  for (const name of fs.readdirSync(p)) {
+    const f = path.join(p, name);
+    const st = fs.statSync(f);
+    if (st.isDirectory()) walk(f);
+    else bytes += st.size;
+  }
+})(out);
+
+console.log(`✅ www/ собран: ${(bytes / 1024 / 1024).toFixed(2)} МБ`);
+console.log('   Дальше: npx cap sync ios && npx cap open ios');

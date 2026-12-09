@@ -4,9 +4,16 @@
   "description": "Rob Run Mobile — мобильная 3D-бегалка с чатом и сетевой игрой",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "build:web": "node scripts/build-web.js",
+    "ios:add": "npm run build:web && npx cap add ios",
+    "ios:sync": "npm run build:web && npx cap sync ios",
+    "ios:open": "npx cap open ios"
   },
   "dependencies": {
     "ws": "^8.17.0"
+  },
+  "engines": {
+    "node": ">=18"
   }
 }

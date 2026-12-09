@@ -5,8 +5,26 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0b1026">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Rob Run">
+<meta name="application-name" content="Rob Run">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="format-detection" content="telephone=no">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="description" content="Rob Run Mobile — мобильная 3D-бегалка: город, машины, монеты, чат и сетевой режим.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
+<link rel="apple-touch-icon" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="256x256" href="icons/icon-256.png">
+<link rel="apple-touch-icon" sizes="512x512" href="icons/icon-512.png">
+<link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)" href="assets/splash-1125x2436.png">
+<link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)" href="assets/splash-1170x2532.png">
+<link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3)" href="assets/splash-1179x2556.png">
+<link rel="apple-touch-startup-image" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3)" href="assets/splash-1284x2778.png">
+<link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3)" href="assets/splash-1290x2796.png">
+<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3)" href="assets/splash-1242x2688.png">
+<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2)" href="assets/splash-828x1792.png">
+<link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2)" href="assets/splash-750x1334.png">
+<link rel="apple-touch-startup-image" media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2)" href="assets/splash-2048x2732.png">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230b1026'/><text x='50' y='72' font-size='60' text-anchor='middle'>🏃</text></svg>">
 <title>Rob Run Mobile — 3D бегалка по городу</title>
 <script src="vendor/three.min.js"></script>
@@ -44,7 +62,7 @@ canvas{display:block}
 /* ---------- Chat ---------- */
 #chatBtn{position:fixed;right:12px;bottom:172px;z-index:25;width:56px;height:56px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:linear-gradient(135deg,#2563eb,#06b6d4);font-size:26px;cursor:pointer;box-shadow:0 8px 20px rgba(0,0,0,.5)}
 #chatBtn .badge{position:absolute;top:-4px;right:-4px;background:#ef4444;color:#fff;font-size:11px;font-weight:900;min-width:20px;height:20px;border-radius:999px;display:flex;align-items:center;justify-content:center;padding:0 5px}
-#chatPanel{position:fixed;right:0;bottom:0;z-index:30;width:min(380px,100vw);height:min(62vh,520px);background:rgba(8,12,30,.94);border-left:1px solid rgba(255,255,255,.15);border-top:1px solid rgba(255,255,255,.15);display:flex;flex-direction:column;backdrop-filter:blur(12px);border-radius:18px 0 0 0;box-shadow:-10px 0 30px rgba(0,0,0,.5)}
+#chatPanel{position:fixed;right:0;bottom:0;z-index:30;width:min(380px,100vw);height:min(62vh,520px);height:min(62dvh,520px);background:rgba(8,12,30,.94);border-left:1px solid rgba(255,255,255,.15);border-top:1px solid rgba(255,255,255,.15);display:flex;flex-direction:column;backdrop-filter:blur(12px);border-radius:18px 0 0 0;box-shadow:-10px 0 30px rgba(0,0,0,.5)}
 #chatHead{display:flex;align-items:center;gap:8px;padding:12px;border-bottom:1px solid rgba(255,255,255,.12)}
 #chatHead b{font-size:15px}
 #chatHead span{font-size:12px;color:#94a3b8}
@@ -80,6 +98,11 @@ label.lbl{display:block;text-align:left;font-size:12px;font-weight:800;letter-sp
 .modeBtn:active{transform:scale(.98)}
 #btnSolo{background:linear-gradient(135deg,#16a34a,#22c55e)}
 #btnNet{background:linear-gradient(135deg,#2563eb,#06b6d4)}
+#srvRow{display:flex;gap:8px;margin-top:10px}
+#srvInput{flex:1;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.25);color:#fff;border-radius:12px;padding:10px 12px;font-size:13px;outline:none;user-select:text;-webkit-user-select:text}
+#srvInput:focus{border-color:#38bdf8}
+#srvSave{background:rgba(56,189,248,.3);border:1px solid rgba(56,189,248,.6);color:#fff;border-radius:12px;padding:0 14px;font-weight:900;cursor:pointer}
+.linkBtn{pointer-events:auto;margin-top:8px;background:none;border:none;color:#7dd3fc;font-size:12px;font-weight:800;text-decoration:underline;cursor:pointer}
 #netStatus{margin-top:10px;font-size:12px;font-weight:700;color:#94a3b8;min-height:16px}
 .howto{margin-top:16px;text-align:left;background:rgba(255,255,255,.06);border-radius:14px;padding:12px 14px;font-size:13px;line-height:1.7;color:#e2e8f0}
 .howto b{color:#ffd23f}
@@ -150,13 +173,23 @@ label.lbl{display:block;text-align:left;font-size:12px;font-weight:800;letter-sp
     <label class="lbl">ЦВЕТ БЕГУНА</label>
     <div class="colors" id="colors"></div>
     <button class="modeBtn" id="btnSolo"><span class="ic">🏃</span><span><b>ОДИНОЧНЫЙ РЕЖИМ</b><small>Для владельца · без интернета · с ботами-соперниками</small></span></button>
+    <button class="modeBtn" id="btnInstall" style="display:none;background:linear-gradient(135deg,#7c3aed,#a855f7)"><span class="ic">📲</span><span><b>УСТАНОВИТЬ ПРИЛОЖЕНИЕ</b><small>Добавить иконку на домашний экран</small></span></button>
     <button class="modeBtn" id="btnNet"><span class="ic">🌐</span><span><b>ИГРА ПО СЕТИ</b><small>Чат и живые игроки · нужен сервер (server.js)</small></span></button>
     <div id="netStatus"></div>
+    <button class="linkBtn" id="srvToggle">⚙️ адрес сетевого сервера</button>
+    <div id="srvRow" class="hidden">
+      <input id="srvInput" placeholder="например: rob-run.up.railway.app" autocomplete="off" spellcheck="false">
+      <button id="srvSave">OK</button>
+    </div>
+    <div class="howto" id="installTip" style="display:none;background:rgba(56,189,248,.16);border:1px solid rgba(56,189,248,.45)">
+      📲 <b>Установить на iPhone:</b> Safari → «Поделиться» <b>⤴️</b> → «На экран „Домой“». Игра откроется как приложение и будет работать офлайн.
+    </div>
     <div class="howto">
       <b>Как играть:</b> свайп или кнопки ◀ ▶ — ряд, ▲ — прыжок, ▼ — подкат.<br>
       🪙 Монеты = очки · 🚗 Машина = конец игры · 🏆 Рекорд сохраняется.<br>
       На ПК: стрелки / WASD + Enter — чат.
     </div>
+    <div style="margin-top:10px;font-size:11px;color:#64748b;font-weight:700">ROB RUN MOBILE · v1.0.0 · made on Arena</div>
   </div>
 </div>
 
@@ -658,8 +691,10 @@ const netPlayers=new Map(); // id -> {name,color,obj,x,y,...}
 function wsSend(o){if(S.ws&&S.ws.readyState===1)S.ws.send(JSON.stringify(o))}
 function connectNet(){
   return new Promise(resolve=>{
-    const proto=location.protocol==='https:'?'wss:':'ws:';
-    const url=proto+'//'+location.host+'/ws';
+    const host=netHost();
+    if(!host){$('netStatus').textContent='⚙️ Укажи адрес сервера: ?server=адрес:порт';resolve(false);return}
+    const secure=/^https:$/.test(location.protocol)||!/^https?:$/.test(location.protocol)||/[?&]server=/.test(location.search);
+    const url=(secure?'wss:':'ws:')+'//'+host+'/ws';
     $('netStatus').textContent='🔌 Подключение к серверу…';
     let done=false;
     try{
@@ -763,6 +798,17 @@ function countdownThenStart(){
   addChat('__sys__',S.mode==='net'?'🌐 Вы в сети. Удачи!':'🏃 Одиночный режим. Боты уже бегут!');
   renderPlayers();
 }
+$('srvToggle').onclick=()=>{
+  const row=$('srvRow');
+  row.classList.toggle('hidden');
+  if(!row.classList.contains('hidden'))$('srvInput').value=localStorage.getItem('rrm_server')||DEFAULT_NET_SERVER||'';
+};
+$('srvSave').onclick=()=>{
+  const v=$('srvInput').value.trim().replace(/^[a-z]+:\/\//i,'').replace(/\/$/,'');
+  if(v)localStorage.setItem('rrm_server',v);else localStorage.removeItem('rrm_server');
+  $('srvRow').classList.add('hidden');
+  $('netStatus').textContent=v?'✅ Сервер: '+v:'ℹ️ Адрес сервера не задан';
+};
 $('btnSolo').onclick=()=>{
   readNick();S.mode='solo';sfx.click();
   if(player)player.userData.torso.material.color.set(S.color);
@@ -788,6 +834,44 @@ function toMenu(){
   netPlayers.forEach(p=>scene.remove(p.obj));netPlayers.clear();
   resetGame();
 }
+
+/* ---------- Адрес сетевого сервера ----------
+   По умолчанию — тот же хост, с которого открыта игра.
+   Для нативной сборки (iPhone/App Store) задай адрес сервера:
+   ?server=мой-сервер.up.railway.app  или DEFAULT_NET_SERVER ниже. */
+const DEFAULT_NET_SERVER='';
+function netHost(){
+  try{
+    const q=new URLSearchParams(location.search).get('server');
+    if(q)return q.replace(/^[a-z]+:\/\//i,'').replace(/\/$/,'');
+  }catch(e){}
+  const saved=localStorage.getItem('rrm_server');
+  if(saved)return saved;
+  if(/^https?:$/.test(location.protocol))return location.host;
+  return DEFAULT_NET_SERVER;
+}
+
+/* ---------- PWA: установка на iPhone и офлайн ---------- */
+(function(){
+  const ua=navigator.userAgent||'';
+  const isiOS=/iPad|iPhone|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  const standalone=navigator.standalone===true||!!(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches);
+  if(isiOS&&!standalone){$('installTip').style.display='block'}
+  if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
+    addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+  }
+  let deferred=null;
+  addEventListener('beforeinstallprompt',e=>{
+    e.preventDefault();deferred=e;$('btnInstall').style.display='flex';
+  });
+  $('btnInstall').onclick=async()=>{
+    if(!deferred)return;
+    deferred.prompt();
+    await deferred.userChoice;
+    deferred=null;$('btnInstall').style.display='none';
+  };
+  addEventListener('appinstalled',()=>{try{addChat('__sys__','📲 Приложение установлено!')}catch(e){}});
+})();
 
 /* ---------- Запуск ---------- */
 initThree();
