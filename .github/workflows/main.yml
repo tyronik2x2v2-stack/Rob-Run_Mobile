@@ -7,6 +7,8 @@ on:
     branches:
       - main
       - 'arena/**'
+    tags:
+      - 'v*'
   workflow_dispatch:
     inputs:
       version:
@@ -35,6 +37,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Версия из тега
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: echo "MARKETING_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
 
       - name: Node.js
         uses: actions/setup-node@v4
@@ -121,7 +127,7 @@ jobs:
       - name: Итог
         run: |
           {
-            echo "## ✅ Неподписанный IPA готов"
+            echo "## ✅ IPA готов"
             echo ""
             echo "**Файл:** \`${{ env.IPA_NAME }}.ipa\`"
             echo "**Версия:** $MARKETING_VERSION (build ${{ github.run_number }})"
@@ -279,3 +285,54 @@ jobs:
             echo "- **development / ad-hoc** — через Apple Configurator 2 (Mac) или Xcode → Devices;"
             echo "- **app-store** — загрузи в App Store Connect через Transporter."
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # ------------------------------------------------------------------
+  # 4. Публикация в GitHub Releases при пуше тега v* (например v1.0.0)
+  #    Релиз = одна ссылка, откуда .ipa качается без похода в Actions.
+  # ------------------------------------------------------------------
+  release:
+    name: Публикация релиза
+    needs: [unsigned, check-signing]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Скачать собранный IPA
+        uses: actions/download-artifact@v4
+        with:
+          name: RobRun-unsigned-ipa
+
+      - name: Опубликовать релиз
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF_NAME: ${{ github.ref_name }}
+          BUILD: ${{ github.run_number }}
+        run: |
+          ls -lh
+          NOTES="$(cat <<'TXT'
+          ## 📱 Rob Run Mobile для iPhone
+
+          **Как установить (нужна подпись — iOS не ставит неподписанные приложения):**
+
+          1. Скачай `RobRun-unsigned-*.ipa` ниже.
+          2. Подпиши своим Apple ID:
+             - **Sideloadly** (Windows / Mac) — перетащи .ipa, введи Apple ID, Start;
+             - **AltStore / SideStore** — установка по Wi-Fi;
+             - **Xcode** (Mac) — Devices → перетащи .ipa на iPhone;
+             - **Apple Configurator 2** — Add → Apps.
+          3. iPhone: Настройки → Основные → VPN и управление устройством → Доверять разработчику.
+
+          Бесплатный Apple ID: подпись действует 7 дней, затем переподписать (Sideloadly — 1 клик).
+
+          **Хочешь подписанный .ipa прямо из CI?** Добавь секреты `BUILD_CERTIFICATE_BASE64`,
+          `P12_PASSWORD`, `PROVISIONING_PROFILE_BASE64`, `TEAM_ID`, `PROVISIONING_PROFILE_NAME`
+          в Settings → Secrets → Actions (подробно в `docs/IOS.md`) — появится сборка `RobRun-signed-ipa`.
+          TXT
+          )"
+          gh release create "$REF_NAME" ./*.ipa INSTALL.txt \
+            --title "Rob Run Mobile $REF_NAME" \
+            --notes "$NOTES" \
+            --repo "$GITHUB_REPOSITORY"
