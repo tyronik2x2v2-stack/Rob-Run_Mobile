@@ -23,7 +23,15 @@ on:
       version:
         description: 'Версия приложения'
         required: true
-        default: '2.0.0'
+        default: '3.1.0'
+      run_id:
+        description: 'ID прогона с готовым .ipa (пусто = собрать заново)'
+        required: false
+        default: ''
+      tag:
+        description: 'Тег релиза для публикации из прогона'
+        required: false
+        default: ''
 
 concurrency:
   group: ios-${{ github.ref }}
@@ -41,6 +49,7 @@ jobs:
   # ------------------------------------------------------------------
   unsigned:
     name: IPA (${{ matrix.os }})
+    if: inputs.run_id == '' || inputs.run_id == null
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -318,6 +327,50 @@ jobs:
               --title "Rob Run Mobile $TAG — копы и грабители" \
               --notes-file docs/RELEASE-NOTES.md \
               --repo "$GITHUB_REPOSITORY"
+          fi
+          echo "### ✅ $TAG ← $(basename "$IPA")" >> "$GITHUB_STEP_SUMMARY"
+
+  # ------------------------------------------------------------------
+  # 4b. Публикация готового .ipa из указанного прогона (без macOS)
+  # ------------------------------------------------------------------
+  publish-run:
+    name: Публикация из прогона
+    if: inputs.run_id != '' && inputs.run_id != null
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Скачать артефакт
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          pattern: ipa-*
+          merge-multiple: true
+
+      - name: Опубликовать релиз
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_IN: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          IPA=$(ls -t ./*.ipa 2>/dev/null | head -n1)
+          test -n "$IPA" || { echo "❌ ipa не найден"; exit 1; }
+          ls -lh "$IPA"
+          if [ -n "$TAG_IN" ]; then TAG="$TAG_IN"; else TAG="v${{ inputs.version }}"; fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$IPA" INSTALL.txt --clobber
+            gh release edit "$TAG" --notes-file docs/RELEASE-NOTES.md
+            for old in $(gh release view "$TAG" --json assets --jq '.assets[] | select(.name|endswith(".ipa")) | .name'); do
+              if [ "$old" != "$(basename "$IPA")" ]; then gh release delete-asset "$TAG" "$old" -y || true; fi
+            done
+          else
+            gh release create "$TAG" "$IPA" INSTALL.txt \
+              --title "Rob Run Mobile $TAG — настоящий Looty Bay" \
+              --notes-file docs/RELEASE-NOTES.md
           fi
           echo "### ✅ $TAG ← $(basename "$IPA")" >> "$GITHUB_STEP_SUMMARY"
 
