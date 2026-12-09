@@ -338,3 +338,42 @@ jobs:
             --title "Rob Run Mobile $REF_NAME" \
             --notes "$NOTES" \
             --repo "$GITHUB_REPOSITORY"
+
+  # ------------------------------------------------------------------
+  # 5. Публикация релиза из обычной сборки ветки.
+  #    Достаточно пуша с "[release]" в сообщении коммита.
+  # ------------------------------------------------------------------
+  release-branch:
+    name: Публикация релиза (branch)
+    needs: [unsigned]
+    if: startsWith(github.ref, 'refs/heads/') && contains(github.event.head_commit.message, '[release]')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Скачать собранный IPA
+        uses: actions/download-artifact@v4
+        with:
+          name: RobRun-unsigned-ipa
+
+      - name: Опубликовать релиз
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ls -lh
+          TAG="v$(node -p "require('./package.json').version")"
+          echo "Релиз: $TAG"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" ./*.ipa INSTALL.txt --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --notes-file docs/RELEASE-NOTES.md --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" ./*.ipa INSTALL.txt \
+              --title "Rob Run Mobile $TAG — копы и грабители" \
+              --notes-file docs/RELEASE-NOTES.md \
+              --target "$GITHUB_SHA" \
+              --repo "$GITHUB_REPOSITORY"
+          fi
+          echo "### ✅ Релиз $TAG опубликован" >> "$GITHUB_STEP_SUMMARY"
