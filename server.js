@@ -33,7 +33,7 @@ const server = http.createServer((req, res) => {
   const file = path.join(__dirname, clean);
   const rel = path.relative(__dirname, file);
 
-  const allowed = ['index.html', 'README.md', 'sw.js', 'manifest.webmanifest'];
+  const allowed = ['index.html', 'README.md', 'sw.js', 'manifest.webmanifest', 'version.json', 'CHANGELOG.md'];
   const dirs = ['vendor', 'assets', 'icons', 'docs', 'js'];
   const blocked = rel.startsWith('..') ||
     rel.split(path.sep).some((p) => p.startsWith('.')) ||
@@ -45,7 +45,8 @@ const server = http.createServer((req, res) => {
   }
   res.writeHead(200, {
     'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
-    'Cache-Control': 'no-cache'
+    'Cache-Control': 'no-cache',
+    'Access-Control-Allow-Origin': '*'
   });
   fs.createReadStream(file).pipe(res);
 });

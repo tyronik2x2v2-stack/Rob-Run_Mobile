@@ -30,6 +30,17 @@ for (const d of dirs) {
   if (fs.existsSync(path.join(root, d))) copyRec(path.join(root, d), path.join(out, d));
 }
 
+// version.json для автообновления (веб и нативная сборка)
+const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+const versionInfo = {
+  version: pkg.version,
+  build: Number(process.env.GITHUB_RUN_NUMBER || 0) || Date.now(),
+  updated: new Date().toISOString().slice(0, 10),
+  notes: 'Копы и грабители: ограбления, аресты, тюрьма, боты и сетевой режим.'
+};
+fs.writeFileSync(path.join(out, 'version.json'), JSON.stringify(versionInfo, null, 2));
+console.log(`🔖 версия ${versionInfo.version} (build ${versionInfo.build})`);
+
 let bytes = 0;
 (function walk(p) {
   for (const name of fs.readdirSync(p)) {

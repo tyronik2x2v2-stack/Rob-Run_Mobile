@@ -31,9 +31,13 @@ jobs:
   # 1. Сборка НЕПОДПИСАННОГО .ipa — качаешь и подписываешь своим сертификатом
   # ------------------------------------------------------------------
   unsigned:
-    name: Сборка IPA (без подписи)
-    runs-on: macos-13
+    name: Сборка IPA (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-13, macos-15, macos-latest]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -122,7 +126,7 @@ jobs:
       - name: Артефакт
         uses: actions/upload-artifact@v4
         with:
-          name: RobRun-unsigned-ipa
+          name: RobRun-unsigned-ipa-${{ matrix.os }}
           path: |
             ${{ env.IPA_NAME }}.ipa
             INSTALL.txt
@@ -298,7 +302,7 @@ jobs:
   release:
     name: Публикация релиза
     needs: [unsigned, check-signing]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: always() && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -308,7 +312,8 @@ jobs:
       - name: Скачать собранный IPA
         uses: actions/download-artifact@v4
         with:
-          name: RobRun-unsigned-ipa
+          pattern: RobRun-unsigned-ipa-*
+          merge-multiple: true
 
       - name: Опубликовать релиз
         env:
@@ -351,7 +356,7 @@ jobs:
   release-branch:
     name: Публикация релиза (branch)
     needs: [unsigned]
-    if: startsWith(github.ref, 'refs/heads/') && contains(github.event.head_commit.message, '[release]')
+    if: always() && startsWith(github.ref, 'refs/heads/') && contains(github.event.head_commit.message, '[release]')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -361,7 +366,8 @@ jobs:
       - name: Скачать собранный IPA
         uses: actions/download-artifact@v4
         with:
-          name: RobRun-unsigned-ipa
+          pattern: RobRun-unsigned-ipa-*
+          merge-multiple: true
 
       - name: Опубликовать релиз
         env:
@@ -369,6 +375,10 @@ jobs:
         run: |
           set -euo pipefail
           ls -lh
+          if ! ls ./*.ipa >/dev/null 2>&1; then
+            echo "⚠️ Ни один macOS-раннер не выдал артефакт — релиз не обновляю"
+            exit 0
+          fi
           TAG="v$(node -p "require('./package.json').version")"
           echo "Релиз: $TAG"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then

@@ -1,11 +1,12 @@
 // Rob Run Mobile — service worker: офлайн-кэш игры
-const VERSION = 'rrm-v2.0.0';
+const VERSION = 'rrm-v2.0.1';
 const CORE = [
   './',
   './index.html',
   './manifest.webmanifest',
   './vendor/three.min.js',
   './js/game.js',
+  './version.json',
   './icons/icon-180.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -34,6 +35,12 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;      // Three.js с CDN не кэшируем
   if (url.pathname === '/ws') return;               // WebSocket не трогаем
+
+  // version.json всегда из сети — для автообновления
+  if (url.pathname.endsWith('/version.json') || url.pathname === '/version.json') {
+    e.respondWith(fetch(req, { cache: 'no-store' }).catch(() => caches.match(req)));
+    return;
+  }
 
   // Навигация: сначала сеть (чтобы игра всегда свежая), офлайн — из кэша
   if (req.mode === 'navigate') {

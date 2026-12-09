@@ -15,9 +15,20 @@ node server.js
 
 Без сервера игра работает в **одиночном режиме** (просто открой `index.html` в браузере) — с ботами-соперниками.
 
+## 🔄 Автообновление
+
+Игра сама проверяет обновления: при запуске, раз в 5 минут и при возврате в приложение.
+
+- в вебе — читает `version.json` и обновляет service worker (появляется кнопка «🔥 Обновление»);
+- в нативной сборке — берёт `version.json` с сетевого сервера (адрес сервера из меню) и ведёт на страницу релизов;
+- вручную — ссылка «🔄 проверить обновления» в меню и номер версии рядом.
+
+Версия хранится в `package.json`, `version.json` и `js/game.js` (`APP_VERSION`) — при релизе они должны совпадать.
+
 ## 📲 Установка на iPhone
 
-**Готовый `.ipa` собирается в GitHub Actions** (`.github/workflows/main.yml`): Actions → **iOS Release** → Artifacts → скачать `RobRun-unsigned-ipa` → подписать своим Apple ID (Sideloadly/AltStore/Xcode). С секретами подписи собирается и готовый подписанный `.ipa`.
+**Готовый `.ipa` лежит в [Releases](https://github.com/tyronik2x2v2-stack/Rob-Run_Mobile/releases/latest)** — скачай `RobRun-unsigned-*.ipa` и подпиши своим Apple ID (Sideloadly/AltStore/Xcode).
+Workflow `.github/workflows/main.yml` пересобирает его в GitHub Actions (матрица из трёх macOS-раннеров) и обновляет релиз по коммиту с `[release]`.
 
 
 1. Открой игру в **Safari** (по HTTPS-адресу деплоя).

@@ -1331,6 +1331,96 @@ function togglePause() {
   $('pauseBtn').textContent = S.paused ? '▶' : '⏸';
 }
 
+/* ---------- Автообновление ---------- */
+const APP_VERSION = '2.0.0';
+const RELEASES_URL = 'https://github.com/tyronik2x2v2-stack/Rob-Run_Mobile/releases/latest';
+
+function cmpVer(a, b) {
+  const pa = String(a || '0').split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = String(b || '0').split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d) return d;
+  }
+  return 0;
+}
+
+function updateSourceUrl() {
+  if (/^https?:$/.test(location.protocol)) return 'version.json';
+  const host = netHost();                       // нативная сборка: версия с сервера
+  return host ? 'https://' + host + '/version.json' : '';
+}
+
+async function checkUpdate(manual) {
+  const src = updateSourceUrl();
+  if (!src) { if (manual) toast('Сервер обновлений не настроен'); return; }
+  try {
+    const res = await fetch(src + (src.includes('?') ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) throw new Error('bad status');
+    const info = await res.json();
+    if (cmpVer(info.version, APP_VERSION) > 0) {
+      $('updateBar').textContent = '🔥 Обновление v' + info.version + ' — нажми, чтобы обновить';
+      $('updateBar').classList.remove('hidden');
+      toast('Доступно обновление v' + info.version);
+      if (info.notes) console.log('Что нового:', info.notes);
+    } else if (manual) {
+      toast('У тебя последняя версия v' + APP_VERSION);
+    }
+  } catch (e) {
+    if (manual) toast('Не удалось проверить обновления');
+  }
+}
+
+async function applyUpdate() {
+  try {
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.unregister()));
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k)));
+    }
+  } catch (e) { /* игнорируем */ }
+  if (!/^https?:$/.test(location.protocol)) {
+    // нативная сборка: качаем новый .ipa со страницы релизов
+    try { window.open(RELEASES_URL, '_blank'); } catch (e) {}
+    return;
+  }
+  location.reload();
+}
+
+function setupAutoUpdate() {
+  const verLabel = $('verLabel');
+  if (verLabel) verLabel.textContent = 'v' + APP_VERSION;
+  $('updateBar').onclick = () => { sfx.click(); applyUpdate(); };
+  $('updateCheck').onclick = () => { sfx.click(); checkUpdate(true); };
+
+  setTimeout(() => checkUpdate(false), 6000);
+  setInterval(() => checkUpdate(false), 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(false); });
+
+  // service worker: замечаем новую версию и предлагаем обновиться
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    addEventListener('load', async () => {
+      try {
+        const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+        const notify = () => {
+          $('updateBar').textContent = '🔥 Новая версия скачана — нажми, чтобы обновить';
+          $('updateBar').classList.remove('hidden');
+        };
+        if (reg.waiting && navigator.serviceWorker.controller) notify();
+        reg.addEventListener('updatefound', () => {
+          const nw = reg.installing;
+          if (!nw) return;
+          nw.addEventListener('statechange', () => {
+            if (nw.state === 'installed' && navigator.serviceWorker.controller) notify();
+          });
+        });
+        setInterval(() => reg.update().catch(() => {}), 10 * 60 * 1000);
+      } catch (e) { /* офлайн */ }
+    });
+  }
+}
+
 /* ---------- Меню / настройки ---------- */
 function setupMenu() {
   const colorsBox = $('colors');
@@ -1437,9 +1527,6 @@ function setupMenu() {
     deferred = null; $('btnInstall').style.display = 'none';
   };
 
-  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
-    addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
-  }
 }
 
 /* ---------- Запуск ---------- */
@@ -1447,6 +1534,7 @@ initThree();
 setupStick();
 setupButtons();
 setupMenu();
+setupAutoUpdate();
 
 // превью-персонаж в меню
 spawnPlayer();
