@@ -270,69 +270,256 @@ const S = {
 let scene, camera, renderer, clock;
 let player = null;
 let camYaw = 0, camPitch = 0.18, camDist = 7.2;
+let sunLight = null;
 const solids = [];
 const POIS = [];
 const cops = [];
 const robbers = [];
+const peds = [];
+const traffic = [];
 const cars = [];
 const decor = [];
 const peers = new Map();
 
 /* ---------------- мир ---------------- */
-const MAP = 100;
-const STREET = 16;
-const ROAD = 0x2b2f3a, WALK = 0x8d93a1, SAND = 0xc9b184;
+const MAP = 250;                        // половина игрового мира (500×500 м)
+const STREET = 20;                      // ширина обычной улицы
+const AVENUE = 30;                      // ширина проспекта
+const ROAD_C = 0x2f333d, WALK_C = 0xa2a9b4, SAND_C = 0xbfae8c, GRASS_C = 0x6f8f4e;
+const ROADS = [-240, -160, -80, 0, 80, 160, 240];
+const BLOCK_C = [-200, -120, -40, 40, 120, 200];
+const roadW = (v) => (v === 0 ? AVENUE : STREET);
+
+const vcMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.02 });
+const BAKE = {};
+
+function paintGeo(g, hex) {
+  if (!g.attributes.normal) g.computeVertexNormals();
+  const n = g.attributes.position.count;
+  if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+  const c = new THREE.Color(hex);
+  const arr = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { arr[i * 3] = c.r; arr[i * 3 + 1] = c.g; arr[i * 3 + 2] = c.b; }
+  g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+  return g;
+}
+
+function mergeGeoms(list) {
+  let total = 0;
+  for (const g of list) total += g.attributes.position.count;
+  const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3);
+  const uv = new Float32Array(total * 2), col = new Float32Array(total * 3);
+  let off = 0;
+  for (const g of list) {
+    const n = g.attributes.position.count;
+    pos.set(g.attributes.position.array.subarray(0, n * 3), off * 3);
+    nor.set(g.attributes.normal.array.subarray(0, n * 3), off * 3);
+    uv.set(g.attributes.uv.array.subarray(0, n * 2), off * 2);
+    col.set(g.attributes.color.array.subarray(0, n * 3), off * 3);
+    off += n;
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  out.computeBoundingBox();
+  out.computeBoundingSphere();
+  return out;
+}
+
+/* Схлопываем модель в одну геометрию с вершинными цветами: 1 draw call на здание */
+function bakedGeo(key) {
+  if (Object.prototype.hasOwnProperty.call(BAKE, key)) return BAKE[key];
+  const src = MODEL[key];
+  if (!src) { BAKE[key] = null; return null; }
+  const root = src.clone(true);
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const parts = [];
+  root.traverse((o) => {
+    if (!o.isMesh || !o.geometry) return;
+    let g = o.geometry.clone();
+    if (g.index) g = g.toNonIndexed();
+    g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    const col = (mats[0] && mats[0].color) ? mats[0].color.getHex() : 0xdddddd;
+    paintGeo(g, col);
+    for (const name of Object.keys(g.attributes)) {
+      if (name !== 'position' && name !== 'normal' && name !== 'uv' && name !== 'color') g.deleteAttribute(name);
+    }
+    parts.push(g);
+  });
+  if (!parts.length) { BAKE[key] = null; return null; }
+  const geo = mergeGeoms(parts);
+  geo.computeBoundingBox();
+  const size = new THREE.Vector3();
+  geo.boundingBox.getSize(size);
+  BAKE[key] = { geo, size, minY: geo.boundingBox.min.y };
+  return BAKE[key];
+}
+
+function instanced(geo, material, list) {
+  if (!list.length) return null;
+  const im = new THREE.InstancedMesh(geo, material, list.length);
+  const d = new THREE.Object3D();
+  list.forEach((t, i) => {
+    d.position.set(t.x, t.y || 0, t.z);
+    d.rotation.set(0, t.ry || 0, 0);
+    d.scale.set(t.sx || 1, t.sy || 1, t.sz || 1);
+    d.updateMatrix();
+    im.setMatrixAt(i, d.matrix);
+  });
+  im.instanceMatrix.needsUpdate = true;
+  im.receiveShadow = true;
+  scene.add(im);
+  return im;
+}
 
 function addGround() {
-  const g = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), mat(SAND));
-  g.rotation.x = -Math.PI / 2; g.position.y = -0.05; g.receiveShadow = true; scene.add(g);
-  const city = new THREE.Mesh(new THREE.PlaneGeometry(220, 220), mat(0x9aa2ad));
-  city.rotation.x = -Math.PI / 2; city.position.y = -0.03; city.receiveShadow = true; scene.add(city);
+  const grass = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), mat(GRASS_C));
+  grass.rotation.x = -Math.PI / 2; grass.position.y = -0.18; grass.receiveShadow = true; scene.add(grass);
+
+  const sand = new THREE.Mesh(new THREE.PlaneGeometry(640, 640), mat(SAND_C));
+  sand.rotation.x = -Math.PI / 2; sand.position.y = -0.11; sand.receiveShadow = true; scene.add(sand);
+
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(560, 560), mat(0x9aa2ad));
+  plate.rotation.x = -Math.PI / 2; plate.position.y = -0.06; plate.receiveShadow = true; scene.add(plate);
 }
-function addRoad(w, d, x, z) {
-  const r = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat(ROAD));
-  r.rotation.x = -Math.PI / 2; r.position.set(x, 0.01, z); r.receiveShadow = true; scene.add(r);
-}
-function addStripes() {
-  const m = new THREE.MeshBasicMaterial({ color: 0xe8e2c9 });
-  for (let s = -1; s <= 1; s++) {
-    for (let i = -95; i < 95; i += 10) {
-      const a = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 4), m);
-      a.rotation.x = -Math.PI / 2; a.position.set(s * 70, 0.03, i); scene.add(a);
-      const b = new THREE.Mesh(new THREE.PlaneGeometry(4, 0.6), m);
-      b.rotation.x = -Math.PI / 2; b.position.set(i, 0.03, s * 70); scene.add(b);
+
+function buildRoads() {
+  const geo = new THREE.BoxGeometry(1, 1, 1);
+  const roadList = [], walkList = [];
+  for (const v of ROADS) {
+    const w = roadW(v);
+    roadList.push({ x: v, z: 0, y: 0.0, sx: w, sy: 0.12, sz: 560 });
+    roadList.push({ x: 0, z: v, y: 0.012, sx: 560, sy: 0.12, sz: w });
+    const off = w / 2 + 3;
+    for (const s of [-1, 1]) {
+      walkList.push({ x: v + s * off, z: 0, y: 0.07, sx: 6, sy: 0.22, sz: 560 });
+      walkList.push({ x: 0, z: v + s * off, y: 0.07, sx: 560, sy: 0.22, sz: 6 });
     }
   }
-}
-function addSidewalk(w, d, x, z) {
-  const s = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat(WALK));
-  s.rotation.x = -Math.PI / 2; s.position.set(x, 0.02, z); s.receiveShadow = true; scene.add(s);
+  instanced(geo, mat(ROAD_C), roadList);
+  instanced(geo, mat(WALK_C), walkList);
 }
 
-function addBuilding(o) {
-  const { x, z, w, d, h } = o;
-  const keys = (o.model && modelReady(o.model)) ? [o.model] : BUILDING_KEYS.filter(modelReady);
-  if (keys.length) {
-    const src = pick(keys);
-    const clone = MODEL[src].clone(true);
-    clone.updateMatrixWorld(true);
-    const bb = new THREE.Box3().setFromObject(clone);
-    const sz = new THREE.Vector3(); bb.getSize(sz);
-    const k = Math.min(w / sz.x, d / sz.z, (h * 1.9) / sz.y);
-    clone.scale.setScalar(k);
-    clone.position.set(x, -bb.min.y * k, z);
-    clone.rotation.y = o.rot || 0;
-    scene.add(clone);
-    solids.push({ x, z, w: sz.x * k * 0.92, d: sz.z * k * 0.92 });
-  } else {
-    const b = box(w, h, d, 0x3a3f4b);
-    b.position.set(x, h / 2, z); scene.add(b);
-    solids.push({ x, z, w, d });
+function buildLaneMarks() {
+  const geo = new THREE.BoxGeometry(1, 1, 1);
+  const list = [];
+  for (const v of ROADS) {
+    for (let t = -262; t <= 262; t += 12) {
+      list.push({ x: v, z: t, y: 0.075, sx: 0.26, sy: 0.02, sz: 3.4 });
+      list.push({ x: t, z: v, y: 0.085, sx: 3.4, sy: 0.02, sz: 0.26 });
+    }
   }
-  if (o.sign) addSign(x, z, d, h, o.sign, o.signColor);
-  return null;
+  instanced(geo, new THREE.MeshBasicMaterial({ color: 0xe8e2c9 }), list);
 }
 
+function buildCrossings() {
+  const geo = new THREE.BoxGeometry(1, 1, 1);
+  const list = [];
+  for (const vx of ROADS) {
+    for (const vz of ROADS) {
+      if (Math.abs(vx) > 160 || Math.abs(vz) > 160) continue;
+      const hw = roadW(vx) / 2, hd = roadW(vz) / 2;
+      for (let i = -2; i <= 2; i++) {
+        list.push({ x: vx + i * 1.15, z: vz - hd - 3.6, y: 0.095, sx: 0.62, sy: 0.02, sz: 3.2 });
+        list.push({ x: vx + i * 1.15, z: vz + hd + 3.6, y: 0.095, sx: 0.62, sy: 0.02, sz: 3.2 });
+        list.push({ x: vx - hw - 3.6, z: vz + i * 1.15, y: 0.095, sx: 3.2, sy: 0.02, sz: 0.62 });
+        list.push({ x: vx + hw + 3.6, z: vz + i * 1.15, y: 0.095, sx: 3.2, sy: 0.02, sz: 0.62 });
+      }
+    }
+  }
+  instanced(geo, new THREE.MeshBasicMaterial({ color: 0xf0f2f6 }), list);
+}
+
+/* пальмы: одна геометрия + InstancedMesh = 1 draw call на весь парк */
+let palmCache = null;
+function palmGeo() {
+  if (palmCache) return palmCache;
+  const parts = [];
+  const trunk = new THREE.CylinderGeometry(0.22, 0.42, 6.4, 7, 1).toNonIndexed();
+  trunk.translate(0, 3.2, 0);
+  parts.push(paintGeo(trunk, 0x8a6a45));
+
+  for (let i = 0; i < 7; i++) {
+    const leaf = new THREE.ConeGeometry(1.35, 0.5, 4, 1).toNonIndexed();
+    leaf.rotateX(Math.PI / 2);
+    leaf.translate(0, 0, 1.15);
+    leaf.rotateZ(0.55);
+    leaf.rotateY((i / 7) * TAU);
+    leaf.translate(0, 6.2, 0);
+    parts.push(paintGeo(leaf, 0x4f8b3b));
+  }
+  const crown = new THREE.SphereGeometry(1.15, 8, 6).toNonIndexed();
+  crown.translate(0, 6.3, 0);
+  parts.push(paintGeo(crown, 0x3f7a33));
+  palmCache = mergeGeoms(parts);
+  return palmCache;
+}
+
+/* ---------------- трафик и пешеходы ---------------- */
+function spawnTraffic() {
+  const defs = [
+    ['taxi', 'z', 4, 1, 0], ['carro', 'z', -4, -1, -170], ['onibus', 'z', 4, 1, 150],
+    ['carro', 'x', 4, -1, 120], ['taxi', 'x', -4, 1, -110],
+    ['carro', 'x', 84, 1, 30], ['carro', 'x', -84, -1, 140],
+    ['taxi', 'z', 84, 1, -60], ['carro', 'z', -84, -1, 80]
+  ];
+  for (const [key, axis, lane, dir, t] of defs) {
+    const x = axis === 'z' ? lane : t;
+    const z = axis === 'z' ? t : lane;
+    const rot = axis === 'z' ? (dir > 0 ? 0 : Math.PI) : (dir > 0 ? Math.PI / 2 : -Math.PI / 2);
+    const car = addCarModel(key, x, z, rot);
+    car.auto = { axis, dir, lane };
+    car.speed = rand(9, 15);
+    traffic.push(car);
+  }
+}
+
+function updateTraffic(dt) {
+  for (const c of traffic) {
+    if (c.occupied || !c.auto) continue;
+    const a = c.auto;
+    if (a.axis === 'z') c.z += a.dir * c.speed * dt;
+    else c.x += a.dir * c.speed * dt;
+    const coord = a.axis === 'z' ? c.z : c.x;
+    if (Math.abs(coord) > 248) {
+      if (a.axis === 'z') c.z = -a.dir * 244; else c.x = -a.dir * 244;
+    }
+    c.group.position.set(c.x, 0, c.z);
+    c.group.rotation.y = c.rot;
+  }
+}
+
+function spawnPeds() {
+  const spots = [[-60, 24], [24, -60], [60, 104], [-104, 60], [140, -44], [-164, -140], [84, 184], [-44, 184], [-140, 144], [184, 84]];
+  for (const [x, z] of spots) {
+    const ch = makeCharacter('civilian');
+    ch.group.position.set(x, 0, z);
+    scene.add(ch.group);
+    peds.push({ group: ch.group, rig: ch, x, z, rot: 0, stuck: 0, last: { x, z }, target: { x: rand(-220, 220), z: rand(-220, 220) } });
+  }
+}
+
+function updatePeds(dt) {
+  for (const p of peds) {
+    const d = Math.hypot(p.target.x - p.x, p.target.z - p.z);
+    if (d < 4) p.target = { x: clamp(p.x + rand(-140, 140), -235, 235), z: clamp(p.z + rand(-140, 140), -235, 235) };
+    moveBot(p, p.target.x - p.x, p.target.z - p.z, 1.9, dt);
+    // если упёрся в стену — новая цель
+    if (Math.hypot(p.x - p.last.x, p.z - p.last.z) < 0.02) {
+      p.stuck += dt;
+      if (p.stuck > 1.2) { p.target = { x: clamp(p.x + rand(-120, 120), -235, 235), z: clamp(p.z + rand(-120, 120), -235, 235) }; p.stuck = 0; }
+    } else p.stuck = 0;
+    p.last.x = p.x; p.last.z = p.z;
+    p.rig.play('walk');
+    p.rig.update(dt);
+  }
+}
+
+/* ---------------- знаки и маркеры ---------------- */
 function addSign(x, z, d, h, text, color) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 128;
   const g = c.getContext('2d');
@@ -347,8 +534,8 @@ function addSign(x, z, d, h, text, color) {
   const tex = new THREE.CanvasTexture(c);
   tex.minFilter = THREE.LinearFilter;
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
-  sprite.scale.set(7.2, 1.8, 1);
-  sprite.position.set(x, h + 1.6, z + d / 2 + 0.4);
+  sprite.scale.set(11, 2.8, 1);
+  sprite.position.set(x, h + 2.2, z + d / 2 + 0.6);
   scene.add(sprite);
 }
 
@@ -357,9 +544,9 @@ function addPoiMarker(poi) {
     poi.kind === 'fence' ? 0x39d98a :
       poi.kind === 'motel' ? 0xffffff : 0xffd23f;
 
-  const ring = new THREE.Mesh(new THREE.RingGeometry(2.2, 2.9, 32),
+  const ring = new THREE.Mesh(new THREE.RingGeometry(2.4, 3.1, 32),
     new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, side: THREE.DoubleSide }));
-  ring.rotation.x = -Math.PI / 2; ring.position.set(poi.x, 0.05, poi.z); scene.add(ring);
+  ring.rotation.x = -Math.PI / 2; ring.position.set(poi.x, 0.06, poi.z); scene.add(ring);
 
   const icon = document.createElement('canvas'); icon.width = 128; icon.height = 128;
   const ctx = icon.getContext('2d');
@@ -369,46 +556,63 @@ function addPoiMarker(poi) {
   ctx.fillStyle = poi.kind === 'fence' ? '#a7f3d0' : '#ffe066';
   ctx.fillText(poi.icon, 62, 64);
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(icon), transparent: true, depthTest: false }));
-  sp.scale.set(2.5, 2.5, 1); sp.position.set(poi.x, 4.2, poi.z); scene.add(sp);
+  sp.scale.set(3, 3, 1); sp.position.set(poi.x, 5, poi.z); scene.add(sp);
   poi.marker = sp;
   poi.ring = ring;
   POIS.push(poi);
 }
 
-function addTree(x, z) {
-  const keys = ['grass-trees', 'grass-trees-tall'].filter(modelReady);
-  if (!keys.length) return;
-  const m = MODEL[pick(keys)].clone(true);
-  m.updateMatrixWorld(true);
-  const bb = new THREE.Box3().setFromObject(m);
-  const k = rand(3.2, 5.2);
-  m.scale.setScalar(k);
-  m.position.set(x, -bb.min.y * k, z);
-  m.rotation.y = rand(0, TAU);
-  scene.add(m);
+/* ---------------- дома / машины / мебель ---------------- */
+function addModelMesh(key, x, z, scale, rot) {
+  const b = bakedGeo(key);
+  if (!b) return null;
+  const mesh = new THREE.Mesh(b.geo, vcMat);
+  mesh.scale.setScalar(scale);
+  mesh.position.set(x, -b.minY * scale, z);
+  mesh.rotation.y = rot || 0;
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  scene.add(mesh);
+  return { mesh, w: b.size.x * scale, d: b.size.z * scale, h: b.size.y * scale };
 }
 
-function addLamp(x, z) {
-  const g = new THREE.Group();
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 6.4, 6), mat(0x4b5563));
-  pole.position.y = 3.2; g.add(pole);
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.24, 0.6), new THREE.MeshBasicMaterial({ color: 0xfff1a8 }));
-  head.position.y = 6.4; g.add(head);
-  g.position.set(x, 0, z); scene.add(g);
-  solids.push({ x, z, w: 0.4, d: 0.4 });
+function addBuilding(o) {
+  const { x, z, w, d, h } = o;
+  const keys = (o.model && modelReady(o.model)) ? [o.model] : BUILDING_KEYS.filter(modelReady);
+  const key = keys.length ? pick(keys) : null;
+  const b = key ? bakedGeo(key) : null;
+  let res = null;
+  if (b) {
+    const k = Math.min(w / b.size.x, d / b.size.z, h / b.size.y);
+    res = addModelMesh(key, x, z, k, o.rot || 0);
+  }
+  if (res) {
+    const swap = Math.abs(Math.sin(o.rot || 0)) > 0.7;
+    solids.push({ x, z, w: (swap ? res.d : res.w) * 0.88, d: (swap ? res.w : res.d) * 0.88 });
+    if (o.sign) addSign(x, z, swap ? res.w : res.d, res.h, o.sign, o.signColor);
+  } else {
+    const bx = box(w, h, d, 0x3a3f4b);
+    bx.position.set(x, h / 2, z); scene.add(bx);
+    solids.push({ x, z, w, d });
+  }
+  return res;
+}
+
+function addProp(key, x, z, h = 3, rot = 0) {
+  const b = bakedGeo(key);
+  if (!b) return null;
+  return addModelMesh(key, x, z, h / Math.max(0.001, b.size.y), rot);
 }
 
 function addCarModel(key, x, z, rot) {
   const holder = new THREE.Group();
-  if (modelReady(key)) {
-    const m = MODEL[key].clone(true);
-    m.updateMatrixWorld(true);
-    const bb = new THREE.Box3().setFromObject(m);
-    const sz = new THREE.Vector3(); bb.getSize(sz);
-    const k = 4.6 / Math.max(sz.z, sz.x);
-    m.scale.setScalar(k);
-    m.position.y = -bb.min.y * k;
-    holder.add(m);
+  const b = modelReady(key) ? bakedGeo(key) : null;
+  if (b) {
+    const k = 4.6 / Math.max(b.size.x, b.size.z);
+    const mesh = new THREE.Mesh(b.geo, vcMat);
+    mesh.scale.setScalar(k);
+    mesh.position.y = -b.minY * k;
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    holder.add(mesh);
   } else {
     holder.add(box(2, 0.8, 4.2, 0x334155));
   }
@@ -419,102 +623,127 @@ function addCarModel(key, x, z, rot) {
   return car;
 }
 
-function addProp(key, x, z, h = 3, rot = 0) {
-  if (!modelReady(key)) return null;
-  const m = MODEL[key].clone(true);
-  m.updateMatrixWorld(true);
-  const bb = new THREE.Box3().setFromObject(m);
-  const sz = new THREE.Vector3(); bb.getSize(sz);
-  const k = h / Math.max(0.001, sz.y);
-  m.scale.setScalar(k);
-  m.position.set(x, -bb.min.y * k, z);
-  m.rotation.y = rot;
-  m.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-  scene.add(m);
-  return m;
-}
-
 function buildWorld() {
   addGround();
-  addRoad(220, STREET, 0, -70); addRoad(220, STREET, 0, 0); addRoad(220, STREET, 0, 70);
-  addRoad(STREET, 220, -70, 0); addRoad(STREET, 220, 0, 0); addRoad(STREET, 220, 70, 0);
-  addStripes();
-  [[0, -79, 220, 4], [0, -61, 220, 4], [0, 9, 220, 4], [0, -9, 220, 4], [0, 61, 220, 4], [0, 79, 220, 4],
-   [-79, 0, 4, 220], [-61, 0, 4, 220], [9, 0, 4, 220], [61, 0, 4, 220]].forEach((sd) => addSidewalk(sd[2], sd[3], sd[0], sd[1]));
+  buildRoads();
+  buildLaneMarks();
+  buildCrossings();
 
-  // ===== ключевые здания =====
-  addBuilding({ x: -35, z: -40, w: 38, d: 30, h: 17, model: 'banco', sign: 'LOOTY BAY BANK', signColor: '#ffd23f' });
-  addPoiMarker({ id: 'bank', kind: 'rob', x: -35, z: -18, icon: '🏦', name: 'Банк Looty Bay', value: 1500, time: 5.0, radius: 3.6, cooldown: 0, ready: true });
+  // ================= ключевые точки =================
+  addBuilding({ x: -40, z: -40, w: 46, d: 36, h: 24, model: 'banco', sign: 'LOOTY BAY BANK', signColor: '#ffd23f' });
+  addPoiMarker({ id: 'bank', kind: 'rob', x: -40, z: -16, icon: '🏦', name: 'Банк Looty Bay', value: 1500, time: 5, radius: 4.2, cooldown: 0, ready: true });
 
-  addBuilding({ x: 36, z: -40, w: 30, d: 26, h: 9, model: 'mercado', sign: '24/7 STORE', signColor: '#7dd3fc' });
-  addPoiMarker({ id: 'store', kind: 'rob', x: 36, z: -20, icon: '🛒', name: 'Магазин 24/7', value: 420, time: 2.4, radius: 3.2, cooldown: 0, ready: true });
+  addBuilding({ x: 120, z: -120, w: 40, d: 32, h: 22, model: 'banco', sign: 'CITY BANK', signColor: '#ffd23f' });
+  addPoiMarker({ id: 'bank2', kind: 'rob', x: 120, z: -98, icon: '🏦', name: 'City Bank', value: 1200, time: 4.6, radius: 4.2, cooldown: 0, ready: true });
 
-  addBuilding({ x: 38, z: 38, w: 26, d: 22, h: 7, model: 'posto', sign: 'GAS', signColor: '#fca5a5' });
-  addPoiMarker({ id: 'gas', kind: 'rob', x: 38, z: 56, icon: '⛽', name: 'Заправка', value: 320, time: 2.0, radius: 3.2, cooldown: 0, ready: true });
+  addBuilding({ x: -120, z: -120, w: 36, d: 28, h: 11, model: 'mercado', sign: '24/7 STORE', signColor: '#7dd3fc' });
+  addPoiMarker({ id: 'store', kind: 'rob', x: -120, z: -100, icon: '🛒', name: 'Магазин 24/7', value: 420, time: 2.4, radius: 3.4, cooldown: 0, ready: true });
 
-  addBuilding({ x: -36, z: 40, w: 28, d: 24, h: 9, model: 'loja', sign: 'PAWN SHOP', signColor: '#fdba74' });
-  addPoiMarker({ id: 'pawn', kind: 'rob', x: -36, z: 57, icon: '💎', name: 'Ломбард', value: 620, time: 3.0, radius: 3.2, cooldown: 0, ready: true });
+  addBuilding({ x: 120, z: 120, w: 34, d: 26, h: 10, model: 'mercado', sign: 'SUPERMARKET', signColor: '#7dd3fc' });
+  addPoiMarker({ id: 'store2', kind: 'rob', x: 120, z: 139, icon: '🛒', name: 'Супермаркет', value: 480, time: 2.6, radius: 3.4, cooldown: 0, ready: true });
 
-  addBuilding({ x: -92, z: 0, w: 28, d: 32, h: 11, model: 'escritorio', sign: 'POLICE', signColor: '#93c5fd' });
-  addPoiMarker({ id: 'police', kind: 'police', x: -74, z: 2, icon: '🚔', name: 'Полицейский участок', radius: 4.4 });
+  addBuilding({ x: 200, z: -120, w: 32, d: 26, h: 8, model: 'posto', sign: 'GAS', signColor: '#fca5a5' });
+  addPoiMarker({ id: 'gas', kind: 'rob', x: 200, z: -100, icon: '⛽', name: 'Заправка', value: 320, time: 2.0, radius: 3.4, cooldown: 0, ready: true });
 
-  addBuilding({ x: 92, z: 40, w: 26, d: 30, h: 10, model: 'hotel', sign: "LENNY'S MOTEL", signColor: '#e2e8f0' });
-  addPoiMarker({ id: 'motel', kind: 'motel', x: 78, z: 34, icon: '🏨', name: "Lenny's Motel", radius: 4 });
+  addBuilding({ x: -200, z: 120, w: 32, d: 26, h: 12, model: 'loja', sign: 'PAWN SHOP', signColor: '#fdba74' });
+  addPoiMarker({ id: 'pawn', kind: 'rob', x: -200, z: 139, icon: '💎', name: 'Ломбард', value: 620, time: 3.0, radius: 3.4, cooldown: 0, ready: true });
 
-  // ===== кварталы: жилые дома и офисы =====
-  const blocks = [
-    [-52, -52], [-52, -12], [-52, 12], [-52, 52],
-    [0, -52], [0, 52],
-    [52, -52], [52, -12], [52, 12], [52, 52],
-    [-12, 52], [12, 52], [-12, -52], [12, -52]
+  addBuilding({ x: 120, z: 40, w: 30, d: 26, h: 10, model: 'restaurante', sign: 'DINER', signColor: '#f9a8d4' });
+  addPoiMarker({ id: 'diner', kind: 'rob', x: 120, z: 58, icon: '🍔', name: 'Закусочная', value: 700, time: 3.2, radius: 3.4, cooldown: 0, ready: true });
+
+  addBuilding({ x: -120, z: 40, w: 36, d: 28, h: 16, model: 'escritorio', sign: 'POLICE', signColor: '#93c5fd' });
+  addPoiMarker({ id: 'police', kind: 'police', x: -120, z: 60, icon: '🚔', name: 'Полицейский участок', radius: 4.6 });
+
+  addBuilding({ x: 40, z: 200, w: 34, d: 30, h: 15, model: 'hotel', sign: "LENNY'S MOTEL", signColor: '#e2e8f0' });
+  addPoiMarker({ id: 'motel', kind: 'motel', x: 40, z: 220, icon: '🏨', name: "Lenny's Motel", radius: 4.4 });
+
+  // парк
+  addProp('praca', -40, 120, 1.4);
+  const palms = [];
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * TAU;
+    palms.push({ x: -40 + Math.cos(a) * rand(9, 20), z: 120 + Math.sin(a) * rand(9, 20), ry: rand(0, TAU), sx: rand(0.8, 1.25), sy: rand(0.8, 1.3), sz: rand(0.8, 1.25) });
+  }
+
+  // ================= жилые кварталы и офисы =================
+  const used = new Set(['-40,-40', '120,-120', '-120,-120', '120,120', '200,-120', '-200,120', '120,40', '-120,40', '40,200', '-40,120']);
+  for (const cx of BLOCK_C) {
+    for (const cz of BLOCK_C) {
+      if (used.has(cx + ',' + cz)) continue;
+      const dist = Math.max(Math.abs(cx), Math.abs(cz));
+      const two = Math.random() < 0.5;
+      const spots = two ? [[cx - 11.5, cz], [cx + 11.5, cz]] : [[cx, cz]];
+      for (const [bx, bz] of spots) {
+        let model, w, d, h;
+        if (dist <= 40) {
+          model = pick(['predio', 'escritorio', 'predio2']);
+          w = two ? 17 : 24; d = two ? 17 : 22; h = rand(30, 50);
+        } else if (dist <= 120) {
+          model = pick(['predio', 'predio2', 'escritorio', 'hotel']);
+          w = two ? 17 : 24; d = two ? 17 : 22; h = rand(22, 38);
+        } else if (dist <= 200) {
+          model = pick(['mercado', 'loja', 'restaurante', 'sobrado', 'escritorio']);
+          w = two ? 17 : 26; d = two ? 17 : 22; h = rand(10, 20);
+        } else {
+          model = pick(['casa', 'gem', 'sobrado']);
+          w = two ? 17 : 24; d = two ? 17 : 22; h = rand(6, 12);
+        }
+        addBuilding({ x: bx, z: bz, w, d, h, model });
+      }
+      if (Math.random() < 0.35) palms.push({ x: cx + rand(-20, 20), z: cz + 22, ry: rand(0, TAU), sx: rand(0.7, 1.1), sy: rand(0.7, 1.1), sz: rand(0.7, 1.1) });
+    }
+  }
+
+  // ================= уличная мебель =================
+  for (const v of ROADS) {
+    const off = roadW(v) / 2 + 8.5;
+    for (let t = -220; t <= 220; t += 60) {
+      addProp('lamp', v + off, t, 7);
+      addProp('lamp', v - off, t, 7);
+      addProp('lamp', t, v + off, 7);
+      addProp('lamp', t, v - off, 7);
+    }
+  }
+  for (const vx of [-80, 0, 80]) {
+    for (const vz of [-80, 0, 80]) {
+      if (vx === 0 && vz === 0) continue;
+      addProp('semaforo', vx + roadW(vx) / 2 + 8, vz + roadW(vz) / 2 + 8, 5.4);
+      addProp('hidrante', vx - roadW(vx) / 2 - 7, vz - roadW(vz) / 2 - 7, 1.1);
+    }
+  }
+  addProp('parada', 16, -96, 3);
+  addProp('parada', -96, 16, 3);
+  addProp('quiosque', 96, 16, 3);
+  addProp('quiosque', -16, 96, 3);
+  addProp('orelhao', 96, -96, 2.6);
+  addProp('orelhao', -176, 96, 2.6);
+
+  // пальмы по окраинам
+  for (let i = -230; i <= 230; i += 46) {
+    palms.push({ x: i, z: -252, ry: rand(0, TAU), sx: 1, sy: 1, sz: 1 });
+    palms.push({ x: i, z: 252, ry: rand(0, TAU), sx: 1, sy: 1, sz: 1 });
+    palms.push({ x: -252, z: i, ry: rand(0, TAU), sx: 1, sy: 1, sz: 1 });
+    palms.push({ x: 252, z: i, ry: rand(0, TAU), sx: 1, sy: 1, sz: 1 });
+  }
+  instanced(palmGeo(), vcMat, palms);
+
+  // ================= машины =================
+  const parked = [
+    ['carro', 74, -150, 0], ['taxi', -74, 150, Math.PI], ['police', -114, 70, Math.PI],
+    ['onibus', 74, 100, 0], ['caminhao', -74, -100, 0], ['carro', 152, 74, -Math.PI / 2],
+    ['taxi', -152, -74, Math.PI / 2], ['carro', -6, 120, 0], ['police', 6, -120, Math.PI],
+    ['caminhao', 152, -152, 0], ['carro', -152, 152, Math.PI], ['taxi', 234, 74, 0],
+    ['onibus', -234, -74, Math.PI], ['carro', -74, 234, 0], ['carro', 74, -234, Math.PI]
   ];
-  blocks.forEach(([x, z]) => {
-    const keyk = pick(['predio', 'predio2', 'sobrado', 'gem', 'casa', 'escritorio']);
-    addBuilding({ x, z, w: rand(14, 19), d: rand(14, 19), h: rand(9, 24), model: keyk });
-  });
+  parked.forEach(([key, x, z, rot]) => addCarModel(key, x, z, rot));
 
-  // ===== уличная мебель =====
-  for (const sx of [-70, 0, 70]) {
-    for (const sz of [-70, 0, 70]) {
-      if (sx === 0 && sz === 0) continue;
-      addProp('semaforo', sx + 9, sz + 9, 5, 0);
-      addProp('hidrante', sx - 9, sz + 9, 1.1);
-    }
-  }
-  [[-62, -21], [62, -21], [-62, 21], [62, 21], [-21, 62], [21, 62]].forEach(([x, z]) => addProp('lamp', x, z, 6.5));
-  addProp('parada', 20, -62, 3);
-  addProp('quiosque', -20, 62, 3);
-  addProp('orelhao', 62, 18, 2.4);
-  addProp('praca', 0, -20, 1.2);
+  spawnTraffic();
+  spawnPeds();
+  addSign(40, 238, 18, 11, 'LOOTY BAY', '#7dd3fc');
 
-  // пешеходные переходы
-  const zebraMat = mat(0xf2f4f8);
-  for (const [cx, cz] of [[0, -70], [0, 0], [0, 70], [-70, 0], [70, 0]]) {
-    for (let i = -3; i <= 3; i += 1.4) {
-      const z1 = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.06, 0.7), zebraMat);
-      z1.position.set(cx + i, 0.16, cz - 8.5); scene.add(z1);
-        const z2 = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.06, 0.7), zebraMat);
-      z2.position.set(cx + i, 0.16, cz + 8.5); scene.add(z2);
-      const z3 = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.06, 4.4), zebraMat);
-      z3.position.set(cx - 8.5, 0.16, cz + i); scene.add(z3);
-      const z4 = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.06, 4.4), zebraMat);
-      z4.position.set(cx + 8.5, 0.16, cz + i); scene.add(z4);
-    }
-  }
-
-  // деревья по окраинам
-  for (let i = -88; i <= 88; i += 30) { addTree(i, -90); addTree(i, 90); addTree(-90, i); addTree(90, i); }
-
-  // ===== машины =====
-  addCarModel('carro', 84, 24, 0.2);
-  addCarModel('taxi', -84, 24, Math.PI);
-  addCarModel('police', -84, -20, Math.PI / 2);
-  addCarModel('onibus', 24, 62, -Math.PI / 2);
-  addCarModel('caminhao', 0, 40, Math.PI / 2);
-
-  const fence = cars[cars.length - 1];
-  if (fence) { fence.locked = true; fence.occupied = true; }
-  addPoiMarker({ id: 'fence', kind: 'fence', x: 0, z: 40, icon: '$', name: 'Скупщик — сдать куш', radius: 5.2 });
+  const fence = addCarModel('caminhao', 9, 60, 0.35);
+  fence.locked = true; fence.occupied = true;
+  addPoiMarker({ id: 'fence', kind: 'fence', x: 9, z: 66, icon: '$', name: 'Скупщик — сдать куш', radius: 5.6 });
 }
 
 /* ---------------- камера ---------------- */
@@ -530,6 +759,13 @@ function updateCamera(dt) {
   camera.position.z += (tz - camera.position.z) * k;
   camera.position.y += (p.y + height - camera.position.y) * k;
   camera.lookAt(p.x, 1.5, p.z);
+
+  // солнце и тени едут за игроком — тени остаются чёткими на большой карте
+  if (sunLight) {
+    sunLight.position.set(p.x + 70, 120, p.z + 55);
+    sunLight.target.position.set(p.x, 0, p.z);
+    sunLight.target.updateMatrixWorld();
+  }
 }
 
 /* ---------------- игрок ---------------- */
@@ -537,7 +773,7 @@ function spawnPlayer() {
   if (player) scene.remove(player.group);
   const ch = makeCharacter(S.role === 'cop' ? 'cop' : S.mask ? 'criminal' : 'civilian');
   if (ch.setMask) ch.setMask(S.mask);
-  const spawn = S.role === 'cop' ? { x: -78, z: 14 } : { x: 76, z: 26 };
+  const spawn = S.role === 'cop' ? { x: -120, z: 68 } : { x: 40, z: 226 };
   ch.group.position.set(spawn.x, 0, spawn.z);
   const label = makeLabel(S.name);
   label.position.y = 2.6;
@@ -682,7 +918,7 @@ function updatePlayer(dt) {
 
   const ix = input.x, iy = input.y;
   const mag = Math.hypot(ix, iy);
-  const maxSpeed = (input.sprint && S.stamina > 1 ? 8.4 : 4.7) * (S.role === 'cop' ? 1.06 : 1);
+  const maxSpeed = (input.sprint && S.stamina > 1 ? 11.6 : 6.1) * (S.role === 'cop' ? 1.06 : 1);
 
   if (S.inCar && S.car) { updateCar(dt); return; }
 
@@ -704,7 +940,7 @@ function updatePlayer(dt) {
     const target = player.rot;
     let diff = ((target - player.group.rotation.y + Math.PI) % TAU + TAU) % TAU - Math.PI;
     player.group.rotation.y += diff * Math.min(1, dt * 12);
-    player.rig.play(speed > 6 ? 'sprint' : 'walk');
+    player.rig.play(speed > 7 ? 'sprint' : 'walk');
     player.moving = true;
     // камера потихоньку доворачивается за спину
     if (lookId === null) {
@@ -746,7 +982,7 @@ function arrestPlayer() {
   S.heat = 0; S.stars = 0;
   S.jailUntil = now() + 9000;
   S.arrests = S.arrests; // копы не считаются в наш счёт
-  player.group.position.set(-78, 0, 10);
+  player.group.position.set(-120, 0, 68);
   beep(160, 0.25, 'sawtooth', 0.08);
   snd('punch', 0.75);
   toast(lost > 0 ? `Тебя повязали! Груз на ${money(lost)} изъят` : 'Тебя арестовали', 2600);
@@ -1111,7 +1347,7 @@ function updateCops(dt) {
       }
     } else {
       if (Math.hypot(c.target.x - c.x, c.target.z - c.z) < 3) {
-        c.target = { x: rand(-80, 80), z: rand(-80, 80) };
+        c.target = { x: rand(-225, 225), z: rand(-225, 225) };
       }
       moveBot(c, c.target.x - c.x, c.target.z - c.z, 3.4, dt);
       c.rig.play('walk');
@@ -1163,8 +1399,8 @@ function updateRobbers(dt) {
 /* ---------------- розыск ---------------- */
 function updatePursuit(dt) {
   if (!S.pursuit && S.running && S.role === 'criminal' && S.stars >= 3 && !S.inCar) {
-    const startX = clamp(player.x + rand(-20, 20), -95, 95);
-    S.pursuit = addCarModel('police', startX, 96, Math.PI);
+    const startX = clamp(player.x + rand(-25, 25), -235, 235);
+    S.pursuit = addCarModel('police', startX, clamp(player.z + 80, -245, 245), Math.PI);
     siren(true); S.sirenUntil = now() + 18000;
     toast('Погоня! Полицейский автомобиль едет за тобой', 2200);
   }
@@ -1220,12 +1456,13 @@ function startGame(mode) {
   cops.length = 0;
   robbers.forEach((r) => scene.remove(r.group));
   robbers.length = 0;
-  spawnCop(-70, 14);
-  spawnCop(20, 0);
-  spawnCop(0, -40);
-  spawnRobber(30, 30);
-  spawnRobber(-20, 10);
-  spawnRobber(50, -20);
+  spawnCop(-110, 60);
+  spawnCop(-40, -60);
+  spawnCop(90, 60);
+  spawnRobber(-30, 40);
+  spawnRobber(100, 110);
+  spawnRobber(-160, -70);
+  spawnRobber(170, 30);
 
   $('menu').classList.add('hidden');
   $('hud').classList.remove('hidden');
@@ -1327,8 +1564,8 @@ function drawMinimap() {
 
   const toMap = (x, z) => ({ x: ((x + MAP) / (MAP * 2)) * W, y: ((z + MAP) / (MAP * 2)) * H });
 
-  g.strokeStyle = '#39424f'; g.lineWidth = 10;
-  for (const s of [-70, 0, 70]) {
+  g.strokeStyle = '#39424f'; g.lineWidth = 7;
+  for (const s of ROADS) {
     const a = toMap(s, -MAP), b = toMap(s, MAP);
     g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
     const c = toMap(-MAP, s), d = toMap(MAP, s);
@@ -1458,9 +1695,9 @@ setInterval(() => {
 function initThree() {
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x9fd0ff);
-  scene.fog = new THREE.Fog(0x9fd0ff, 90, 210);
+  scene.fog = new THREE.Fog(0x9fd0ff, 200, 560);
 
-  camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 500);
+  camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.15, 1000);
   camera.position.set(0, 8, 12);
 
   renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -1472,12 +1709,14 @@ function initThree() {
 
   scene.add(new THREE.HemisphereLight(0xdff0ff, 0x6b5a3a, 0.95));
   const sun = new THREE.DirectionalLight(0xfff2d0, 1.0);
-  sun.position.set(60, 90, 40);
+  sun.position.set(70, 120, 55);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   const c = sun.shadow.camera;
-  c.left = -120; c.right = 120; c.top = 120; c.bottom = -120; c.near = 1; c.far = 400;
+  c.left = -85; c.right = 85; c.top = 85; c.bottom = -85; c.near = 1; c.far = 360;
   scene.add(sun);
+  scene.add(sun.target);
+  sunLight = sun;
 
   clock = new THREE.Clock();
   addEventListener('resize', () => {
@@ -1499,6 +1738,8 @@ function animate() {
     updatePlayer(dt);
     updateCops(dt);
     updateRobbers(dt);
+    updatePeds(dt);
+    updateTraffic(dt);
     updatePeers(dt);
     updateHeat(dt);
     updatePursuit(dt);
@@ -1619,7 +1860,7 @@ function setupUi() {
 }
 
 /* ---------------- автообновление ---------------- */
-const APP_VERSION = '3.1.0';
+const APP_VERSION = '3.1.1';
 function cmpVer(a, b) {
   const pa = String(a || '0').split('.').map((n) => parseInt(n, 10) || 0);
   const pb = String(b || '0').split('.').map((n) => parseInt(n, 10) || 0);
