@@ -66,6 +66,14 @@
   #stars{font-size:14px;letter-spacing:2px;color:#ff5c5c;margin-top:3px;height:16px}
   #roleLbl{font-size:11px;font-weight:800;letter-spacing:1px;color:var(--muted);margin-top:2px}
   #timer{font-size:12px;color:#cfd8e6;margin-top:3px;font-weight:700}
+  #crosshair{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;pointer-events:none}
+  #crosshair:before,#crosshair:after{content:'';position:absolute;background:rgba(255,255,255,.85);box-shadow:0 0 4px rgba(0,0,0,.6)}
+  #crosshair:before{left:10px;top:2px;width:2px;height:18px}
+  #crosshair:after{top:10px;left:2px;height:2px;width:18px}
+  #crosshair.hit:before,#crosshair.hit:after{background:#ff5c5c}
+  #speedo{position:absolute;right:14px;bottom:calc(300px + env(safe-area-inset-bottom));font:900 22px/1 system-ui;
+    color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.6);text-align:right}
+  #speedo span{display:block;font-size:10px;opacity:.7;font-weight:700;letter-spacing:.5px}
   #jobLbl{font-size:11px;color:#8ef0b6;font-weight:800;margin-top:4px;line-height:1.25;text-align:right}
   #hpWrap{width:112px;height:7px;margin:5px 0 0 auto;border-radius:99px;background:rgba(255,255,255,.15);overflow:hidden;border:1px solid rgba(255,255,255,.12)}
   #hpFill{display:block;height:100%;width:100%;background:linear-gradient(90deg,#39d98a,#a3e635);transition:width .2s}
@@ -195,7 +203,7 @@
     Джойстик — идти · свайп по экрану — камера · 🎭 — маска (грабитель)
     · ✊ — ограбить / арестовать / сдать куш · 🚗 — машина
   </div>
-  <div class="ver">v3.3.0 · <span id="verLbl">3.3.0</span></div>
+  <div class="ver">v3.4.0 · <span id="verLbl">3.4.0</span></div>
   <button id="muteBtn">🔊</button>
 </div>
 
@@ -219,6 +227,8 @@
     <i id="promptProg"></i>
   </div>
   <div id="jailBar" class="hidden">ТЫ АРЕСТОВАН · 8</div>
+  <div id="crosshair" class="hidden"></div>
+  <div id="speedo" class="hidden">0<span>км/ч</span></div>
   <div id="toast"></div>
 </div>
 
@@ -268,6 +278,7 @@
 
 <div id="pauseOv" class="overlay hidden">
   <h2>Пауза</h2>
+  <canvas id="bigmap" width="620" height="620"></canvas>
   <p>Sunset City ждёт. Полиция тоже.</p>
   <div class="menuBtns">
     <button id="btnResume" class="primary">▶ Продолжить</button>

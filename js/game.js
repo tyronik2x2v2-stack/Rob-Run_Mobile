@@ -882,17 +882,32 @@ function buildWorld() {
 }
 
 /* ---------------- камера ---------------- */
+function clearCameraDist(px, pz, dirX, dirZ, want) {
+  const steps = 9;
+  for (let i = 1; i <= steps; i++) {
+    const d = (want * i) / steps;
+    if (blocked(px + dirX * d, pz + dirZ * d, 0.75)) {
+      return Math.max(1.8, (want * (i - 1)) / steps - 0.3);
+    }
+  }
+  return want;
+}
+
 function updateCamera(dt) {
   if (!player) return;
   const p = S.inCar && S.car ? S.car.group.position : player.group.position;
-  const dist = S.inCar ? 10.5 : camDist;
+  const armed = S.role !== 'civilian' && !S.inCar;
+  const want = S.inCar ? 10.5 : (armed ? camDist * 0.78 : camDist);
+  const dirX = Math.sin(camYaw), dirZ = Math.cos(camYaw);
+  const dist = clearCameraDist(p.x, p.z, dirX, dirZ, want);
   const height = (S.inCar ? 5.2 : 3.4) + camPitch * 3;
-  const tx = p.x + Math.sin(camYaw) * dist;
-  const tz = p.z + Math.cos(camYaw) * dist;
-  const k = Math.min(1, dt * 7);
+  const tx = p.x + dirX * dist;
+  const tz = p.z + dirZ * dist;
+  const ty = Math.max(1.1, p.y + height);
+  const k = Math.min(1, dt * 9);
   camera.position.x += (tx - camera.position.x) * k;
   camera.position.z += (tz - camera.position.z) * k;
-  camera.position.y += (p.y + height - camera.position.y) * k;
+  camera.position.y += (ty - camera.position.y) * k;
   camera.lookAt(p.x, 1.5, p.z);
 
   // солнце и тени едут за игроком — тени остаются чёткими на большой карте
@@ -1159,11 +1174,14 @@ function updateCar(dt) {
   const c = S.car;
   const throttle = -input.y;
   const steer = input.x;
-  c.speed += throttle * 16 * dt;
-  c.speed = clamp(c.speed, -6, 20);
-  c.speed *= (1 - dt * 0.6);
-  if (Math.abs(c.speed) < 0.05) c.speed = 0;
-  c.rot -= steer * dt * (1.4 + Math.abs(c.speed) * 0.06);
+  const brake = (throttle < -0.1 && c.speed > 0.5) || (throttle > 0.1 && c.speed < -0.5);
+  if (throttle !== 0) c.speed += throttle * (brake ? 26 : 15) * dt;
+  else c.speed *= (1 - dt * 1.1);
+  c.speed = clamp(c.speed, -7, 27);
+  if (Math.abs(c.speed) < 0.06) c.speed = 0;
+  const steerRate = 1.0 * (0.35 + Math.min(1, Math.abs(c.speed) / 13));
+  c.rot -= steer * dt * steerRate;
+  if (audioLoops.engine) audioLoops.engine.playbackRate = 0.85 + Math.min(0.8, Math.abs(c.speed) / 30);
   const nx = c.x + Math.sin(c.rot) * c.speed * dt;
   const nz = c.z + Math.cos(c.rot) * c.speed * dt;
   if (!blocked(nx, nz, 1.5)) { c.x = nx; c.z = nz; }
@@ -1232,6 +1250,8 @@ function playerShoot() {
   }
 
   if (best) {
+    const cross = $('crosshair');
+    if (cross) { cross.classList.add('hit'); setTimeout(() => cross.classList.remove('hit'), 140); }
     best.hp = (best.hp === undefined ? 100 : best.hp) - (S.role === 'cop' ? 50 : 40);
     bloodPuff(best.x, best.z);
     if (best.hp <= 0) {
@@ -1689,6 +1709,14 @@ function startGame(mode) {
   S.money = 0; S.bag = 0; S.heat = 0; S.stars = 0; S.arrests = 0; S.looted = 0;
   S.role = 'civilian'; S.mask = false; S.inCar = false; S.car = null;
   S.jailUntil = 0; S.stamina = 100; S.sirenUntil = 0; S.lastCrime = 0;
+  S.job = null; hideJobMarker(); closePhone();
+  if (S.pursuit) {
+    scene.remove(S.pursuit.group);
+    const pi = cars.indexOf(S.pursuit);
+    if (pi >= 0) cars.splice(pi, 1);
+    S.pursuit = null;
+  }
+  siren(false);
   S.raidEnds = now() + RAID_MS;
 
   POIS.forEach((p) => { p.cooldown = 0; });
@@ -1762,6 +1790,7 @@ function togglePause(force) {
   if (!S.running || S.over) return;
   S.paused = force !== undefined ? force : !S.paused;
   $('pauseOv').classList.toggle('hidden', !S.paused);
+  if (S.paused) drawBigMap();
 }
 
 /* ---------------- HUD ---------------- */
@@ -1783,6 +1812,18 @@ function updateHud() {
 
   if (S.sirenUntil && now() > S.sirenUntil) { S.sirenUntil = 0; siren(false); }
   if (!S.sirenUntil && sirenNodes) siren(false);
+
+  const cross = $('crosshair');
+  if (cross) {
+    const armed = S.running && S.role !== 'civilian' && !S.inCar && !S.over && now() > S.jailUntil;
+    cross.classList.toggle('hidden', !armed);
+  }
+  const sp = $('speedo');
+  if (sp) {
+    const on = S.running && S.inCar && S.car;
+    sp.classList.toggle('hidden', !on);
+    if (on) sp.innerHTML = `${Math.round(Math.abs(S.car.speed) * 3.6)}<span>км/ч</span>`;
+  }
 
   const jl = $('jobLbl');
   if (jl) {
@@ -2360,7 +2401,7 @@ function setupUi() {
 }
 
 /* ---------------- автообновление ---------------- */
-const APP_VERSION = '3.3.0';
+const APP_VERSION = '3.4.0';
 function cmpVer(a, b) {
   const pa = String(a || '0').split('.').map((n) => parseInt(n, 10) || 0);
   const pb = String(b || '0').split('.').map((n) => parseInt(n, 10) || 0);

@@ -1,6 +1,6 @@
 {
   "name": "sunset-city-rp",
-  "version": "3.3.0",
+  "version": "3.4.0",
   "description": "Sunset City RP — мобильная GTA-песочница: большой город, машины, полиция, работа курьером и таксистом, чат и ролевая игра",
   "main": "server.js",
   "scripts": {
