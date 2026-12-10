@@ -1,6 +1,6 @@
 'use strict';
 /* ============================================================
-   SUNSET CITY RP — мобильная GTA-песочница
+   VEXORIUM RP — мобильная GTA-песочница
    Третьеличная криминальная песочница: маска → грабёж → мешок
    → скупщик. Полиция, розыск, аресты, машины, онлайн и чат.
    ============================================================ */
@@ -109,7 +109,7 @@ const MODEL_LIST = {
   // люди (реальные риггованные модели с анимациями)
   'human': 'humans/Soldier.glb',
   'human-x': 'humans/Xbot.glb',
-  // здания Sunset City (набор kit-predios-brasil, CC0)
+  // здания Vexorium (набор kit-predios-brasil, CC0)
   'torre': 'city3/torre_alta.glb', 'torre2': 'city3/torre_escritorios.glb',
   'mall': 'city3/shopping.glb', 'apts': 'city3/predio_apartamentos.glb',
   'bank3': 'city3/predio_banco.glb', 'hotel3': 'city3/predio_hotel.glb',
@@ -121,7 +121,7 @@ const MODEL_LIST = {
   // природа и мелочь (kit-props-brasil, CC0)
   'buriti': 'props3/buriti.glb', 'ipe': 'props3/ipe_amarelo.glb', 'araucaria': 'props3/araucaria.glb',
   'dog': 'props3/cachorro_caramelo.glb', 'lixeira': 'props3/lixeira_seletiva.glb', 'parada2': 'props3/ponto_onibus.glb',
-  // здания Sunset City
+  // здания Vexorium
   'banco': 'city2/banco.glb', 'hotel': 'city2/hotel.glb', 'mercado': 'city2/mercado.glb',
   'loja': 'city2/loja_esquina.glb', 'restaurante': 'city2/restaurante.glb', 'escritorio': 'city2/escritorio.glb',
   'predio': 'city2/predio_alto.glb', 'predio2': 'city2/predio_apartamentos.glb',
@@ -149,7 +149,7 @@ function preloadModels() {
       done++;
       const bar = $('loadBar'), txt = $('loadText');
       if (bar) bar.style.width = Math.round((done / keys.length) * 100) + '%';
-      if (txt) txt.textContent = 'Загрузка Sunset City… ' + done + '/' + keys.length;
+      if (txt) txt.textContent = 'Загрузка Vexorium… ' + done + '/' + keys.length;
       if (done >= keys.length) finish();
     };
     const loader = new THREE.GLTFLoader();
@@ -302,6 +302,7 @@ const S = {
   money: 0, bag: 0, heat: 0, stars: 0, arrests: 0, looted: 0,
   jailUntil: 0, raidEnds: 0, sirenUntil: 0, stamina: 100,
   hp: 100, ammo: 12, shootCd: 0, reloading: false, hurtT: 0, job: null,
+  level: 1, xp: 0, bank: 0, id: 1, dist: 'ДАУНТАУН',
   inCar: false, car: null, online: false, ws: null, id: 0,
   pausedByChat: false, pausedByRotate: false, ready: false
 };
@@ -713,7 +714,7 @@ function addCarModel(key, x, z, rot) {
   }
   holder.position.set(x, 0, z); holder.rotation.y = rot;
   scene.add(holder);
-  const car = { group: holder, x, z, rot, speed: 0, occupied: false };
+  const car = { group: holder, x, z, rot, speed: 0, occupied: false, fuel: rand(35, 100) };
   cars.push(car);
   return car;
 }
@@ -727,7 +728,7 @@ function buildWorld() {
 
   // ================= ключевые точки =================
   addBuilding({ x: -40, z: -40, w: 46, d: 36, h: 24, model: 'banco', sign: 'LOOTY BAY BANK', signColor: '#ffd23f' });
-  addPoiMarker({ id: 'bank', kind: 'rob', x: -40, z: -16, icon: '🏦', name: 'Банк Sunset City', value: 1500, time: 5, radius: 4.2, cooldown: 0, ready: true });
+  addPoiMarker({ id: 'bank', kind: 'rob', x: -40, z: -16, icon: '🏦', name: 'Банк Vexorium', value: 1500, time: 5, radius: 4.2, cooldown: 0, ready: true });
 
   addBuilding({ x: 120, z: -120, w: 38, d: 32, h: 34, model: 'bank3', sign: 'CITY BANK', signColor: '#ffd23f' });
   addPoiMarker({ id: 'bank2', kind: 'rob', x: 120, z: -98, icon: '🏦', name: 'City Bank', value: 1200, time: 4.6, radius: 4.2, cooldown: 0, ready: true });
@@ -735,7 +736,7 @@ function buildWorld() {
   addBuilding({ x: -120, z: -120, w: 36, d: 28, h: 11, model: 'mercado', sign: '24/7 STORE', signColor: '#7dd3fc' });
   addPoiMarker({ id: 'store', kind: 'rob', x: -120, z: -100, icon: '🛒', name: 'Магазин 24/7', value: 420, time: 2.4, radius: 3.4, cooldown: 0, ready: true });
 
-  addBuilding({ x: 120, z: 120, w: 44, d: 38, h: 16, model: 'mall', sign: 'SUNSET MALL', signColor: '#a5b4fc' });
+  addBuilding({ x: 120, z: 120, w: 44, d: 38, h: 16, model: 'mall', sign: 'VEXORIUM MALL', signColor: '#a5b4fc' });
   addPoiMarker({ id: 'mall', kind: 'rob', x: 120, z: 143, icon: '🛍', name: 'ТЦ Sunset Mall', value: 900, time: 3.8, radius: 4.2, cooldown: 0, ready: true });
 
   addBuilding({ x: 200, z: 120, w: 46, d: 34, h: 20, model: 'fabrica', sign: 'FACTORY', signColor: '#fbbf24' });
@@ -753,7 +754,7 @@ function buildWorld() {
   addBuilding({ x: -120, z: 40, w: 36, d: 28, h: 16, model: 'escritorio', sign: 'POLICE', signColor: '#93c5fd' });
   addPoiMarker({ id: 'police', kind: 'police', x: -120, z: 60, icon: '🚔', name: 'Полицейский участок', radius: 4.6 });
 
-  addBuilding({ x: 40, z: 200, w: 34, d: 30, h: 24, model: 'hotel3', sign: 'SUNSET HOTEL', signColor: '#e2e8f0' });
+  addBuilding({ x: 40, z: 200, w: 34, d: 30, h: 24, model: 'hotel3', sign: 'VEXORIUM HOTEL', signColor: '#e2e8f0' });
   addPoiMarker({ id: 'motel', kind: 'motel', x: 40, z: 220, icon: '🏨', name: 'Sunset Hotel', radius: 4.4 });
 
   // парк
@@ -925,7 +926,7 @@ function spawnPlayer() {
   if (ch.setMask) ch.setMask(S.mask);
   const spawn = S.role === 'cop' ? { x: -120, z: 68 } : { x: 40, z: 226 };
   ch.group.position.set(spawn.x, 0, spawn.z);
-  const label = makeLabel(S.name);
+  const label = makeLabel(`${S.name} · ${S.id}`);
   label.position.y = 2.6;
   ch.group.add(label);
   scene.add(ch.group);
@@ -1172,8 +1173,10 @@ function toggleCar() {
 }
 function updateCar(dt) {
   const c = S.car;
-  const throttle = -input.y;
+  let throttle = -input.y;
   const steer = input.x;
+  const fuelEmpty = (c.fuel === undefined ? 100 : c.fuel) <= 0;
+  if (fuelEmpty) throttle = 0;
   const brake = (throttle < -0.1 && c.speed > 0.5) || (throttle > 0.1 && c.speed < -0.5);
   if (throttle !== 0) c.speed += throttle * (brake ? 26 : 15) * dt;
   else c.speed *= (1 - dt * 1.1);
@@ -1181,6 +1184,10 @@ function updateCar(dt) {
   if (Math.abs(c.speed) < 0.06) c.speed = 0;
   const steerRate = 1.0 * (0.35 + Math.min(1, Math.abs(c.speed) / 13));
   c.rot -= steer * dt * steerRate;
+  if (c.fuel === undefined) c.fuel = 100;
+  c.fuel = Math.max(0, c.fuel - dt * (0.25 + Math.abs(c.speed) * 0.09));
+  if (c.fuel <= 0 && c.speed > 0.2 && !c.emptyWarned) { c.emptyWarned = true; toast('Бензин кончился 🛢'); }
+  if (c.fuel > 3) c.emptyWarned = false;
   if (audioLoops.engine) audioLoops.engine.playbackRate = 0.85 + Math.min(0.8, Math.abs(c.speed) / 30);
   const nx = c.x + Math.sin(c.rot) * c.speed * dt;
   const nz = c.z + Math.cos(c.rot) * c.speed * dt;
@@ -1250,7 +1257,20 @@ function playerShoot() {
   }
 
   if (best) {
-    const cross = $('crosshair');
+    const lvl = $('lvlLbl');
+  if (lvl) lvl.textContent = `${S.level} LVL`;
+  const xpF = $('xpFill');
+  if (xpF) xpF.style.width = Math.min(100, (S.xp / xpNeed()) * 100) + '%';
+  const idEl = $('idLbl');
+  if (idEl) idEl.textContent = `ID ${S.id}`;
+  const zoneEl = $('zoneLbl');
+  if (zoneEl && player) {
+    const zn = zoneAt(player.group.position.x, player.group.position.z);
+    if (zn !== S.dist) { S.dist = zn; }
+    zoneEl.textContent = S.dist;
+  }
+
+  const cross = $('crosshair');
     if (cross) { cross.classList.add('hit'); setTimeout(() => cross.classList.remove('hit'), 140); }
     best.hp = (best.hp === undefined ? 100 : best.hp) - (S.role === 'cop' ? 50 : 40);
     bloodPuff(best.x, best.z);
@@ -1283,6 +1303,31 @@ function downPlayer() {
   if (player) player.group.position.set(76, 0, 26);
   snd('punch', 0.7);
   toast(lost > 0 ? `Ты ранен и очнулся у мотеля. Груз на ${money(lost)} потерян` : 'Ты ранен и очнулся у мотеля', 2600);
+}
+
+/* ---------------- районы ---------------- */
+function zoneAt(x, z) {
+  if (z > 246) return 'ПЛЯЖ';
+  if (x > 150 && z > 95) return 'ПРОМЗОНА';
+  if (x < -150) return 'ЗАПАДНЫЙ РАЙОН';
+  if (Math.abs(x) < 95 && Math.abs(z) < 95) return 'ДАУНТАУН';
+  if (z > 120) return 'СПАЛЬНЫЙ РАЙОН';
+  if (z < -150) return 'СЕВЕРНЫЙ РАЙОН';
+  return 'ЦЕНТР';
+}
+
+/* ---------------- уровень и опыт ---------------- */
+function xpNeed() { return 100 + (S.level - 1) * 60; }
+function addXp(n) {
+  S.xp += n;
+  let leveled = false;
+  while (S.xp >= xpNeed()) { S.xp -= xpNeed(); S.level += 1; leveled = true; }
+  if (leveled) {
+    snd('coin', 0.6, 1.3);
+    toast(`Новый уровень: ${S.level} LVL`, 2400);
+    S.hp = 100;
+  }
+  updateHud();
 }
 
 /* ---------------- телефон, работа, RP ---------- */
@@ -1335,8 +1380,39 @@ function hideJobMarker() { if (jobMarker) jobMarker.visible = false; }
 function closePhone() { const el = $('phoneOv'); if (el) el.classList.add('hidden'); }
 function openPhone() {
   const el = $('phoneOv'); if (!el) return;
-  $('phoneMoney').textContent = `Баланс: ${money(S.money)} · HP ${Math.round(S.hp)}`;
+  $('phoneMoney').textContent = `Наличные: ${money(S.money)} · HP ${Math.round(S.hp)}`;
+  const pb = $('phoneBank');
+  if (pb) pb.textContent = `В банке: ${money(S.bank)} · ${S.level} LVL · ${Math.round(S.xp)}/${xpNeed()} XP`;
   el.classList.remove('hidden');
+}
+
+function bankMove(toBank, amount) {
+  const sum = Math.max(1, Math.round(amount || 500));
+  if (toBank) {
+    if (S.money < sum) return toast('Нужно $500 наличными');
+    S.money -= sum; S.bank += sum;
+    toast(`В банк положено ${money(sum)}`);
+  } else {
+    if (S.bank < sum) return toast('В банке недостаточно');
+    S.bank -= sum; S.money += sum;
+    toast(`Снято ${money(sum)}`);
+  }
+  snd('coin', 0.45);
+  openPhone(); updateHud();
+}
+
+function buyAmmo() {
+  if (S.money < 120) return toast('Нужно $120');
+  S.money -= 120; S.ammo = 12;
+  snd('coin', 0.5); toast('Патроны куплены (+12)');
+  openPhone(); updateHud();
+}
+
+function goHospital() {
+  if (S.money < 250) return toast('Нужно $250');
+  S.money -= 250; S.hp = 100;
+  snd('punch', 0.4); toast('Подлечили — HP 100');
+  openPhone(); updateHud();
 }
 
 function startJob(type) {
@@ -1383,6 +1459,7 @@ function updateJob() {
     toast(`Точка доставки: ${j.to.name}`, 2400);
   } else {
     S.money += j.reward;
+    addXp(35);
     snd('coin', 0.7, 1.05);
     toast(`Задание выполнено: +${money(j.reward)}`, 2200);
     S.job = null;
@@ -1438,9 +1515,32 @@ function nearestRobber() {
   return best;
 }
 
+function refuelCost() {
+  const c = S.car;
+  return Math.max(20, Math.ceil((100 - (c && c.fuel !== undefined ? c.fuel : 0)) * 2));
+}
+
+function doRefuel() {
+  const c = S.car;
+  if (!c) return;
+  const cost = refuelCost();
+  if (S.money < cost) return toast(`Нужно ${money(cost)} на бензин`);
+  S.money -= cost;
+  c.fuel = 100;
+  snd('carstart', 0.4);
+  toast(`Бак полный · −${money(cost)}`);
+  updateHud();
+}
+
 function currentInteraction() {
   if (!player || !S.running) return null;
-  if (S.inCar) return null;
+  if (S.inCar) {
+    const gas = POIS.find((p) => p.id === 'gas');
+    if (gas && gas.radius + 16 > poiDistance(gas) && S.car && S.car.fuel < 99) {
+      return { type: 'refuel', label: `Заправить · ${money(refuelCost())}`, hold: 0, poi: gas };
+    }
+    return null;
+  }
   if (now() < S.jailUntil) return null;
 
   for (const p of POIS) {
@@ -1495,6 +1595,7 @@ function updateInteraction(dt) {
 }
 
 function executeInteraction(it) {
+  if (it.type === 'refuel') { doRefuel(); return; }
   if (it.type === 'rob') {
     const take = Math.min(it.value, BAG_MAX - S.bag);
     S.bag += take; S.looted += take;
@@ -1503,6 +1604,7 @@ function executeInteraction(it) {
     S.lastCrime = now();
     beep(660, 0.12, 'square', 0.05);
     snd('glass', 0.55); snd('grab', 0.6); snd('alert', 0.45);
+    addXp(15 + Math.round(take / 100));
     toast(`${it.poi.name}: +${money(take)} в мешок`);
     addChat('Сигнализация', `${it.poi.name} — сработала тревога! 🚨`, '#fca5a5');
     return;
@@ -1512,6 +1614,7 @@ function executeInteraction(it) {
     S.money += sum; S.bag = 0;
     beep(880, 0.1, 'triangle', 0.06);
     snd('coin', 0.75);
+    addXp(20);
     toast(`Куш сдан: +${money(sum)}`);
     addChat('Скупщик', `Принял товар на ${money(sum)}`, '#86efac');
     return;
@@ -1533,7 +1636,7 @@ function executeInteraction(it) {
   if (it.type === 'surrender') {
     const lost = S.bag; S.bag = 0; S.heat = 0; S.stars = 0;
     S.jailUntil = now() + 5000;
-    player.group.position.set(-78, 0, 10);
+    player.group.position.set(-120, 0, 68);
     toast(`Сдался: груз на ${money(lost)} изъят, но тебя не обыскали`);
     return;
   }
@@ -1749,7 +1852,7 @@ function startGame(mode) {
   updateHud();
   loopSnd('city', true, 0.14);
   addChat('Город', 'Смена началась. Маска 🎭 — режим бандита, 📱 — телефон и работа.', '#ffd23f');
-  toast('Sunset City · 7 минут смены');
+  toast('Vexorium · 7 минут смены');
   beep(520, 0.1, 'triangle', 0.05);
   try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('portrait').catch(() => {}); } catch (e) {}
 }
@@ -1822,7 +1925,16 @@ function updateHud() {
   if (sp) {
     const on = S.running && S.inCar && S.car;
     sp.classList.toggle('hidden', !on);
-    if (on) sp.innerHTML = `${Math.round(Math.abs(S.car.speed) * 3.6)}<span>км/ч</span>`;
+    if (on) {
+      const sv = $('speedVal');
+      if (sv) sv.textContent = Math.round(Math.abs(S.car.speed) * 3.6);
+      const ff = $('fuelFill');
+      if (ff) {
+        const f = Math.max(0, Math.min(100, S.car.fuel === undefined ? 100 : S.car.fuel));
+        ff.style.width = f + '%';
+        ff.classList.toggle('low', f < 25);
+      }
+    }
   }
 
   const jl = $('jobLbl');
@@ -2114,6 +2226,40 @@ function handleChatInput(raw) {
       addChat('🚨', `${S.name} вызвал полицию`, '#fca5a5');
       toast('Полиция вызвана 🚨', 2000);
       return true;
+    case 'bank':
+      addChat('🏦', `Наличные ${money(S.money)} · в банке ${money(S.bank)} · ${S.level} LVL (${Math.round(S.xp)}/${xpNeed()} XP)`, '#86efac');
+      return true;
+    case 'deposit': {
+      const sum = parseInt(arg, 10);
+      if (!sum || sum <= 0) return toast('Формат: /deposit 500');
+      if (S.money < sum) return toast('Недостаточно наличных');
+      S.money -= sum; S.bank += sum; snd('coin', 0.4);
+      addChat('🏦', `В банк: ${money(sum)}`, '#86efac');
+      updateHud();
+      return true;
+    }
+    case 'withdraw': {
+      const sum = parseInt(arg, 10);
+      if (!sum || sum <= 0) return toast('Формат: /withdraw 500');
+      if (S.bank < sum) return toast('В банке недостаточно');
+      S.bank -= sum; S.money += sum; snd('coin', 0.4);
+      addChat('🏦', `Из банка: ${money(sum)}`, '#86efac');
+      updateHud();
+      return true;
+    }
+    case 'heal':
+      goHospital();
+      return true;
+    case 'shop':
+      buyAmmo();
+      return true;
+    case 'refuel':
+      if (!S.inCar) return toast('Сначала сядь в машину');
+      doRefuel();
+      return true;
+    case 'level':
+      addChat('⭐', `${S.level} LVL · опыт ${Math.round(S.xp)}/${xpNeed()} · HP ${Math.round(S.hp)}`, '#ffd23f');
+      return true;
     case 'players': {
       if (!S.online) return toast('Ты в одиночном режиме');
       const names = [...peers.values()].map((p) => `${p.name} (${p.role === 'cop' ? 'полиция' : p.role === 'robber' ? 'бандит' : 'гражданин'})`);
@@ -2140,7 +2286,7 @@ function connectWs() {
     S.ws = new WebSocket(wsUrl());
     S.ws.onopen = () => {
       send({ type: 'join', name: S.name, role: S.role });
-      addChat('Сеть', 'Подключено к серверу Sunset City', '#86efac');
+      addChat('Сеть', 'Подключено к серверу Vexorium', '#86efac');
       updateOnlineLabel();
     };
     S.ws.onmessage = (ev) => {
@@ -2365,6 +2511,10 @@ function setupUi() {
   if ($('jobCourier')) $('jobCourier').onclick = () => startJob('courier');
   if ($('jobTaxi')) $('jobTaxi').onclick = () => startJob('taxi');
   if ($('phoneHeal')) $('phoneHeal').onclick = () => eatFood();
+  if ($('shopAmmo')) $('shopAmmo').onclick = () => buyAmmo();
+  if ($('hospital')) $('hospital').onclick = () => goHospital();
+  if ($('bankDeposit')) $('bankDeposit').onclick = () => bankMove(true);
+  if ($('bankWithdraw')) $('bankWithdraw').onclick = () => bankMove(false);
   if ($('phoneCancel')) $('phoneCancel').onclick = () => { S.job = null; hideJobMarker(); closePhone(); toast('Задание отменено'); };
 
   $('chatForm').addEventListener('submit', (e) => {
@@ -2401,7 +2551,7 @@ function setupUi() {
 }
 
 /* ---------------- автообновление ---------------- */
-const APP_VERSION = '3.4.0';
+const APP_VERSION = '3.5.0';
 function cmpVer(a, b) {
   const pa = String(a || '0').split('.').map((n) => parseInt(n, 10) || 0);
   const pb = String(b || '0').split('.').map((n) => parseInt(n, 10) || 0);
@@ -2471,5 +2621,5 @@ preloadModels().then(() => {
   S.mode = 'menu';
   if (bootLoader) bootLoader.classList.add('hidden');
   animate();
-  addChat('Город', 'Добро пожаловать в Sunset City. Телефон 📱 — работа и еда.', '#ffd23f');
+  addChat('Город', 'Добро пожаловать в Vexorium. Телефон 📱 — работа и еда.', '#ffd23f');
 });

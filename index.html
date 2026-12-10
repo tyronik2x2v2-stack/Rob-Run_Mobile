@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0b1026">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Sunset RP">
-<meta name="application-name" content="Sunset RP">
+<meta name="apple-mobile-web-app-title" content="Vexorium">
+<meta name="application-name" content="Vexorium">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="screen-orientation" content="portrait">
 <meta name="x5-orientation" content="portrait">
 <meta name="format-detection" content="telephone=no">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="description" content="Sunset City RP — мобильная GTA-песочница: большой город, машины, полиция, работа курьером и таксистом, чат и ролевая игра.">
+<meta name="description" content="Vexorium RP — мобильная GTA-песочница: большой город, машины, полиция, работа курьером и таксистом, чат и ролевая игра.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
 <link rel="apple-touch-icon" sizes="192x192" href="icons/icon-192.png">
@@ -20,7 +20,7 @@
 <link rel="apple-touch-icon" sizes="512x512" href="icons/icon-512.png">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)" href="assets/splash-1125x2436.png">
 <link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)" href="assets/splash-1170x2532.png">
-<title>Sunset City RP — GTA-песочница</title>
+<title>Vexorium RP — GTA-песочница</title>
 <style>
   :root{
     --bg:#0a0d18; --panel:rgba(9,13,24,.82); --line:rgba(255,255,255,.12);
@@ -55,14 +55,23 @@
 
   /* ---------- HUD ---------- */
   #hud{position:fixed;inset:0;z-index:12;pointer-events:none}
-  #miniWrap{position:absolute;top:calc(10px + env(safe-area-inset-top));left:10px;width:104px;height:104px;
-    border-radius:14px;overflow:hidden;background:rgba(6,10,20,.62);border:1px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.35)}
+  #miniWrap{position:absolute;top:calc(10px + env(safe-area-inset-top));left:10px;width:124px;height:124px;
+    border-radius:50%;overflow:hidden;background:rgba(6,10,20,.72);border:3px solid rgba(255,255,255,.22);
+    box-shadow:0 8px 26px rgba(0,0,0,.45), inset 0 0 22px rgba(0,0,0,.5)}
+  #zoneLbl{position:absolute;top:calc(140px + env(safe-area-inset-top));left:10px;padding:4px 10px;border-radius:9px;
+    background:rgba(6,10,20,.72);border:1px solid var(--line);font:800 10px/1.2 system-ui;letter-spacing:1.4px;color:#dfe7f3}
+  #lvlWrap{display:flex;align-items:center;gap:6px;justify-content:flex-end;margin-top:4px}
+  #lvlLbl{font:900 11px/1 system-ui;color:#ffd23f;letterSpacing:.5px;background:rgba(255,210,63,.14);
+    border:1px solid rgba(255,210,63,.35);border-radius:7px;padding:3px 7px}
+  .xpBar{display:block;width:74px;height:6px;border-radius:99px;background:rgba(255,255,255,.16);overflow:hidden}
+  .xpBar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffd23f,#ffa63f)}
+  #idLbl{font:700 10px/1 system-ui;color:#9fb0c6;margin-top:4px;letter-spacing:.5px}
   #minimap{width:100%;height:100%;display:block}
   #compass{position:absolute;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);
     min-width:74px;padding:5px 10px;border-radius:10px;background:rgba(6,10,20,.6);border:1px solid var(--line);
     font-size:12px;font-weight:800;letter-spacing:1px;text-align:center;color:#dfe7f3}
   #topRight{position:absolute;top:calc(10px + env(safe-area-inset-top));right:10px;text-align:right}
-  #money{font-size:24px;font-weight:900;color:var(--yellow);text-shadow:0 2px 10px rgba(0,0,0,.6);line-height:1}
+  #money{font-size:26px;font-weight:900;color:#7ef2a2;letter-spacing:.5px;text-shadow:0 2px 10px rgba(0,0,0,.6);line-height:1}
   #stars{font-size:14px;letter-spacing:2px;color:#ff5c5c;margin-top:3px;height:16px}
   #roleLbl{font-size:11px;font-weight:800;letter-spacing:1px;color:var(--muted);margin-top:2px}
   #timer{font-size:12px;color:#cfd8e6;margin-top:3px;font-weight:700}
@@ -71,9 +80,13 @@
   #crosshair:before{left:10px;top:2px;width:2px;height:18px}
   #crosshair:after{top:10px;left:2px;height:2px;width:18px}
   #crosshair.hit:before,#crosshair.hit:after{background:#ff5c5c}
-  #speedo{position:absolute;right:14px;bottom:calc(300px + env(safe-area-inset-bottom));font:900 22px/1 system-ui;
-    color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.6);text-align:right}
-  #speedo span{display:block;font-size:10px;opacity:.7;font-weight:700;letter-spacing:.5px}
+  #speedo{position:absolute;right:12px;bottom:calc(300px + env(safe-area-inset-bottom));width:92px;padding:8px 10px 10px;
+    border-radius:16px;background:rgba(6,10,20,.72);border:1px solid var(--line);text-align:center}
+  #speedo b{font:900 26px/1 system-ui;color:#fff}
+  #speedo span{display:block;font-size:9px;opacity:.65;font-weight:800;letter-spacing:1px;margin-top:2px}
+  #fuelWrap{height:6px;margin-top:7px;border-radius:99px;background:rgba(255,255,255,.15);overflow:hidden}
+  #fuelWrap i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#39d98a,#a3e635)}
+  #fuelWrap i.low{background:linear-gradient(90deg,#ff5c5c,#ff9f43)}
   #jobLbl{font-size:11px;color:#8ef0b6;font-weight:800;margin-top:4px;line-height:1.25;text-align:right}
   #hpWrap{width:112px;height:7px;margin:5px 0 0 auto;border-radius:99px;background:rgba(255,255,255,.15);overflow:hidden;border:1px solid rgba(255,255,255,.12)}
   #hpFill{display:block;height:100%;width:100%;background:linear-gradient(90deg,#39d98a,#a3e635);transition:width .2s}
@@ -181,12 +194,12 @@
 <div id="rotate" class="hidden">
   <div class="rotIcon">📱</div>
   <b>Поверни телефон вертикально</b>
-  <span>Sunset City RP работает в портретном режиме</span>
+  <span>Vexorium RP работает в портретном режиме</span>
 </div>
 
 <div id="loader" class="hidden">
   <div class="spin"></div>
-  <b id="loadText">Загрузка Sunset City…</b>
+  <b id="loadText">Загрузка Vexorium…</b>
   <div class="bar"><i id="loadBar"></i></div>
 </div>
 
@@ -208,12 +221,15 @@
 </div>
 
 <div id="hud" class="hidden">
-  <div id="miniWrap"><canvas id="minimap" width="220" height="220"></canvas></div>
+  <div id="miniWrap"><canvas id="minimap" width="260" height="260"></canvas></div>
+  <div id="zoneLbl">ДАУНТАУН</div>
   <div id="compass"><span id="compassTxt">N</span></div>
   <div id="topRight">
     <div id="money">$0</div>
+    <div id="lvlWrap"><b id="lvlLbl">1 LVL</b><span class="xpBar"><i id="xpFill"></i></span></div>
     <div id="stars"></div>
     <div id="roleLbl">ГРАЖДАНИН</div>
+    <div id="idLbl">ID 1</div>
     <div id="hpWrap"><i id="hpFill"></i></div>
     <div id="timer">7:00</div>
     <div id="jobLbl"></div>
@@ -228,7 +244,10 @@
   </div>
   <div id="jailBar" class="hidden">ТЫ АРЕСТОВАН · 8</div>
   <div id="crosshair" class="hidden"></div>
-  <div id="speedo" class="hidden">0<span>км/ч</span></div>
+  <div id="speedo" class="hidden">
+    <b id="speedVal">0</b><span>км/ч</span>
+    <div id="fuelWrap"><i id="fuelFill"></i></div>
+  </div>
   <div id="toast"></div>
 </div>
 
@@ -248,7 +267,7 @@
 </div>
 
 <div id="chat" class="hidden">
-  <div id="chatHead"><b>💬 Чат Sunset City</b><span id="chatModeLbl">одиночный режим</span><button id="chatClose">✕</button></div>
+  <div id="chatHead"><b>💬 Чат Vexorium</b><span id="chatModeLbl">одиночный режим</span><button id="chatClose">✕</button></div>
   <div id="chatMsgs"></div>
   <div id="chatChips">
     <button data-cmd="/me осматривается">/me</button>
@@ -266,10 +285,15 @@
 <div id="phoneOv" class="overlay hidden">
   <h2>📱 Телефон</h2>
   <p id="phoneMoney">Баланс: $0</p>
+  <p id="phoneBank" style="font-size:13px;color:#9fb0c6;margin:-6px 0 12px">В банке: $0 · LVL 1</p>
   <div class="menuBtns">
     <button id="jobCourier" class="primary">📦 Работа курьером · $350</button>
     <button id="jobTaxi" class="primary">🚕 Работа таксистом · $420</button>
-    <button id="phoneHeal" class="ghost">🍔 Еда в закусочной · $150</button>
+    <button id="phoneHeal" class="ghost">🍔 Еда · $150</button>
+    <button id="shopAmmo" class="ghost">🔫 Патроны · $120</button>
+    <button id="hospital" class="ghost">🏥 Больница · $250</button>
+    <button id="bankDeposit" class="ghost">🏦 В банк · $500</button>
+    <button id="bankWithdraw" class="ghost">💵 Из банка · $500</button>
     <button id="phone911" class="ghost">🚨 Вызвать полицию</button>
     <button id="phoneCancel" class="ghost">Отменить задание</button>
     <button id="phoneClose" class="ghost">Закрыть</button>
@@ -279,7 +303,7 @@
 <div id="pauseOv" class="overlay hidden">
   <h2>Пауза</h2>
   <canvas id="bigmap" width="620" height="620"></canvas>
-  <p>Sunset City ждёт. Полиция тоже.</p>
+  <p>Vexorium ждёт. Полиция тоже.</p>
   <div class="menuBtns">
     <button id="btnResume" class="primary">▶ Продолжить</button>
     <button id="btnQuit" class="ghost">🏠 В меню</button>

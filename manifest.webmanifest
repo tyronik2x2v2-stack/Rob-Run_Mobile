@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Sunset City RP — GTA-песочница",
-  "short_name": "Sunset RP",
-  "description": "Sunset City RP — большая GTA-песочница на телефоне: город, машины, полиция, работа курьером и таксистом, чат.",
+  "name": "Vexorium RP — GTA-песочница",
+  "short_name": "Vexorium",
+  "description": "Vexorium RP — мобильная GTA-песочница: город, машины, полиция, работа, банк и чат.",
   "lang": "ru",
   "dir": "ltr",
   "start_url": "./",

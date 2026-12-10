@@ -1,7 +1,7 @@
 {
-  "name": "sunset-city-rp",
-  "version": "3.4.0",
-  "description": "Sunset City RP — мобильная GTA-песочница: большой город, машины, полиция, работа курьером и таксистом, чат и ролевая игра",
+  "name": "vexorium-rp",
+  "version": "3.5.0",
+  "description": "Vexorium RP — мобильная GTA-песочница: большой город, машины, полиция, работа, банк, уровни и чат",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
