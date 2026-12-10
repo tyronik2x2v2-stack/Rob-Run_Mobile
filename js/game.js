@@ -115,6 +115,9 @@ const MODEL_LIST = {
   'bank3': 'city3/predio_banco.glb', 'hotel3': 'city3/predio_hotel.glb',
   'fabrica': 'city3/fabrica.glb', 'galpao': 'city3/galpao_carga.glb', 'deposito': 'city3/deposito.glb',
   'padaria': 'city3/padaria_toldo.glb', 'pesquisa': 'city3/centro_pesquisa.glb',
+  // море и порт (kit-cidade-lowpoly, CC0)
+  'trapiche': 'sea/trapiche.glb', 'porto': 'sea/porto.glb', 'barco': 'sea/barco.glb', 'canoa': 'sea/canoa.glb',
+  'coqueiro': 'props3/coqueiro.glb', 'pedras': 'props3/pedras.glb', 'placa': 'props3/placa_rua.glb',
   // природа и мелочь (kit-props-brasil, CC0)
   'buriti': 'props3/buriti.glb', 'ipe': 'props3/ipe_amarelo.glb', 'araucaria': 'props3/araucaria.glb',
   'dog': 'props3/cachorro_caramelo.glb', 'lixeira': 'props3/lixeira_seletiva.glb', 'parada2': 'props3/ponto_onibus.glb',
@@ -412,6 +415,25 @@ function instanced(geo, material, list) {
   return im;
 }
 
+function addHills() {
+  const parts = [];
+  const hill = (x, z, r, h, color) => {
+    const g = new THREE.ConeGeometry(r, h, 7, 1).toNonIndexed();
+    g.translate(x, h / 2 - 2, z);
+    parts.push(paintGeo(g, color));
+  };
+  for (let a = 0; a < 30; a++) {
+    const ang = (a / 30) * TAU;
+    if (Math.sin(ang) > 0.55) continue;          // на юге океан — гор нет
+    const dist = rand(310, 430);
+    hill(Math.cos(ang) * dist, Math.sin(ang) * dist, rand(45, 95), rand(30, 85), pick([0x5f7a45, 0x54703f, 0x6b8452, 0x4d6a3c]));
+  }
+  const geo = mergeGeoms(parts);
+  const mesh = new THREE.Mesh(geo, vcMat);
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+}
+
 function addGround() {
   const grass = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), mat(GRASS_C));
   grass.rotation.x = -Math.PI / 2; grass.position.y = -0.18; grass.receiveShadow = true; scene.add(grass);
@@ -698,6 +720,7 @@ function addCarModel(key, x, z, rot) {
 
 function buildWorld() {
   addGround();
+  addHills();
   buildRoads();
   buildLaneMarks();
   buildCrossings();
@@ -819,6 +842,25 @@ function buildWorld() {
     addProp('lixeira', lx, lz, 1.6);
   }
   spawnDogs();
+
+  // ================= пляж, пирс, порт =================
+  addModelMesh('trapiche', 0, 300, 1.6, Math.PI / 2);
+  addModelMesh('barco', -34, 312, 1.4, 0.6);
+  addModelMesh('canoa', 26, 296, 1.2, -0.4);
+  addModelMesh('porto', 205, 236, 1.3, Math.PI);
+  for (let x = -230; x <= 230; x += 28) {
+    if (Math.abs(x) < 14) continue;
+    addProp('coqueiro', x + rand(-6, 6), 254 + rand(-4, 4), rand(7, 10));
+  }
+  for (let i = 0; i < 14; i++) addProp('pedras', rand(-240, 240), rand(288, 330), rand(1.5, 3.5));
+
+  // таблички с названиями улиц на перекрёстках
+  for (const vx of [-160, -80, 0, 80, 160]) {
+    for (const vz of [-160, -80, 0, 80, 160]) {
+      if (Math.random() < 0.5) continue;
+      addProp('placa', vx + roadW(vx) / 2 + 7, vz - roadW(vz) / 2 - 7, 3.4);
+    }
+  }
 
   // ================= машины =================
   const parked = [
@@ -1831,6 +1873,221 @@ function addChat(who, text, color) {
   box.scrollTop = box.scrollHeight;
 }
 
+/* ---------------- RP-команды и эмоции ---------------- */
+function roleName() {
+  return S.role === 'cop' ? 'полиция' : S.role === 'criminal' ? 'бандит' : 'гражданин';
+}
+
+let emoteSprite = null, emoteTimer = 0;
+function showEmote(emoji) {
+  if (!player || !scene) return;
+  if (emoteSprite) { player.group.remove(emoteSprite); emoteSprite = null; }
+  const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+  const g = c.getContext('2d');
+  g.font = 'bold 92px system-ui, sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(emoji, 64, 70);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false }));
+  sp.scale.set(1.7, 1.7, 1);
+  sp.position.set(0, 2.45, 0);
+  player.group.add(sp);
+  emoteSprite = sp;
+  clearTimeout(emoteTimer);
+  emoteTimer = setTimeout(() => {
+    if (emoteSprite) { player.group.remove(emoteSprite); emoteSprite = null; }
+  }, 2600);
+}
+
+const EMOTES = {
+  wave: ['👋', 'машет рукой'],
+  hi: ['✋', 'здоровается'],
+  salute: ['🫡', 'отдаёт честь'],
+  dance: ['💃', 'танцует'],
+  sit: ['🪑', 'садится на бордюр'],
+  point: ['👉', 'показывает пальцем'],
+  facepalm: ['🤦', 'бьёт себя по лбу'],
+  kiss: ['😘', 'посылает воздушный поцелуй'],
+  laugh: ['😂', 'смеётся'],
+  cry: ['😢', 'плачет'],
+  smoke: ['🚬', 'закуривает'],
+  think: ['🤔', 'задумывается']
+};
+
+const RP_HELP = [
+  '/me <действие> — действие от себя',
+  '/do <описание> — описание обстановки',
+  '/try <действие> — попытка с броском удачи',
+  '/ooc <текст> или /b — вне роли',
+  '/w <текст> — шёпотом, /s <текст> — крик',
+  '/pm <имя> <текст> — личное сообщение',
+  '/roll [N] — кубик, /coin — монетка, /dice — d6',
+  '/pay <имя> <сумма> — передать деньги рядом',
+  '/id — кто ты, /stats — статистика, /job — задание',
+  '/phone — телефон, /mask — маска, /car — машина',
+  '/siren — сирена (полиция), /911 — вызвать копов',
+  '/wave /hi /salute /dance /sit /point /facepalm /kiss /laugh /cry /smoke /think',
+  '/clear — очистить чат, /help — эта справка'
+];
+
+function rpHelp() {
+  RP_HELP.forEach((line) => addChat('📖', line, '#93c5fd'));
+}
+
+function nearPeer(name) {
+  for (const [, p] of peers) {
+    if (p && p.name && p.name.toLowerCase() === String(name || '').toLowerCase()) return p;
+  }
+  return null;
+}
+
+function handleChatInput(raw) {
+  const text = String(raw || '').trim();
+  if (!text) return true;
+
+  if (text[0] !== '/') {
+    addChat(S.name, text, '#ffd23f');
+    send({ type: 'chat', text, name: S.name });
+    return true;
+  }
+
+  const m = text.match(/^\/([a-zA-Zа-яА-Я0-9]+)\s*([\s\S]*)$/);
+  if (!m) return true;
+  const cmd = m[1].toLowerCase();
+  const arg = (m[2] || '').trim();
+
+  if (EMOTES[cmd]) {
+    const [emoji, what] = EMOTES[cmd];
+    showEmote(emoji);
+    addChat(emoji, `${S.name} ${what}`, '#c4b5fd');
+    send({ type: 'chat', text: `* ${S.name} ${what}`, name: S.name });
+    return true;
+  }
+
+  switch (cmd) {
+    case 'help':
+      rpHelp();
+      return true;
+    case 'me':
+      if (!arg) return toast('Напиши действие: /me курит');
+      addChat('•', `${S.name} ${arg}`, '#c4b5fd');
+      send({ type: 'chat', text: `* ${S.name} ${arg}`, name: S.name });
+      return true;
+    case 'do':
+      if (!arg) return toast('Опиши обстановку: /do На улице дождь');
+      addChat('•', `[${S.name}] ${arg}`, '#a5b4fc');
+      send({ type: 'chat', text: `[${S.name}] ${arg}`, name: S.name });
+      return true;
+    case 'try': {
+      if (!arg) return toast('Напиши попытку: /try взламывает дверь');
+      const ok = Math.random() < 0.5;
+      addChat('•', `${S.name} ${arg} — ${ok ? 'удачно' : 'неудачно'}`, ok ? '#86efac' : '#fca5a5');
+      send({ type: 'chat', text: `* ${S.name} ${arg} — ${ok ? 'удачно' : 'неудачно'}`, name: S.name });
+      return true;
+    }
+    case 'ooc':
+    case 'b':
+      if (!arg) return true;
+      addChat(`${S.name} [OOC]`, arg, '#93c5fd');
+      send({ type: 'chat', text: `(( ${arg} ))`, name: `${S.name} [OOC]` });
+      return true;
+    case 'w':
+    case 'whisper':
+      if (!arg) return toast('Напиши текст: /w привет');
+      addChat('🤫', `${S.name} шёпотом: ${arg}`, '#cbd5e1');
+      return true;
+    case 's':
+    case 'shout':
+      if (!arg) return toast('Напиши текст: /s помогите!');
+      addChat('📣', `${S.name} кричит: ${arg.toUpperCase()}`, '#fca5a5');
+      send({ type: 'chat', text: `!! ${S.name}: ${arg.toUpperCase()}`, name: S.name });
+      return true;
+    case 'pm': {
+      const parts = arg.split(/\s+/);
+      const who = parts.shift();
+      const msg = parts.join(' ');
+      if (!who || !msg) return toast('Формат: /pm Имя текст');
+      addChat('✉', `ЛС для ${who}: ${msg}`, '#f9a8d4');
+      send({ type: 'pm', to: who, text: msg, name: S.name });
+      return true;
+    }
+    case 'roll': {
+      const max = clamp(parseInt(arg, 10) || 100, 2, 1000);
+      const n = 1 + Math.floor(Math.random() * max);
+      addChat('🎲', `${S.name} бросает кубик d${max}: ${n}`, '#fde68a');
+      return true;
+    }
+    case 'coin':
+      addChat('🪙', `${S.name} подбрасывает монету: ${Math.random() < 0.5 ? 'орёл' : 'решка'}`, '#fde68a');
+      return true;
+    case 'dice': {
+      const n = 1 + Math.floor(Math.random() * 6);
+      addChat('🎲', `${S.name} кидает d6: ${n}`, '#fde68a');
+      return true;
+    }
+    case 'pay': {
+      const parts = arg.split(/\s+/);
+      const who = parts[0];
+      const sum = parseInt(parts[1], 10);
+      if (!who || !sum || sum <= 0) return toast('Формат: /pay Имя 100');
+      if (S.money < sum) return toast('Недостаточно денег');
+      if (!S.online) return toast('Переводы работают в онлайн-режиме');
+      if (!nearPeer(who)) return toast(`Игрок ${who} не рядом`);
+      send({ type: 'pay', to: who, amount: sum });
+      addChat('💸', `${S.name} передаёт ${money(sum)} игроку ${who}…`, '#86efac');
+      return true;
+    }
+    case 'id':
+      addChat('🪪', `Ты: ${S.name} · ${roleName()}${S.mask ? ' (в маске)' : ''} · HP ${Math.round(S.hp)}`, '#93c5fd');
+      return true;
+    case 'stats':
+      addChat('📊', `Баланс ${money(S.money)} · рюкзак ${money(S.bag)} · HP ${Math.round(S.hp)}`, '#93c5fd');
+      addChat('📊', `Розыск: ${S.stars}★ · арестов: ${S.arrests} · задание: ${S.job ? (S.job.type === 'taxi' ? 'такси' : 'курьер') : 'нет'}`, '#93c5fd');
+      return true;
+    case 'job': {
+      if (!S.job) return toast('Задания нет — открой телефон 📱');
+      const t = jobTarget();
+      const d = Math.round(Math.hypot(player.x - t.x, player.z - t.z));
+      addChat('📦', `${S.job.type === 'taxi' ? 'Такси' : 'Курьер'}: ${S.job.stage === 0 ? 'забрать' : 'доставить'} у «${t.name}» · ${d} м`, '#86efac');
+      return true;
+    }
+    case 'phone':
+      openPhone();
+      return true;
+    case 'mask':
+      toggleMask();
+      return true;
+    case 'car':
+      toggleCar();
+      return true;
+    case 'siren':
+      if (S.role !== 'cop') return toast('Сирена только у полиции');
+      S.sirenUntil = now() + 20000;
+      siren(true);
+      toast('Сирена включена 🚨');
+      return true;
+    case '911':
+      if (!S.running) return true;
+      S.heat = Math.min(5, S.heat + 1.2);
+      S.lastCrime = now();
+      siren(true); S.sirenUntil = now() + 9000;
+      addChat('🚨', `${S.name} вызвал полицию`, '#fca5a5');
+      toast('Полиция вызвана 🚨', 2000);
+      return true;
+    case 'players': {
+      if (!S.online) return toast('Ты в одиночном режиме');
+      const names = [...peers.values()].map((p) => `${p.name} (${p.role === 'cop' ? 'полиция' : p.role === 'robber' ? 'бандит' : 'гражданин'})`);
+      addChat('👥', `Онлайн: ${names.length + 1} — ${S.name} (ты)${names.length ? ', ' + names.join(', ') : ''}`, '#93c5fd');
+      return true;
+    }
+    case 'clear':
+      { const box = $('chatMsgs'); if (box) box.innerHTML = ''; }
+      return true;
+    default:
+      addChat('❓', `Неизвестная команда /${cmd} · /help`, '#fca5a5');
+      return true;
+  }
+}
+
 /* ---------------- онлайн ---------------- */
 function wsUrl() {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -1843,7 +2100,7 @@ function connectWs() {
     S.ws.onopen = () => {
       send({ type: 'join', name: S.name, role: S.role });
       addChat('Сеть', 'Подключено к серверу Sunset City', '#86efac');
-      $('chatModeLbl').textContent = 'онлайн';
+      updateOnlineLabel();
     };
     S.ws.onmessage = (ev) => {
       let d; try { d = JSON.parse(ev.data); } catch (e) { return; }
@@ -1872,7 +2129,10 @@ function handleWs(d) {
   if (d.type === 'join') { if (d.id !== S.id) addPeer(d); return; }
   if (d.type === 'leave') { removePeer(d.id); return; }
   if (d.type === 'pos') { const p = peers.get(d.id); if (p) { p.tx = d.x; p.tz = d.z; p.rot = d.rot || p.rot; } return; }
-  if (d.type === 'chat') { addChat(d.name || 'Игрок', d.text || '', d.color); return; }
+  if (d.type === 'chat') { addChat(d.name || d.from || 'Игрок', d.text || '', d.color); return; }
+  if (d.type === 'paid') { S.money += d.amount || 0; toast(`Перевод от ${d.from || 'игрока'}: +${money(d.amount || 0)}`); updateHud(); return; }
+  if (d.type === 'pay_ok') { S.money = Math.max(0, S.money - (d.amount || 0)); toast(`Переведено ${money(d.amount || 0)} игроку ${d.to || ''}`); updateHud(); return; }
+  if (d.type === 'pay_fail') { toast(`Перевод не прошёл: ${d.reason || 'ошибка'}`); return; }
 }
 function addPeer(p) {
   if (!p || !p.id || peers.has(p.id)) return;
@@ -1880,12 +2140,20 @@ function addPeer(p) {
   const label = makeLabel(p.name || 'Игрок'); label.position.y = 2.6; ch.group.add(label);
   ch.group.position.set(0, 0, 0);
   scene.add(ch.group);
-  peers.set(p.id, { id: p.id, group: ch.group, rig: ch, x: 0, z: 0, tx: 0, tz: 0, rot: 0 });
+  peers.set(p.id, { id: p.id, name: p.name || 'Игрок', role: p.role || 'robber', group: ch.group, rig: ch, x: 0, z: 0, tx: 0, tz: 0, rot: 0 });
+  updateOnlineLabel();
 }
+function updateOnlineLabel() {
+  const el = $('chatModeLbl');
+  if (!el) return;
+  el.textContent = S.online ? `онлайн · ${peers.size + 1}` : 'одиночный режим';
+}
+
 function removePeer(id) {
   const p = peers.get(id);
   if (!p) return;
   scene.remove(p.group); peers.delete(id);
+  updateOnlineLabel();
 }
 function updatePeers(dt) {
   peers.forEach((p) => {
@@ -2060,17 +2328,17 @@ function setupUi() {
 
   $('chatForm').addEventListener('submit', (e) => {
     e.preventDefault();
-    const raw = $('chatIn').value.trim();
-    if (!raw) return;
+    const raw = $('chatIn').value;
     $('chatIn').value = '';
-    let v = raw, who = S.name, color = '#ffd23f';
-    if (/^\/ooc\b/i.test(raw)) { v = raw.replace(/^\/ooc\s*/i, ''); who = `${S.name} [OOC]`; color = '#93c5fd'; }
-    else if (/^\/me\b/i.test(raw)) { v = `${S.name} ${raw.replace(/^\/me\s*/i, '')}`; who = '•'; color = '#c4b5fd'; }
-    else if (/^\/try\b/i.test(raw)) { v = `${S.name} ${raw.replace(/^\/try\s*/i, '')} — ${Math.random() < 0.5 ? 'удачно' : 'неудачно'}`; who = '•'; color = '#fca5a5'; }
-    if (!v) return;
-    addChat(who, v, color);
-    send({ type: 'chat', text: v, name: S.name });
+    if (!raw.trim()) return;
+    handleChatInput(raw);
   });
+
+  document.querySelectorAll('#chatChips button').forEach((b) => {
+    b.addEventListener('click', () => handleChatInput(b.dataset.cmd || ''));
+  });
+
+  if ($('phone911')) $('phone911').onclick = () => { handleChatInput('/911'); closePhone(); };
 
   $('pauseBtn').onclick = () => togglePause();
   $('btnResume').onclick = () => togglePause(false);
@@ -2092,7 +2360,7 @@ function setupUi() {
 }
 
 /* ---------------- автообновление ---------------- */
-const APP_VERSION = '3.2.0';
+const APP_VERSION = '3.3.0';
 function cmpVer(a, b) {
   const pa = String(a || '0').split('.').map((n) => parseInt(n, 10) || 0);
   const pb = String(b || '0').split('.').map((n) => parseInt(n, 10) || 0);

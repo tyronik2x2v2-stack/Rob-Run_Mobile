@@ -104,7 +104,41 @@ wss.on('connection', (ws) => {
       broadcast({ type: 'chat', from: me.name, text, color: me.color }, ws);
       console.log(`💬 ${me.name}: ${text}`);
 
+    } else if (m.type === 'pm') {
+      const text = String(m.text || '').slice(0, 120).trim();
+      const to = String(m.to || '').slice(0, 14).toLowerCase();
+      if (!text || !to) return;
+      for (const [sock, pl] of players) {
+        if (pl.name.toLowerCase() === to) {
+          sock.send(JSON.stringify({ type: 'chat', from: `${me.name} [ЛС]`, text, color: '#f9a8d4' }));
+          ws.send(JSON.stringify({ type: 'chat', from: 'ЛС отправлено', text: `${pl.name}: ${text}`, color: '#86efac' }));
+          return;
+        }
+      }
+      ws.send(JSON.stringify({ type: 'chat', from: 'ЛС', text: `Игрок ${m.to} не найден`, color: '#fca5a5' }));
+
+    } else if (m.type === 'pay') {
+      const sum = Math.max(1, Math.min(100000, parseInt(m.amount, 10) || 0));
+      const to = String(m.to || '').slice(0, 14).toLowerCase();
+      if (!to || !sum) return;
+      if ((me.money || 0) < sum) {
+        ws.send(JSON.stringify({ type: 'pay_fail', reason: 'недостаточно денег' }));
+        return;
+      }
+      for (const [sock, pl] of players) {
+        if (pl.name.toLowerCase() === to) {
+          me.money = (me.money || 0) - sum;
+          pl.money = (pl.money || 0) + sum;
+          sock.send(JSON.stringify({ type: 'paid', amount: sum, from: me.name }));
+          ws.send(JSON.stringify({ type: 'pay_ok', amount: sum, to: pl.name }));
+          console.log(`💸 ${me.name} → ${pl.name}: $${sum}`);
+          return;
+        }
+      }
+      ws.send(JSON.stringify({ type: 'pay_fail', reason: 'игрок не найден' }));
+
     } else if (m.type === 'pos') {
+      if (typeof m.money === 'number') me.money = m.money;
       broadcast({
         type: 'pos', id: me.id, name: me.name, color: me.color,
         role: me.role, x: m.x, z: m.z,

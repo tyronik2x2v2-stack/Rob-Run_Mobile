@@ -122,6 +122,10 @@
   #chat{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:20;
     background:rgba(6,10,20,.94);border:1px solid var(--line);border-radius:16px;padding:10px;max-height:52vh;
     display:flex;flex-direction:column;gap:8px}
+  #chatChips{display:flex;gap:6px;overflow-x:auto;padding:8px 10px 0;scrollbar-width:none}
+  #chatChips::-webkit-scrollbar{display:none}
+  #chatChips button{flex:0 0 auto;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);
+    color:#cfd8e6;border-radius:12px;padding:7px 11px;font-size:12px;font-weight:700}
   #chatHead{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--muted)}
   #chatHead b{color:#fff;font-size:13px}
   #chatClose{width:32px;height:32px;border-radius:9px;background:rgba(255,255,255,.1);color:#fff;font-size:14px}
@@ -191,7 +195,7 @@
     Джойстик — идти · свайп по экрану — камера · 🎭 — маска (грабитель)
     · ✊ — ограбить / арестовать / сдать куш · 🚗 — машина
   </div>
-  <div class="ver">v3.2.0 · <span id="verLbl">3.2.0</span></div>
+  <div class="ver">v3.3.0 · <span id="verLbl">3.3.0</span></div>
   <button id="muteBtn">🔊</button>
 </div>
 
@@ -236,7 +240,17 @@
 <div id="chat" class="hidden">
   <div id="chatHead"><b>💬 Чат Sunset City</b><span id="chatModeLbl">одиночный режим</span><button id="chatClose">✕</button></div>
   <div id="chatMsgs"></div>
-  <form id="chatForm"><input id="chatIn" maxlength="90" placeholder="Сообщение… /ooc /me" autocomplete="off"><button id="chatSend" type="submit">➤</button></form>
+  <div id="chatChips">
+    <button data-cmd="/me осматривается">/me</button>
+    <button data-cmd="/try взламывает дверь">/try</button>
+    <button data-cmd="/do На улице вечер, играет музыка из машин">/do</button>
+    <button data-cmd="/wave">👋 привет</button>
+    <button data-cmd="/roll">/roll</button>
+    <button data-cmd="/stats">/stats</button>
+    <button data-cmd="/911">/911</button>
+    <button data-cmd="/help">/help</button>
+  </div>
+  <form id="chatForm"><input id="chatIn" maxlength="90" placeholder="Сообщение… /help — команды" autocomplete="off"><button id="chatSend" type="submit">➤</button></form>
 </div>
 
 <div id="phoneOv" class="overlay hidden">
@@ -246,6 +260,7 @@
     <button id="jobCourier" class="primary">📦 Работа курьером · $350</button>
     <button id="jobTaxi" class="primary">🚕 Работа таксистом · $420</button>
     <button id="phoneHeal" class="ghost">🍔 Еда в закусочной · $150</button>
+    <button id="phone911" class="ghost">🚨 Вызвать полицию</button>
     <button id="phoneCancel" class="ghost">Отменить задание</button>
     <button id="phoneClose" class="ghost">Закрыть</button>
   </div>
