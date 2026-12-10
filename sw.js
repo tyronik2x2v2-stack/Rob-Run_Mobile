@@ -1,5 +1,5 @@
 // Rob Run Mobile — service worker: офлайн-кэш игры
-const VERSION = 'vxr-v3.5.0';
+const VERSION = 'vxr-v3.6.0';
 const CORE = [
   './',
   './index.html',

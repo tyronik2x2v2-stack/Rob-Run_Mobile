@@ -34,12 +34,21 @@
   .hidden{display:none!important}
 
   /* ---------- меню ---------- */
-  #menu{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
-    padding:24px;background:radial-gradient(120% 80% at 50% 0%,#17233f 0%,#0a0d18 60%,#05070f 100%);text-align:center}
-  .logo{font-size:clamp(42px,14vw,64px);font-weight:900;letter-spacing:2px;line-height:.9;
-    text-shadow:0 6px 30px rgba(255,210,63,.35)}
-  .logo span{color:var(--yellow)}
-  .logo small{display:block;font-size:12px;letter-spacing:6px;color:var(--muted);margin-top:8px;font-weight:700}
+  #menu{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:space-between;
+    gap:10px;padding:calc(54px + env(safe-area-inset-top)) 20px calc(14px + env(safe-area-inset-bottom));text-align:center;
+    background:linear-gradient(180deg,rgba(4,7,16,.46) 0%,rgba(4,7,16,.14) 30%,rgba(4,7,16,.80) 72%,rgba(3,5,12,.97) 100%)}
+  #menu:before{content:'';position:absolute;inset:0;pointer-events:none;
+    background:radial-gradient(70% 42% at 50% 10%,rgba(255,196,26,.16),transparent 72%)}
+  .menuTop{display:flex;flex-direction:column;align-items:center;gap:12px;margin-top:5vh;position:relative}
+  .logo{font-size:clamp(40px,13vw,62px);font-weight:900;letter-spacing:5px;line-height:.92;
+    background:linear-gradient(180deg,#fff 6%,#ffe38a 42%,#ffbe1f 66%,#b8760a 100%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 10px 26px rgba(255,190,31,.35))}
+  .logo small{display:block;font-size:10px;letter-spacing:5px;color:#c8d3e4;margin-top:10px;font-weight:800;-webkit-text-fill-color:#c8d3e4}
+  .menuPanel{width:min(320px,86vw);display:flex;flex-direction:column;align-items:center;gap:9px;position:relative}
+  .menuPanel .menuBtns{width:100%}
+  .menuFoot{display:flex;flex-direction:column;gap:6px;position:relative}
+  .nameLbl{font-size:10px;letter-spacing:2px;color:var(--muted);font-weight:800}
   .tag{margin:0;color:var(--muted);font-size:13px;letter-spacing:.5px}
   #nameIn{width:min(280px,80vw);padding:13px 16px;border-radius:12px;border:1px solid var(--line);
     background:rgba(255,255,255,.06);color:#fff;font-size:16px;text-align:center;outline:none}
@@ -72,6 +81,23 @@
     font-size:12px;font-weight:800;letter-spacing:1px;text-align:center;color:#dfe7f3}
   #topRight{position:absolute;top:calc(10px + env(safe-area-inset-top));right:10px;text-align:right}
   #money{font-size:26px;font-weight:900;color:#7ef2a2;letter-spacing:.5px;text-shadow:0 2px 10px rgba(0,0,0,.6);line-height:1}
+  #bankLbl{font-size:10.5px;font-weight:800;color:#9fe8bd;opacity:.85;letter-spacing:.6px;margin-top:2px}
+  #vehName{position:absolute;top:calc(48px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+    display:flex;align-items:center;gap:7px;padding:6px 12px;border-radius:11px;background:rgba(6,10,20,.8);
+    border:1px solid rgba(255,255,255,.18);font-size:11.5px;font-weight:800;letter-spacing:.7px;white-space:nowrap}
+  #jobCard{position:absolute;top:calc(172px + env(safe-area-inset-top));left:10px;width:156px;padding:8px 10px 9px;
+    border-radius:12px;background:rgba(6,10,20,.76);border:1px solid rgba(255,210,63,.28);text-align:left}
+  .jobHead{display:flex;align-items:center;gap:6px;font-size:11px}
+  .jobHead b{font-size:11px;color:#ffd23f;font-weight:900;text-transform:uppercase;letter-spacing:.8px}
+  #jobCard #jobLbl{font-size:10px;color:#cfd8e6;font-weight:700;margin-top:3px;line-height:1.3;text-align:left}
+  .jobBar{height:4px;margin-top:6px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden}
+  .jobBar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#39d98a,#ffd23f)}
+  .passport{width:min(330px,88vw);padding:14px 16px;border-radius:16px;display:flex;flex-direction:column;gap:7px;text-align:left;
+    background:linear-gradient(160deg,rgba(255,210,63,.12),rgba(255,255,255,.03));border:1px solid rgba(255,210,63,.32)}
+  .ppRow{display:flex;justify-content:space-between;gap:10px;font-size:12px;border-bottom:1px dashed rgba(255,255,255,.09);padding-bottom:6px}
+  .ppRow:last-child{border-bottom:0;padding-bottom:0}
+  .ppRow span{color:var(--muted);letter-spacing:.4px}
+  .ppRow b{color:#fff;font-weight:800}
   #stars{font-size:14px;letter-spacing:2px;color:#ff5c5c;margin-top:3px;height:16px}
   #roleLbl{font-size:11px;font-weight:800;letter-spacing:1px;color:var(--muted);margin-top:2px}
   #timer{font-size:12px;color:#cfd8e6;margin-top:3px;font-weight:700}
@@ -172,6 +198,9 @@
   #loader .spin{width:52px;height:52px;border-radius:50%;border:5px solid rgba(255,255,255,.15);border-top-color:var(--yellow);animation:spin .9s linear infinite}
   #loader .bar{width:min(240px,60vw);height:8px;background:rgba(255,255,255,.15);border-radius:999px;overflow:hidden}
   #loader .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#39d98a,var(--yellow))}
+  .loadLogo{font-size:30px;font-weight:900;letter-spacing:7px;
+    background:linear-gradient(180deg,#fff,#ffd23f 60%,#c08510);-webkit-background-clip:text;background-clip:text;color:transparent}
+  #loadTip{font-size:11.5px;color:var(--muted);max-width:290px;line-height:1.5;font-weight:600}
   @keyframes spin{to{transform:rotate(360deg)}}
 
   #rotate{position:fixed;inset:0;z-index:70;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;
@@ -198,41 +227,53 @@
 </div>
 
 <div id="loader" class="hidden">
+  <div class="loadLogo">VEXORIUM</div>
   <div class="spin"></div>
-  <b id="loadText">Загрузка Vexorium…</b>
+  <b id="loadText">Загрузка города…</b>
   <div class="bar"><i id="loadBar"></i></div>
+  <div id="loadTip">Совет: телефон 📱 — работа, банк и больница</div>
 </div>
 
 <div id="menu">
-  <div class="logo">ROB<span>RUN</span><small>MOBILE · LOOTY BAY</small></div>
-  <p class="tag">Надень маску — и город твой. Сними — и ты обычный прохожий.</p>
-  <input id="nameIn" maxlength="14" placeholder="Твой ник" autocomplete="off">
-  <div class="menuBtns">
-    <button id="btnSolo" class="primary">▶ Войти в город</button>
-    <button id="btnOnline" class="ghost">🌐 Онлайн-сервер</button>
-    <button id="btnInstall" class="ghost" style="display:none">📲 Установить приложение</button>
+  <div class="menuTop">
+    <div class="logo">VEXORIUM<small>MOBILE ROLEPLAY · CITY OF VEXORIUM</small></div>
+    <p class="tag">Свой город и своя история: работай, гоняй, грабь и живи по правилам RP.</p>
   </div>
-  <div class="hint">
-    Джойстик — идти · свайп по экрану — камера · 🎭 — маска (грабитель)
-    · ✊ — ограбить / арестовать / сдать куш · 🚗 — машина
+  <div class="menuPanel">
+    <label class="nameLbl" for="nameIn">ИМЯ ПЕРСОНАЖА</label>
+    <input id="nameIn" maxlength="14" placeholder="Например, Тони" autocomplete="off">
+    <div class="menuBtns">
+      <button id="btnSolo" class="primary">▶ Играть</button>
+      <button id="btnOnline" class="ghost">🌐 Онлайн-сервер</button>
+      <button id="btnInstall" class="ghost" style="display:none">📲 Установить приложение</button>
+    </div>
   </div>
-  <div class="ver">v3.4.0 · <span id="verLbl">3.4.0</span></div>
+  <div class="menuFoot">
+    <div class="hint">Джойстик — идти · свайп — камера · 📱 телефон · ✊ действие · 🚗 машина</div>
+    <div class="ver">v<span id="verLbl">3.6.0</span> · <span id="menuTip">Совет: сдай куш скупщику</span></div>
+  </div>
   <button id="muteBtn">🔊</button>
 </div>
 
 <div id="hud" class="hidden">
   <div id="miniWrap"><canvas id="minimap" width="260" height="260"></canvas></div>
   <div id="zoneLbl">ДАУНТАУН</div>
+  <div id="jobCard" class="hidden">
+    <div class="jobHead"><span id="jobIcon">📦</span><b id="jobTitle">Курьер</b></div>
+    <div id="jobLbl"></div>
+    <div class="jobBar"><i id="jobFill"></i></div>
+  </div>
   <div id="compass"><span id="compassTxt">N</span></div>
+  <div id="vehName" class="hidden"><span>🚗</span><b id="vehNameTxt">Vexor Comet</b></div>
   <div id="topRight">
     <div id="money">$0</div>
+    <div id="bankLbl">🏦 $0</div>
     <div id="lvlWrap"><b id="lvlLbl">1 LVL</b><span class="xpBar"><i id="xpFill"></i></span></div>
     <div id="stars"></div>
     <div id="roleLbl">ГРАЖДАНИН</div>
     <div id="idLbl">ID 1</div>
     <div id="hpWrap"><i id="hpFill"></i></div>
     <div id="timer">7:00</div>
-    <div id="jobLbl"></div>
   </div>
   <div id="bagWrap">
     <div class="bagLbl">РЮКЗАК <b id="bagTxt">0 / 2000</b></div>
@@ -294,10 +335,30 @@
     <button id="hospital" class="ghost">🏥 Больница · $250</button>
     <button id="bankDeposit" class="ghost">🏦 В банк · $500</button>
     <button id="bankWithdraw" class="ghost">💵 Из банка · $500</button>
+    <button id="phonePassport" class="ghost">🪪 Паспорт</button>
     <button id="phone911" class="ghost">🚨 Вызвать полицию</button>
     <button id="phoneCancel" class="ghost">Отменить задание</button>
     <button id="phoneClose" class="ghost">Закрыть</button>
   </div>
+</div>
+
+<div id="passportOv" class="overlay hidden">
+  <h2>🪪 Паспорт</h2>
+  <div class="passport">
+    <div class="ppRow"><span>Имя</span><b id="ppName">Игрок</b></div>
+    <div class="ppRow"><span>ID</span><b id="ppId">#1</b></div>
+    <div class="ppRow"><span>Уровень</span><b id="ppLvl">1 LVL</b></div>
+    <div class="ppRow"><span>Опыт</span><b id="ppXp">0 / 100</b></div>
+    <div class="ppRow"><span>Наличные</span><b id="ppCash">$0</b></div>
+    <div class="ppRow"><span>В банке</span><b id="ppBank">$0</b></div>
+    <div class="ppRow"><span>Район</span><b id="ppZone">ЦЕНТР</b></div>
+    <div class="ppRow"><span>Работа</span><b id="ppJob">нет</b></div>
+    <div class="ppRow"><span>Розыск</span><b id="ppStars">☆☆☆☆☆</b></div>
+    <div class="ppRow"><span>Арестов</span><b id="ppArrests">0</b></div>
+    <div class="ppRow"><span>Куш сдан</span><b id="ppLoot">$0</b></div>
+    <div class="ppRow"><span>В игре</span><b id="ppTime">0:00</b></div>
+  </div>
+  <button id="ppClose" class="ghost" style="width:min(280px,80vw)">Закрыть</button>
 </div>
 
 <div id="pauseOv" class="overlay hidden">

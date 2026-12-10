@@ -36,7 +36,7 @@ const versionInfo = {
   version: pkg.version,
   build: Number(process.env.GITHUB_RUN_NUMBER || 0) || Date.now(),
   updated: new Date().toISOString().slice(0, 10),
-  notes: 'Sunset City RP 3.2: большая карта, машины и трафик, полиция, чат с /ooc и /me, работа курьером и таксистом.'
+  notes: 'Vexorium RP 3.6: живой город, новые модели районов, радар с поворотом и иконками, паспорт, карточка задания.'
 };
 fs.writeFileSync(path.join(out, 'version.json'), JSON.stringify(versionInfo, null, 2));
 console.log(`🔖 версия ${versionInfo.version} (build ${versionInfo.build})`);

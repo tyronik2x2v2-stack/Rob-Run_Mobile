@@ -134,7 +134,18 @@ const MODEL_LIST = {
   'carro': 'city2/carro.glb', 'taxi': 'city2/taxi.glb', 'onibus': 'city2/onibus.glb', 'caminhao': 'city2/caminhao.glb',
   'police': 'cars/police.glb', 'van': 'cars/van.glb',
   // оружие
-  'pistol': 'weapons/pistol.glb'
+  'pistol': 'weapons/pistol.glb',
+  // новые городские объекты Vexorium (kit-cidade-lowpoly, CC0)
+  'policia': 'city4/policia.glb', 'hosp': 'city4/hospital.glb', 'shopping': 'city4/shopping.glb',
+  'prefeitura': 'city4/prefeitura.glb', 'escola': 'city4/escola.glb', 'igreja': 'city4/igreja.glb',
+  'monumento': 'city4/monumento.glb', 'estadio': 'city4/estadio.glb', 'aeroporto': 'city4/aeroporto.glb',
+  'ponte': 'city4/ponte.glb', 'rotatoria': 'city4/rotatoria.glb', 'posto2': 'city4/posto2.glb',
+  'estacionamento': 'city4/estacionamento.glb', 'praca2': 'city4/praca2.glb',
+  'ambulancia': 'city4/ambulancia.glb', 'bombeiros': 'city4/caminhao_bombeiros.glb',
+  'lixo': 'city4/caminhao_lixo.glb', 'pipa': 'city4/caminhao_pipa.glb',
+  'eletrico': 'city4/carro_eletrico.glb', 'bicicleta': 'city4/bicicleta.glb',
+  'banco_praca': 'city4/banco_praca.glb', 'pare': 'city4/placa_pare.glb',
+  'parquinho': 'city4/parquinho.glb', 'sem_pe': 'city4/semaforo_ped.glb'
 };
 const BUILDING_KEYS = ['torre', 'torre2', 'apts', 'predio', 'predio2', 'sobrado', 'gem', 'casa', 'escritorio'];
 const CAR_KEYS = ['carro', 'taxi', 'onibus', 'police'];const modelReady = (k) => !!(MODEL[k] && MODEL[k].isObject3D);
@@ -300,7 +311,7 @@ const S = {
   mode: 'menu', running: false, paused: false, over: false,
   name: 'Игрок', role: 'civilian', mask: false,
   money: 0, bag: 0, heat: 0, stars: 0, arrests: 0, looted: 0,
-  jailUntil: 0, raidEnds: 0, sirenUntil: 0, stamina: 100,
+  jailUntil: 0, raidEnds: 0, sirenUntil: 0, stamina: 100, vehUntil: 0, startedAt: 0,
   hp: 100, ammo: 12, shootCd: 0, reloading: false, hurtT: 0, job: null,
   level: 1, xp: 0, bank: 0, id: 1, dist: 'ДАУНТАУН',
   inCar: false, car: null, online: false, ws: null, id: 0,
@@ -699,6 +710,11 @@ function addProp(key, x, z, h = 3, rot = 0) {
   return addModelMesh(key, x, z, h / Math.max(0.001, b.size.y), rot);
 }
 
+const CAR_NAMES = {
+  carro: 'Vexor Comet', taxi: 'Vexor Cab', onibus: 'City Bus', caminhao: 'Vexor Hauler',
+  police: 'Police Cruiser', van: 'Vexor Van', ambulancia: 'Ambulance', bombeiros: 'Fire Truck',
+  lixo: 'Garbage Truck', pipa: 'Water Truck', eletrico: 'Volt EV', bicicleta: 'BMX'
+};
 function addCarModel(key, x, z, rot) {
   const holder = new THREE.Group();
   const b = modelReady(key) ? bakedGeo(key) : null;
@@ -714,7 +730,7 @@ function addCarModel(key, x, z, rot) {
   }
   holder.position.set(x, 0, z); holder.rotation.y = rot;
   scene.add(holder);
-  const car = { group: holder, x, z, rot, speed: 0, occupied: false, fuel: rand(35, 100) };
+  const car = { group: holder, x, z, rot, speed: 0, occupied: false, fuel: rand(35, 100), name: CAR_NAMES[key] || 'Vexor' };
   cars.push(car);
   return car;
 }
@@ -727,7 +743,7 @@ function buildWorld() {
   buildCrossings();
 
   // ================= ключевые точки =================
-  addBuilding({ x: -40, z: -40, w: 46, d: 36, h: 24, model: 'banco', sign: 'LOOTY BAY BANK', signColor: '#ffd23f' });
+  addBuilding({ x: -40, z: -40, w: 46, d: 36, h: 24, model: 'banco', sign: 'VEXORIUM BANK', signColor: '#ffd23f' });
   addPoiMarker({ id: 'bank', kind: 'rob', x: -40, z: -16, icon: '🏦', name: 'Банк Vexorium', value: 1500, time: 5, radius: 4.2, cooldown: 0, ready: true });
 
   addBuilding({ x: 120, z: -120, w: 38, d: 32, h: 34, model: 'bank3', sign: 'CITY BANK', signColor: '#ffd23f' });
@@ -736,13 +752,13 @@ function buildWorld() {
   addBuilding({ x: -120, z: -120, w: 36, d: 28, h: 11, model: 'mercado', sign: '24/7 STORE', signColor: '#7dd3fc' });
   addPoiMarker({ id: 'store', kind: 'rob', x: -120, z: -100, icon: '🛒', name: 'Магазин 24/7', value: 420, time: 2.4, radius: 3.4, cooldown: 0, ready: true });
 
-  addBuilding({ x: 120, z: 120, w: 44, d: 38, h: 16, model: 'mall', sign: 'VEXORIUM MALL', signColor: '#a5b4fc' });
-  addPoiMarker({ id: 'mall', kind: 'rob', x: 120, z: 143, icon: '🛍', name: 'ТЦ Sunset Mall', value: 900, time: 3.8, radius: 4.2, cooldown: 0, ready: true });
+  addBuilding({ x: 120, z: 120, w: 50, d: 42, h: 18, model: 'shopping', sign: 'VEXORIUM MALL', signColor: '#a5b4fc' });
+  addPoiMarker({ id: 'mall', kind: 'rob', x: 120, z: 143, icon: '🛍', name: 'ТЦ Vexorium Mall', value: 900, time: 3.8, radius: 4.2, cooldown: 0, ready: true });
 
   addBuilding({ x: 200, z: 120, w: 46, d: 34, h: 20, model: 'fabrica', sign: 'FACTORY', signColor: '#fbbf24' });
   addPoiMarker({ id: 'factory', kind: 'rob', x: 200, z: 141, icon: '🏭', name: 'Завод', value: 1100, time: 4.2, radius: 4.2, cooldown: 0, ready: true });
 
-  addBuilding({ x: 200, z: -120, w: 32, d: 26, h: 8, model: 'posto', sign: 'GAS', signColor: '#fca5a5' });
+  addBuilding({ x: 200, z: -120, w: 42, d: 34, h: 11, model: 'posto2', sign: 'GAS 24/7', signColor: '#fca5a5' });
   addPoiMarker({ id: 'gas', kind: 'rob', x: 200, z: -100, icon: '⛽', name: 'Заправка', value: 320, time: 2.0, radius: 3.4, cooldown: 0, ready: true });
 
   addBuilding({ x: -200, z: 120, w: 32, d: 26, h: 12, model: 'loja', sign: 'PAWN SHOP', signColor: '#fdba74' });
@@ -751,14 +767,25 @@ function buildWorld() {
   addBuilding({ x: 120, z: 40, w: 30, d: 26, h: 10, model: 'restaurante', sign: 'DINER', signColor: '#f9a8d4' });
   addPoiMarker({ id: 'diner', kind: 'rob', x: 120, z: 58, icon: '🍔', name: 'Закусочная', value: 700, time: 3.2, radius: 3.4, cooldown: 0, ready: true });
 
-  addBuilding({ x: -120, z: 40, w: 36, d: 28, h: 16, model: 'escritorio', sign: 'POLICE', signColor: '#93c5fd' });
+  addBuilding({ x: -120, z: 40, w: 42, d: 34, h: 15, model: 'policia', sign: 'POLICE DEPT.', signColor: '#93c5fd' });
   addPoiMarker({ id: 'police', kind: 'police', x: -120, z: 60, icon: '🚔', name: 'Полицейский участок', radius: 4.6 });
 
   addBuilding({ x: 40, z: 200, w: 34, d: 30, h: 24, model: 'hotel3', sign: 'VEXORIUM HOTEL', signColor: '#e2e8f0' });
-  addPoiMarker({ id: 'motel', kind: 'motel', x: 40, z: 220, icon: '🏨', name: 'Sunset Hotel', radius: 4.4 });
+  addPoiMarker({ id: 'motel', kind: 'motel', x: 40, z: 220, icon: '🏨', name: 'Vexorium Hotel', radius: 4.4 });
+
+  // больница, мэрия, школа, церковь, стадион, памятник
+  addBuilding({ x: -200, z: -40, w: 46, d: 36, h: 22, model: 'hosp', sign: 'VEXORIUM HOSPITAL', signColor: '#fca5a5' });
+  addPoiMarker({ id: 'hospital', kind: 'hospital', x: -200, z: -16, icon: '🏥', name: 'Больница', radius: 4.6 });
+  addBuilding({ x: 40, z: -200, w: 44, d: 34, h: 24, model: 'prefeitura', sign: 'CITY HALL', signColor: '#e2e8f0' });
+  addBuilding({ x: -40, z: 200, w: 42, d: 32, h: 15, model: 'escola', sign: 'SCHOOL №12', signColor: '#a7f3d0' });
+  addBuilding({ x: 200, z: 40, w: 28, d: 28, h: 19, model: 'igreja' });
+  addBuilding({ x: -200, z: 200, w: 54, d: 46, h: 20, model: 'estadio', sign: 'VEXORIUM ARENA', signColor: '#fde68a' });
+  addBuilding({ x: 40, z: 40, w: 16, d: 16, h: 18, model: 'monumento' });
 
   // парк
-  addProp('praca', -40, 120, 1.4);
+  addModelMesh('praca2', -40, 120, 10, 0);
+  addProp('parquinho', -64, 136, 4.2);
+  for (const [bx, bz] of [[-22, 104], [-22, 136], [-58, 104], [-58, 136]]) addProp('banco_praca', bx, bz, 1.1, Math.PI / 2);
   const palms = [];
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * TAU;
@@ -766,7 +793,8 @@ function buildWorld() {
   }
 
   // ================= жилые кварталы и офисы =================
-  const used = new Set(['-40,-40', '120,-120', '-120,-120', '120,120', '200,120', '200,-120', '-200,120', '120,40', '-120,40', '40,200', '-40,120']);
+  const used = new Set(['-40,-40', '120,-120', '-120,-120', '120,120', '200,120', '200,-120', '-200,120', '120,40', '-120,40', '40,200', '-40,120',
+    '-200,-40', '40,-200', '200,40', '-200,200', '40,40']);
   for (const cx of BLOCK_C) {
     for (const cz of BLOCK_C) {
       if (used.has(cx + ',' + cz)) continue;
@@ -815,6 +843,15 @@ function buildWorld() {
       addProp('hidrante', vx - roadW(vx) / 2 - 7, vz - roadW(vz) / 2 - 7, 1.1);
     }
   }
+  for (const vx of [-160, -80, 0, 80, 160]) {
+    for (const vz of [-160, -80, 0, 80, 160]) {
+      addProp('pare', vx + roadW(vx) / 2 + 6, vz + roadW(vz) / 2 + 6, 2.6, Math.PI);
+      addProp('sem_pe', vx + roadW(vx) / 2 + 6, vz - roadW(vz) / 2 - 6, 3.2);
+    }
+  }
+  addModelMesh('estacionamento', 62, -158, 12, 0);
+  addProp('bicicleta', 26, 104, 1.1, Math.PI / 2);
+  addProp('bicicleta', -104, 26, 1.1, 0);
   addProp('parada', 16, -96, 3);
   addProp('parada', -96, 16, 3);
   addProp('quiosque', 96, 16, 3);
@@ -849,6 +886,8 @@ function buildWorld() {
   addModelMesh('barco', -34, 312, 1.4, 0.6);
   addModelMesh('canoa', 26, 296, 1.2, -0.4);
   addModelMesh('porto', 205, 236, 1.3, Math.PI);
+  addModelMesh('ponte', 140, 292, 16, Math.PI / 2);
+  addModelMesh('aeroporto', -290, -290, 14, Math.PI / 4);
   for (let x = -230; x <= 230; x += 28) {
     if (Math.abs(x) < 14) continue;
     addProp('coqueiro', x + rand(-6, 6), 254 + rand(-4, 4), rand(7, 10));
@@ -869,13 +908,15 @@ function buildWorld() {
     ['onibus', 74, 100, 0], ['caminhao', -74, -100, 0], ['carro', 152, 74, -Math.PI / 2],
     ['taxi', -152, -74, Math.PI / 2], ['carro', -6, 120, 0], ['police', 6, -120, Math.PI],
     ['caminhao', 152, -152, 0], ['carro', -152, 152, Math.PI], ['taxi', 234, 74, 0],
-    ['onibus', -234, -74, Math.PI], ['carro', -74, 234, 0], ['carro', 74, -234, Math.PI]
+    ['onibus', -234, -74, Math.PI], ['carro', -74, 234, 0], ['carro', 74, -234, Math.PI],
+    ['ambulancia', -184, -16, 0], ['bombeiros', -112, 22, 0], ['lixo', -168, 98, Math.PI / 2],
+    ['pipa', 176, 176, 0], ['eletrico', 40, -158, 0], ['eletrico', -20, 60, Math.PI / 2]
   ];
   parked.forEach(([key, x, z, rot]) => addCarModel(key, x, z, rot));
 
   spawnTraffic();
   spawnPeds();
-  addSign(40, 238, 18, 11, 'LOOTY BAY', '#7dd3fc');
+  addSign(40, 238, 18, 11, 'VEXORIUM BEACH', '#7dd3fc');
 
   const fence = addCarModel('caminhao', 9, 60, 0.35);
   fence.locked = true; fence.occupied = true;
@@ -1169,7 +1210,8 @@ function toggleCar() {
   player.group.position.set(c.x, 0, c.z);
   beep(320, 0.08, 'triangle', 0.05);
   snd('carstart', 0.6); loopSnd('engine', true, 0.2);
-  toast('За рулём · 🚗 — выйти');
+  S.vehUntil = now() + 3200;
+  toast(`За рулём: ${c.name || 'Vexor'} · 🚗 — выйти`);
 }
 function updateCar(dt) {
   const c = S.car;
@@ -1378,6 +1420,34 @@ function setJobMarker(x, z, emoji) {
 
 function hideJobMarker() { if (jobMarker) jobMarker.visible = false; }
 function closePhone() { const el = $('phoneOv'); if (el) el.classList.add('hidden'); }
+const STAR_STR = (n) => '★'.repeat(Math.max(0, Math.min(5, n))) + '☆'.repeat(5 - Math.max(0, Math.min(5, n)));
+function fillPassport() {
+  const set = (id, v) => { const el = $(id); if (el) el.textContent = v; };
+  set('ppName', S.name || 'Игрок');
+  set('ppId', '#' + (S.id || 1));
+  set('ppLvl', (S.level || 1) + ' LVL');
+  set('ppXp', Math.round(S.xp || 0) + ' / ' + xpNeed());
+  set('ppCash', money(S.money));
+  set('ppBank', money(S.bank || 0));
+  set('ppZone', player ? zoneAt(player.x, player.z) : '—');
+  set('ppJob', S.job ? (S.job.type === 'taxi' ? 'такси' : 'курьер') : 'нет');
+  set('ppStars', STAR_STR(S.stars || 0));
+  set('ppArrests', String(S.arrests || 0));
+  set('ppLoot', money(S.looted || 0));
+  const ms = Math.max(0, now() - (S.startedAt || now()));
+  set('ppTime', Math.floor(ms / 60000) + ':' + String(Math.floor((ms % 60000) / 1000)).padStart(2, '0'));
+}
+function openPassport() {
+  if (!S.running) return;
+  fillPassport();
+  const el = $('passportOv');
+  if (el) el.classList.remove('hidden');
+  toast('Паспорт персонажа', 1200);
+}
+function closePassport() {
+  const el = $('passportOv');
+  if (el) el.classList.add('hidden');
+}
 function openPhone() {
   const el = $('phoneOv'); if (!el) return;
   $('phoneMoney').textContent = `Наличные: ${money(S.money)} · HP ${Math.round(S.hp)}`;
@@ -1812,7 +1882,9 @@ function startGame(mode) {
   S.money = 0; S.bag = 0; S.heat = 0; S.stars = 0; S.arrests = 0; S.looted = 0;
   S.role = 'civilian'; S.mask = false; S.inCar = false; S.car = null;
   S.jailUntil = 0; S.stamina = 100; S.sirenUntil = 0; S.lastCrime = 0;
-  S.job = null; hideJobMarker(); closePhone();
+  S.job = null; hideJobMarker(); closePhone(); closePassport();
+  S.startedAt = now(); S.vehUntil = 0;
+  const jcEl = $('jobCard'); if (jcEl) jcEl.classList.add('hidden');
   if (S.pursuit) {
     scene.remove(S.pursuit.group);
     const pi = cars.indexOf(S.pursuit);
@@ -1870,6 +1942,7 @@ function endGame() {
     ? `Твой срок — ${days} дн. за ${money(S.money)} на руках. Новый рейд — новая история.`
     : 'Ты ушёл чистым. В следующий раз бери больше.';
   $('endOv').classList.remove('hidden');
+  closePassport();
   $('hud').classList.add('hidden');
   $('controls').classList.add('hidden');
   beep(300, 0.2, 'triangle', 0.05);
@@ -1900,6 +1973,8 @@ function togglePause(force) {
 let hudT = 0;
 function updateHud() {
   $('money').textContent = money(S.money);
+  const bk = $('bankLbl');
+  if (bk) bk.textContent = '🏦 ' + money(S.bank || 0);
   $('bagTxt').textContent = `${Math.round(S.bag)} / ${BAG_MAX}`;
   $('bagFill').style.width = (S.bag / BAG_MAX) * 100 + '%';
   const stars = Math.max(0, Math.min(5, S.stars));
@@ -1937,15 +2012,40 @@ function updateHud() {
     }
   }
 
-  const jl = $('jobLbl');
-  if (jl) {
+  const jc = $('jobCard'), jl = $('jobLbl');
+  if (jc && jl) {
     if (S.job && player) {
       const t = jobTarget();
       const d = Math.round(Math.hypot(player.x - t.x, player.z - t.z));
       const word = S.job.stage === 0 ? (S.job.type === 'taxi' ? 'Забрать пассажира' : 'Забрать посылку') : 'Доставить';
-      jl.textContent = `${S.job.type === 'taxi' ? '🚕' : '📦'} ${word} · ${d} м`;
-    } else jl.textContent = '';
+      jc.classList.remove('hidden');
+      const ji = $('jobIcon'), jt = $('jobTitle');
+      if (ji) ji.textContent = S.job.type === 'taxi' ? '🚕' : '📦';
+      if (jt) jt.textContent = S.job.type === 'taxi' ? 'Такси' : 'Курьер';
+      jl.textContent = `${word} · ${d} м · $${S.job.reward}`;
+      const jf = $('jobFill');
+      if (jf) {
+        const total = Math.max(1, Math.hypot(S.job.from.x - S.job.to.x, S.job.from.z - S.job.to.z));
+        const p = S.job.stage === 0 ? 0.2 + 0.2 * clamp(1 - d / total, 0, 1)
+          : 0.6 + 0.4 * clamp(1 - d / total, 0, 1);
+        jf.style.width = Math.round(p * 100) + '%';
+      }
+    } else {
+      jc.classList.add('hidden');
+      jl.textContent = '';
+    }
   }
+
+  const vn = $('vehName');
+  if (vn) {
+    const show = S.running && S.inCar && S.car && now() < (S.vehUntil || 0);
+    vn.classList.toggle('hidden', !show);
+    if (show) {
+      const vt = $('vehNameTxt');
+      if (vt) vt.textContent = (S.car.name || 'Vexor') + ' · ' + (S.car.fuel === undefined ? 100 : Math.round(S.car.fuel)) + '%';
+    }
+  }
+  if (!$('passportOv') || !$('passportOv').classList.contains('hidden')) fillPassport();
 
   const left = Math.max(0, S.raidEnds - now());
   const m = Math.floor(left / 60000), s = Math.floor((left % 60000) / 1000);
@@ -1969,42 +2069,96 @@ function drawMinimap() {
   if (!cv) return;
   if (!mmCtx) mmCtx = cv.getContext('2d');
   if (!mmCtx) return;
-  const g = mmCtx, W = cv.width, H = cv.height;
+  const g = mmCtx, W = cv.width, H = cv.height, cx = W / 2, cy = H / 2, R = W / 2;
+  const px = player ? player.group.position.x : 0;
+  const pz = player ? player.group.position.z : 0;
+  const VIEW = 105;                       // метров от игрока до края радара
+  const k = R / VIEW;
+  const c = Math.cos(camYaw), sn = Math.sin(camYaw);
+  const scr = (x, z) => {                 // мир → пиксели радара (с поворотом)
+    const dx = (x - px) * k, dz = (z - pz) * k;
+    return { x: cx + dx * c - dz * sn, y: cy + dx * sn + dz * c };
+  };
+
   g.clearRect(0, 0, W, H);
-  g.fillStyle = '#11161f'; g.fillRect(0, 0, W, H);
+  g.save();
+  g.beginPath(); g.arc(cx, cy, R - 1, 0, TAU); g.clip();
+  g.fillStyle = '#161d29'; g.fillRect(0, 0, W, H);
 
-  const toMap = (x, z) => ({ x: ((x + MAP) / (MAP * 2)) * W, y: ((z + MAP) / (MAP * 2)) * H });
-
-  g.strokeStyle = '#39424f'; g.lineWidth = 7;
-  for (const s of ROADS) {
-    const a = toMap(s, -MAP), b = toMap(s, MAP);
-    g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
-    const c = toMap(-MAP, s), d = toMap(MAP, s);
-    g.beginPath(); g.moveTo(c.x, c.y); g.lineTo(d.x, d.y); g.stroke();
+  // земля, пляж, кварталы, дороги — в системе координат, повёрнутой за камерой
+  g.save();
+  g.translate(cx, cy); g.rotate(camYaw);
+  const lx = (v) => (v - px) * k, lz = (v) => (v - pz) * k;
+  g.fillStyle = '#2a3444'; g.fillRect(lx(-MAP), lz(-MAP), MAP * 2 * k, MAP * 2 * k);
+  g.fillStyle = '#4a4031'; g.fillRect(lx(-MAP), lz(246), MAP * 2 * k, (MAP - 246) * k);
+  g.fillStyle = '#3f7fbf'; g.fillRect(lx(-MAP), lz(MAP + 34), MAP * 2 * k, 120 * k);
+  g.fillStyle = '#333d4d';
+  for (const v of ROADS) {
+    const w = roadW(v) * k;
+    g.fillRect(lx(v - roadW(v) / 2), lz(-MAP), w, MAP * 2 * k);
+    g.fillRect(lx(-MAP), lz(v - roadW(v) / 2), MAP * 2 * k, w);
   }
+  g.fillStyle = '#242e3d';
+  for (const b of solids) {
+    if (Math.abs(b.x - px) * k > R + 80 || Math.abs(b.z - pz) * k > R + 80) continue;
+    g.fillRect(lx(b.x - b.w / 2), lz(b.z - b.d / 2), b.w * k, b.d * k);
+  }
+  g.restore();
 
+  // метки точек
+  const blip = (x, z, color) => {
+    const q = scr(x, z);
+    if (Math.hypot(q.x - cx, q.y - cy) > R - 6) return;
+    g.fillStyle = color; g.beginPath(); g.arc(q.x, q.y, 3.4, 0, TAU); g.fill();
+  };
   for (const p of POIS) {
-    const m = toMap(p.x, p.z);
-    g.fillStyle = p.kind === 'police' ? '#5b8cff' : p.kind === 'fence' ? '#39d98a' : p.kind === 'motel' ? '#ffffff' : '#ffd23f';
-    g.beginPath(); g.arc(m.x, m.y, p.kind === 'rob' ? 4 : 5, 0, TAU); g.fill();
+    const q = scr(p.x, p.z);
+    if (Math.hypot(q.x - cx, q.y - cy) > R - 13) continue;
+    g.fillStyle = 'rgba(8,13,24,.82)';
+    g.beginPath(); g.arc(q.x, q.y, 10, 0, TAU); g.fill();
+    g.strokeStyle = p.kind === 'police' ? '#7fa4ff' : p.kind === 'hospital' ? '#ff8b8b' : '#ffd23f';
+    g.lineWidth = 1.6; g.stroke();
+    g.font = '12px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(p.icon || '•', q.x, q.y + 0.5);
   }
-  for (const c of cops) {
-    if (c.jailedUntil > now()) continue;
-    const m = toMap(c.x, c.z);
-    g.fillStyle = '#5b8cff'; g.beginPath(); g.arc(m.x, m.y, 3.2, 0, TAU); g.fill();
+  for (const cop of cops) {
+    if (cop.jailedUntil > now()) continue;
+    blip(cop.x, cop.z, cop.pursuit ? '#ff5c5c' : '#5b8cff');
   }
   for (const r of robbers) {
     if (r.jailedUntil > now()) continue;
-    const m = toMap(r.x, r.z);
-    g.fillStyle = '#ff8b6b'; g.beginPath(); g.arc(m.x, m.y, 2.8, 0, TAU); g.fill();
+    blip(r.x, r.z, '#ff8b6b');
   }
+  if (S.online) for (const peer of peers.values()) blip(peer.x, peer.z, '#a7f3d0');
+
+  // метка задания — пульсирующее кольцо
+  if (S.job) {
+    const t = jobTarget();
+    const q = scr(t.x, t.z);
+    if (Math.hypot(q.x - cx, q.y - cy) < R - 8) {
+      const pulse = 8 + Math.sin(now() / 220) * 2.5;
+      g.strokeStyle = '#ffd23f'; g.lineWidth = 2.4;
+      g.beginPath(); g.arc(q.x, q.y, pulse, 0, TAU); g.stroke();
+      g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(q.x, q.y, 3.2, 0, TAU); g.fill();
+    }
+  }
+
+  // стрелка игрока — всегда в центре, «вверх» = куда смотрит камера
   if (player) {
-    const m = toMap(player.group.position.x, player.group.position.z);
-    g.save(); g.translate(m.x, m.y); g.rotate(-player.group.rotation.y);
-    g.fillStyle = S.role === 'cop' ? '#93c5fd' : '#ffd23f';
-    g.beginPath(); g.moveTo(0, -7); g.lineTo(5, 6); g.lineTo(0, 3); g.lineTo(-5, 6); g.closePath(); g.fill();
+    const yaw = S.inCar && S.car ? S.car.rot : (player.group.rotation.y || 0);
+    const fx = Math.sin(yaw), fz = Math.cos(yaw);
+    const ang = Math.atan2(fx * c - fz * sn, -(fx * sn + fz * c));
+    g.save(); g.translate(cx, cy); g.rotate(ang);
+    g.fillStyle = S.role === 'cop' ? '#bfdbfe' : '#ffd23f';
+    g.beginPath(); g.moveTo(0, -9); g.lineTo(6, 7); g.lineTo(0, 4); g.lineTo(-6, 7); g.closePath(); g.fill();
     g.restore();
   }
+
+  // север на кольце
+  const nx = cx + sn * (R - 13), ny = cy - c * (R - 13);
+  g.fillStyle = '#ffd23f'; g.font = 'bold 12px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('С', nx, ny);
+  g.restore();
 }
 
 function drawCompass() {
@@ -2225,6 +2379,10 @@ function handleChatInput(raw) {
       siren(true); S.sirenUntil = now() + 9000;
       addChat('🚨', `${S.name} вызвал полицию`, '#fca5a5');
       toast('Полиция вызвана 🚨', 2000);
+      return true;
+    case 'passport':
+    case 'паспорт':
+      openPassport();
       return true;
     case 'bank':
       addChat('🏦', `Наличные ${money(S.money)} · в банке ${money(S.bank)} · ${S.level} LVL (${Math.round(S.xp)}/${xpNeed()} XP)`, '#86efac');
@@ -2530,6 +2688,8 @@ function setupUi() {
   });
 
   if ($('phone911')) $('phone911').onclick = () => { handleChatInput('/911'); closePhone(); };
+  if ($('phonePassport')) $('phonePassport').onclick = () => { closePhone(); openPassport(); };
+  if ($('ppClose')) $('ppClose').onclick = () => closePassport();
 
   $('pauseBtn').onclick = () => togglePause();
   $('btnResume').onclick = () => togglePause(false);
@@ -2551,7 +2711,7 @@ function setupUi() {
 }
 
 /* ---------------- автообновление ---------------- */
-const APP_VERSION = '3.5.0';
+const APP_VERSION = '3.6.0';
 function cmpVer(a, b) {
   const pa = String(a || '0').split('.').map((n) => parseInt(n, 10) || 0);
   const pb = String(b || '0').split('.').map((n) => parseInt(n, 10) || 0);
@@ -2576,6 +2736,20 @@ async function checkUpdate(manual) {
       if (manual) toast('Доступно обновление v' + info.version);
     } else if (manual) toast('У тебя последняя версия v' + APP_VERSION);
   } catch (e) { if (manual) toast('Не удалось проверить обновления'); }
+}
+const MENU_TIPS = [
+  'Совет: сдай куш скупщику — он платит больше',
+  'Совет: на заправке машину можно заправить',
+  'Совет: /help в чате — все RP-команды',
+  'Совет: банк защищает деньги от потери',
+  'Совет: уровень растёт за работу и ограбления',
+  'Совет: больница за $250 возвращает HP'
+];
+function rotateTips() {
+  const el = $('menuTip');
+  if (el) { let i = 0; setInterval(() => { i = (i + 1) % MENU_TIPS.length; el.textContent = MENU_TIPS[i]; }, 5200); }
+  const lt = $('loadTip');
+  if (lt) { let j = 0; setInterval(() => { j = (j + 1) % MENU_TIPS.length; lt.textContent = MENU_TIPS[j]; }, 2400); }
 }
 function setupAutoUpdate() {
   const lbl = $('verLbl');
@@ -2608,6 +2782,7 @@ setupStick();
 setupLook();
 setupKeys();
 setupUi();
+rotateTips();
 setupOrientation();
 setupAutoUpdate();
 
