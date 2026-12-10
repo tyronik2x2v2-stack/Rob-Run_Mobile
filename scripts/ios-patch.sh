@@ -35,8 +35,8 @@ pb_set() { # pb_set KEY TYPE VALUE
 }
 
 # ---------- Название на домашнем экране ----------
-pb_set CFBundleDisplayName string "Rob Run"
-pb_set CFBundleName string "RobRun"
+pb_set CFBundleDisplayName string "Sunset City RP"
+pb_set CFBundleName string "SunsetCityRP"
 
 # ---------- Статус-бар и полноэкранный режим ----------
 pb_set UIStatusBarStyle string "UIStatusBarStyleLightContent"

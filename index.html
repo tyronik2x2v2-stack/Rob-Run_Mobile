@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0b1026">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Rob Run">
-<meta name="application-name" content="Rob Run">
+<meta name="apple-mobile-web-app-title" content="Sunset RP">
+<meta name="application-name" content="Sunset RP">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="screen-orientation" content="portrait">
 <meta name="x5-orientation" content="portrait">
 <meta name="format-detection" content="telephone=no">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="description" content="Rob Run Mobile — криминальная песочница Looty Bay: грабь магазины и банк, уходи от полиции, сдавай куш скупщику.">
+<meta name="description" content="Sunset City RP — мобильная GTA-песочница: большой город, машины, полиция, работа курьером и таксистом, чат и ролевая игра.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
 <link rel="apple-touch-icon" sizes="192x192" href="icons/icon-192.png">
@@ -20,7 +20,7 @@
 <link rel="apple-touch-icon" sizes="512x512" href="icons/icon-512.png">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)" href="assets/splash-1125x2436.png">
 <link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)" href="assets/splash-1170x2532.png">
-<title>Rob Run Mobile — Looty Bay</title>
+<title>Sunset City RP — GTA-песочница</title>
 <style>
   :root{
     --bg:#0a0d18; --panel:rgba(9,13,24,.82); --line:rgba(255,255,255,.12);
@@ -66,6 +66,7 @@
   #stars{font-size:14px;letter-spacing:2px;color:#ff5c5c;margin-top:3px;height:16px}
   #roleLbl{font-size:11px;font-weight:800;letter-spacing:1px;color:var(--muted);margin-top:2px}
   #timer{font-size:12px;color:#cfd8e6;margin-top:3px;font-weight:700}
+  #jobLbl{font-size:11px;color:#8ef0b6;font-weight:800;margin-top:4px;line-height:1.25;text-align:right}
   #hpWrap{width:112px;height:7px;margin:5px 0 0 auto;border-radius:99px;background:rgba(255,255,255,.15);overflow:hidden;border:1px solid rgba(255,255,255,.12)}
   #hpFill{display:block;height:100%;width:100%;background:linear-gradient(90deg,#39d98a,#a3e635);transition:width .2s}
   #hpFill.low{background:linear-gradient(90deg,#ff5c5c,#ff9f43)}
@@ -110,6 +111,8 @@
   .cbtn.shoot span{position:absolute;bottom:4px;right:8px;font-size:11px;font-weight:900;background:rgba(0,0,0,.45);
     border-radius:8px;padding:1px 5px}
   .cbtn.shoot.on{display:flex}
+  #phoneBtn{position:absolute;left:16px;top:calc(150px + env(safe-area-inset-top));width:46px;height:46px;
+    border-radius:16px;background:rgba(15,20,32,.78);color:#fff;font-size:22px;border:1px solid rgba(255,255,255,.14)}
   #chatBtn{position:absolute;left:18px;bottom:calc(158px + env(safe-area-inset-bottom));width:46px;height:46px;border-radius:14px;
     background:rgba(12,18,32,.8);border:1px solid var(--line);color:#fff;font-size:20px;pointer-events:auto}
   #pauseBtn{position:absolute;right:14px;top:calc(112px + env(safe-area-inset-top));width:42px;height:42px;border-radius:12px;
@@ -166,12 +169,12 @@
 <div id="rotate" class="hidden">
   <div class="rotIcon">📱</div>
   <b>Поверни телефон вертикально</b>
-  <span>Rob Run Mobile работает в портретном режиме</span>
+  <span>Sunset City RP работает в портретном режиме</span>
 </div>
 
 <div id="loader" class="hidden">
   <div class="spin"></div>
-  <b id="loadText">Загрузка Looty Bay…</b>
+  <b id="loadText">Загрузка Sunset City…</b>
   <div class="bar"><i id="loadBar"></i></div>
 </div>
 
@@ -188,7 +191,7 @@
     Джойстик — идти · свайп по экрану — камера · 🎭 — маска (грабитель)
     · ✊ — ограбить / арестовать / сдать куш · 🚗 — машина
   </div>
-  <div class="ver">v3.1.1 · <span id="verLbl">3.1.1</span></div>
+  <div class="ver">v3.2.0 · <span id="verLbl">3.2.0</span></div>
   <button id="muteBtn">🔊</button>
 </div>
 
@@ -198,12 +201,13 @@
   <div id="topRight">
     <div id="money">$0</div>
     <div id="stars"></div>
-    <div id="roleLbl">ПРОХОЖИЙ</div>
+    <div id="roleLbl">ГРАЖДАНИН</div>
     <div id="hpWrap"><i id="hpFill"></i></div>
     <div id="timer">7:00</div>
+    <div id="jobLbl"></div>
   </div>
   <div id="bagWrap">
-    <div class="bagLbl">ГРУЗ <b id="bagTxt">0 / 2000</b></div>
+    <div class="bagLbl">РЮКЗАК <b id="bagTxt">0 / 2000</b></div>
     <div class="bagBar"><i id="bagFill"></i></div>
   </div>
   <div id="prompt" class="hidden">
@@ -217,6 +221,7 @@
 <div id="controls" class="hidden">
   <div id="stick"><div id="knob"></div></div>
   <button id="chatBtn">💬</button>
+  <button id="phoneBtn">📱</button>
   <button id="pauseBtn">⏸</button>
   <div id="keys">
     <button id="btnMask" class="cbtn">🎭</button>
@@ -229,14 +234,26 @@
 </div>
 
 <div id="chat" class="hidden">
-  <div id="chatHead"><b>💬 Чат Looty Bay</b><span id="chatModeLbl">одиночный режим</span><button id="chatClose">✕</button></div>
+  <div id="chatHead"><b>💬 Чат Sunset City</b><span id="chatModeLbl">одиночный режим</span><button id="chatClose">✕</button></div>
   <div id="chatMsgs"></div>
-  <form id="chatForm"><input id="chatIn" maxlength="90" placeholder="Сообщение…" autocomplete="off"><button id="chatSend" type="submit">➤</button></form>
+  <form id="chatForm"><input id="chatIn" maxlength="90" placeholder="Сообщение… /ooc /me" autocomplete="off"><button id="chatSend" type="submit">➤</button></form>
+</div>
+
+<div id="phoneOv" class="overlay hidden">
+  <h2>📱 Телефон</h2>
+  <p id="phoneMoney">Баланс: $0</p>
+  <div class="menuBtns">
+    <button id="jobCourier" class="primary">📦 Работа курьером · $350</button>
+    <button id="jobTaxi" class="primary">🚕 Работа таксистом · $420</button>
+    <button id="phoneHeal" class="ghost">🍔 Еда в закусочной · $150</button>
+    <button id="phoneCancel" class="ghost">Отменить задание</button>
+    <button id="phoneClose" class="ghost">Закрыть</button>
+  </div>
 </div>
 
 <div id="pauseOv" class="overlay hidden">
   <h2>Пауза</h2>
-  <p>Looty Bay ждёт. Копы тоже.</p>
+  <p>Sunset City ждёт. Полиция тоже.</p>
   <div class="menuBtns">
     <button id="btnResume" class="primary">▶ Продолжить</button>
     <button id="btnQuit" class="ghost">🏠 В меню</button>
@@ -244,7 +261,7 @@
 </div>
 
 <div id="endOv" class="overlay hidden">
-  <h2 id="endTitle">Рейд окончен</h2>
+  <h2 id="endTitle">Смена окончена</h2>
   <p id="endSub">Город закрыт, всех ждёт пересчёт.</p>
   <div class="stats">
     <div class="stat"><b id="endMoney">$0</b><span>куш</span></div>

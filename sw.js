@@ -1,5 +1,5 @@
 // Rob Run Mobile — service worker: офлайн-кэш игры
-const VERSION = 'rrm-v3.1.1';
+const VERSION = 'rrm-v3.2.0';
 const CORE = [
   './',
   './index.html',
@@ -14,6 +14,10 @@ const CORE = [
   './icons/icon-512.png',
   './assets/splash-1170x2532.png',
   './assets/models/humans/Soldier.glb',
+  './assets/models/humans/Xbot.glb',
+  './assets/models/city3/torre_alta.glb',
+  './assets/models/city3/shopping.glb',
+  './assets/models/props3/buriti.glb',
   './assets/models/humans/Xbot.glb',
   './assets/models/city2/banco.glb',
   './assets/models/city2/hotel.glb',

@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Rob Run Mobile — Looty Bay",
-  "short_name": "Rob Run",
-  "description": "Rob Run Mobile — криминальная песочница Looty Bay: маска, ограбления, скупщик, полиция и аресты.",
+  "name": "Sunset City RP — GTA-песочница",
+  "short_name": "Sunset RP",
+  "description": "Sunset City RP — большая GTA-песочница на телефоне: город, машины, полиция, работа курьером и таксистом, чат.",
   "lang": "ru",
   "dir": "ltr",
   "start_url": "./",

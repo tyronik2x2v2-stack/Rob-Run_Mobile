@@ -1,7 +1,7 @@
 {
-  "name": "rob-run-mobile",
-  "version": "3.1.1",
-  "description": "Rob Run Mobile — 3D-игра про полицейских и грабителей: ограбления, погони, чат и сетевой режим",
+  "name": "sunset-city-rp",
+  "version": "3.2.0",
+  "description": "Sunset City RP — мобильная GTA-песочница: большой город, машины, полиция, работа курьером и таксистом, чат и ролевая игра",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

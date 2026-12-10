@@ -36,7 +36,7 @@ const versionInfo = {
   version: pkg.version,
   build: Number(process.env.GITHUB_RUN_NUMBER || 0) || Date.now(),
   updated: new Date().toISOString().slice(0, 10),
-  notes: 'Looty Bay 3.1: реальные 3D-модели города и анимированные персонажи, настоящие звуки, стрельба, погони.'
+  notes: 'Sunset City RP 3.2: большая карта, машины и трафик, полиция, чат с /ooc и /me, работа курьером и таксистом.'
 };
 fs.writeFileSync(path.join(out, 'version.json'), JSON.stringify(versionInfo, null, 2));
 console.log(`🔖 версия ${versionInfo.version} (build ${versionInfo.build})`);

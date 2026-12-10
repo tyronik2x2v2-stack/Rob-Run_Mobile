@@ -1,6 +1,6 @@
 'use strict';
 /* ============================================================
-   ROB RUN MOBILE — Looty Bay
+   SUNSET CITY RP — мобильная GTA-песочница
    Третьеличная криминальная песочница: маска → грабёж → мешок
    → скупщик. Полиция, розыск, аресты, машины, онлайн и чат.
    ============================================================ */
@@ -109,7 +109,16 @@ const MODEL_LIST = {
   // люди (реальные риггованные модели с анимациями)
   'human': 'humans/Soldier.glb',
   'human-x': 'humans/Xbot.glb',
-  // здания Looty Bay
+  // здания Sunset City (набор kit-predios-brasil, CC0)
+  'torre': 'city3/torre_alta.glb', 'torre2': 'city3/torre_escritorios.glb',
+  'mall': 'city3/shopping.glb', 'apts': 'city3/predio_apartamentos.glb',
+  'bank3': 'city3/predio_banco.glb', 'hotel3': 'city3/predio_hotel.glb',
+  'fabrica': 'city3/fabrica.glb', 'galpao': 'city3/galpao_carga.glb', 'deposito': 'city3/deposito.glb',
+  'padaria': 'city3/padaria_toldo.glb', 'pesquisa': 'city3/centro_pesquisa.glb',
+  // природа и мелочь (kit-props-brasil, CC0)
+  'buriti': 'props3/buriti.glb', 'ipe': 'props3/ipe_amarelo.glb', 'araucaria': 'props3/araucaria.glb',
+  'dog': 'props3/cachorro_caramelo.glb', 'lixeira': 'props3/lixeira_seletiva.glb', 'parada2': 'props3/ponto_onibus.glb',
+  // здания Sunset City
   'banco': 'city2/banco.glb', 'hotel': 'city2/hotel.glb', 'mercado': 'city2/mercado.glb',
   'loja': 'city2/loja_esquina.glb', 'restaurante': 'city2/restaurante.glb', 'escritorio': 'city2/escritorio.glb',
   'predio': 'city2/predio_alto.glb', 'predio2': 'city2/predio_apartamentos.glb',
@@ -124,7 +133,7 @@ const MODEL_LIST = {
   // оружие
   'pistol': 'weapons/pistol.glb'
 };
-const BUILDING_KEYS = ['predio', 'predio2', 'sobrado', 'gem', 'casa', 'escritorio'];
+const BUILDING_KEYS = ['torre', 'torre2', 'apts', 'predio', 'predio2', 'sobrado', 'gem', 'casa', 'escritorio'];
 const CAR_KEYS = ['carro', 'taxi', 'onibus', 'police'];const modelReady = (k) => !!(MODEL[k] && MODEL[k].isObject3D);
 
 function preloadModels() {
@@ -137,7 +146,7 @@ function preloadModels() {
       done++;
       const bar = $('loadBar'), txt = $('loadText');
       if (bar) bar.style.width = Math.round((done / keys.length) * 100) + '%';
-      if (txt) txt.textContent = 'Загрузка Looty Bay… ' + done + '/' + keys.length;
+      if (txt) txt.textContent = 'Загрузка Sunset City… ' + done + '/' + keys.length;
       if (done >= keys.length) finish();
     };
     const loader = new THREE.GLTFLoader();
@@ -160,6 +169,32 @@ function box(w, h, d, c, opts) {
 }
 
 /* ---------------- персонаж ---------------- */
+// Box3.setFromObject не учитывает скиннинг: у Xbot он врёт в 100 раз.
+// Считаем реальные габариты по скиннингованным вершинам (boneTransform).
+function renderedBox(root) {
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  const v = new THREE.Vector3();
+  let any = false;
+  root.traverse((o) => {
+    if (o.isSkinnedMesh && o.skeleton && typeof o.boneTransform === 'function') {
+      const pos = o.geometry.attributes.position;
+      if (!pos) return;
+      const step = Math.max(1, Math.floor(pos.count / 600));
+      for (let i = 0; i < pos.count; i += step) {
+        o.boneTransform(i, v);
+        v.applyMatrix4(o.matrixWorld);
+        box.expandByPoint(v);
+      }
+      any = true;
+    } else if (o.isMesh && o.geometry) {
+      box.union(new THREE.Box3().setFromObject(o));
+      any = true;
+    }
+  });
+  return any ? box : null;
+}
+
 function makeCharacter(role) {
   const isCop = role === 'cop';
   const isCiv = role === 'civilian';
@@ -197,11 +232,12 @@ function makeCharacter(role) {
   });
 
   rig.updateMatrixWorld(true);
-  const bb = new THREE.Box3().setFromObject(rig);
+  const bb = renderedBox(rig) || new THREE.Box3().setFromObject(rig);
   const size = new THREE.Vector3(); bb.getSize(size);
   const k = 1.85 / Math.max(0.001, size.y);
   rig.scale.setScalar(k);
   rig.position.y = -bb.min.y * k;
+  rig.userData.height = size.y * k;
   group.add(rig);
 
   // анимации (Idle/Walk/Run у Soldier, idle/walk/run у Xbot)
@@ -262,7 +298,7 @@ const S = {
   name: 'Игрок', role: 'civilian', mask: false,
   money: 0, bag: 0, heat: 0, stars: 0, arrests: 0, looted: 0,
   jailUntil: 0, raidEnds: 0, sirenUntil: 0, stamina: 100,
-  hp: 100, ammo: 12, shootCd: 0, reloading: false, hurtT: 0,
+  hp: 100, ammo: 12, shootCd: 0, reloading: false, hurtT: 0, job: null,
   inCar: false, car: null, online: false, ws: null, id: 0,
   pausedByChat: false, pausedByRotate: false, ready: false
 };
@@ -385,6 +421,14 @@ function addGround() {
 
   const plate = new THREE.Mesh(new THREE.PlaneGeometry(560, 560), mat(0x9aa2ad));
   plate.rotation.x = -Math.PI / 2; plate.position.y = -0.06; plate.receiveShadow = true; scene.add(plate);
+
+  // океан и пляж на юге — как в Лос-Сантосе
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(1600, 900), mat(0x2f7fa8));
+  sea.rotation.x = -Math.PI / 2; sea.position.set(0, -0.22, 620); sea.receiveShadow = true; scene.add(sea);
+  const foam = new THREE.Mesh(new THREE.PlaneGeometry(700, 22), mat(0x8fd0e0));
+  foam.rotation.x = -Math.PI / 2; foam.position.set(0, -0.14, 286); scene.add(foam);
+  const beach = new THREE.Mesh(new THREE.PlaneGeometry(700, 40), mat(0xdcc79b));
+  beach.rotation.x = -Math.PI / 2; beach.position.set(0, -0.13, 266); beach.receiveShadow = true; scene.add(beach);
 }
 
 function buildRoads() {
@@ -490,6 +534,35 @@ function updateTraffic(dt) {
     }
     c.group.position.set(c.x, 0, c.z);
     c.group.rotation.y = c.rot;
+  }
+}
+
+const dogs = [];
+function spawnDogs() {
+  const spots = [[-20, 40], [60, 140], [-140, 200], [200, -40], [-200, -200]];
+  for (const [x, z] of spots) {
+    const b = bakedGeo('dog');
+    if (!b) return;
+    const mesh = new THREE.Mesh(b.geo, vcMat);
+    const k = 0.55 / Math.max(0.001, b.size.y);
+    mesh.scale.setScalar(k);
+    mesh.position.set(x, -b.minY * k, z);
+    mesh.castShadow = true;
+    scene.add(mesh);
+    dogs.push({ mesh, x, z, rot: 0, target: { x: x + rand(-40, 40), z: z + rand(-40, 40) } });
+  }
+}
+
+function updateDogs(dt) {
+  for (const d of dogs) {
+    const dx = d.target.x - d.x, dz = d.target.z - d.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 3) { d.target = { x: clamp(d.x + rand(-50, 50), -240, 240), z: clamp(d.z + rand(-50, 50), -240, 240) }; continue; }
+    const step = 1.1 * dt;
+    d.x += (dx / dist) * step; d.z += (dz / dist) * step;
+    d.rot = Math.atan2(dx, dz);
+    d.mesh.position.set(d.x, d.mesh.position.y, d.z);
+    d.mesh.rotation.y += ((d.rot - d.mesh.rotation.y + Math.PI) % TAU - Math.PI) * Math.min(1, dt * 5);
   }
 }
 
@@ -631,16 +704,19 @@ function buildWorld() {
 
   // ================= ключевые точки =================
   addBuilding({ x: -40, z: -40, w: 46, d: 36, h: 24, model: 'banco', sign: 'LOOTY BAY BANK', signColor: '#ffd23f' });
-  addPoiMarker({ id: 'bank', kind: 'rob', x: -40, z: -16, icon: '🏦', name: 'Банк Looty Bay', value: 1500, time: 5, radius: 4.2, cooldown: 0, ready: true });
+  addPoiMarker({ id: 'bank', kind: 'rob', x: -40, z: -16, icon: '🏦', name: 'Банк Sunset City', value: 1500, time: 5, radius: 4.2, cooldown: 0, ready: true });
 
-  addBuilding({ x: 120, z: -120, w: 40, d: 32, h: 22, model: 'banco', sign: 'CITY BANK', signColor: '#ffd23f' });
+  addBuilding({ x: 120, z: -120, w: 38, d: 32, h: 34, model: 'bank3', sign: 'CITY BANK', signColor: '#ffd23f' });
   addPoiMarker({ id: 'bank2', kind: 'rob', x: 120, z: -98, icon: '🏦', name: 'City Bank', value: 1200, time: 4.6, radius: 4.2, cooldown: 0, ready: true });
 
   addBuilding({ x: -120, z: -120, w: 36, d: 28, h: 11, model: 'mercado', sign: '24/7 STORE', signColor: '#7dd3fc' });
   addPoiMarker({ id: 'store', kind: 'rob', x: -120, z: -100, icon: '🛒', name: 'Магазин 24/7', value: 420, time: 2.4, radius: 3.4, cooldown: 0, ready: true });
 
-  addBuilding({ x: 120, z: 120, w: 34, d: 26, h: 10, model: 'mercado', sign: 'SUPERMARKET', signColor: '#7dd3fc' });
-  addPoiMarker({ id: 'store2', kind: 'rob', x: 120, z: 139, icon: '🛒', name: 'Супермаркет', value: 480, time: 2.6, radius: 3.4, cooldown: 0, ready: true });
+  addBuilding({ x: 120, z: 120, w: 44, d: 38, h: 16, model: 'mall', sign: 'SUNSET MALL', signColor: '#a5b4fc' });
+  addPoiMarker({ id: 'mall', kind: 'rob', x: 120, z: 143, icon: '🛍', name: 'ТЦ Sunset Mall', value: 900, time: 3.8, radius: 4.2, cooldown: 0, ready: true });
+
+  addBuilding({ x: 200, z: 120, w: 46, d: 34, h: 20, model: 'fabrica', sign: 'FACTORY', signColor: '#fbbf24' });
+  addPoiMarker({ id: 'factory', kind: 'rob', x: 200, z: 141, icon: '🏭', name: 'Завод', value: 1100, time: 4.2, radius: 4.2, cooldown: 0, ready: true });
 
   addBuilding({ x: 200, z: -120, w: 32, d: 26, h: 8, model: 'posto', sign: 'GAS', signColor: '#fca5a5' });
   addPoiMarker({ id: 'gas', kind: 'rob', x: 200, z: -100, icon: '⛽', name: 'Заправка', value: 320, time: 2.0, radius: 3.4, cooldown: 0, ready: true });
@@ -654,8 +730,8 @@ function buildWorld() {
   addBuilding({ x: -120, z: 40, w: 36, d: 28, h: 16, model: 'escritorio', sign: 'POLICE', signColor: '#93c5fd' });
   addPoiMarker({ id: 'police', kind: 'police', x: -120, z: 60, icon: '🚔', name: 'Полицейский участок', radius: 4.6 });
 
-  addBuilding({ x: 40, z: 200, w: 34, d: 30, h: 15, model: 'hotel', sign: "LENNY'S MOTEL", signColor: '#e2e8f0' });
-  addPoiMarker({ id: 'motel', kind: 'motel', x: 40, z: 220, icon: '🏨', name: "Lenny's Motel", radius: 4.4 });
+  addBuilding({ x: 40, z: 200, w: 34, d: 30, h: 24, model: 'hotel3', sign: 'SUNSET HOTEL', signColor: '#e2e8f0' });
+  addPoiMarker({ id: 'motel', kind: 'motel', x: 40, z: 220, icon: '🏨', name: 'Sunset Hotel', radius: 4.4 });
 
   // парк
   addProp('praca', -40, 120, 1.4);
@@ -666,26 +742,30 @@ function buildWorld() {
   }
 
   // ================= жилые кварталы и офисы =================
-  const used = new Set(['-40,-40', '120,-120', '-120,-120', '120,120', '200,-120', '-200,120', '120,40', '-120,40', '40,200', '-40,120']);
+  const used = new Set(['-40,-40', '120,-120', '-120,-120', '120,120', '200,120', '200,-120', '-200,120', '120,40', '-120,40', '40,200', '-40,120']);
   for (const cx of BLOCK_C) {
     for (const cz of BLOCK_C) {
       if (used.has(cx + ',' + cz)) continue;
+      const industrial = cx >= 120 && cz >= 120;
       const dist = Math.max(Math.abs(cx), Math.abs(cz));
       const two = Math.random() < 0.5;
       const spots = two ? [[cx - 11.5, cz], [cx + 11.5, cz]] : [[cx, cz]];
       for (const [bx, bz] of spots) {
         let model, w, d, h;
-        if (dist <= 40) {
-          model = pick(['predio', 'escritorio', 'predio2']);
-          w = two ? 17 : 24; d = two ? 17 : 22; h = rand(30, 50);
+        if (industrial) {
+          model = pick(['fabrica', 'galpao', 'deposito', 'pesquisa']);
+          w = two ? 19 : 34; d = two ? 19 : 28; h = rand(12, 26);
+        } else if (dist <= 40) {
+          model = pick(['torre', 'torre2', 'bank3', 'hotel3', 'mall', 'apts']);
+          w = two ? 19 : 26; d = two ? 19 : 24; h = rand(42, 72);
         } else if (dist <= 120) {
-          model = pick(['predio', 'predio2', 'escritorio', 'hotel']);
-          w = two ? 17 : 24; d = two ? 17 : 22; h = rand(22, 38);
+          model = pick(['torre2', 'apts', 'predio', 'predio2', 'escritorio', 'hotel3']);
+          w = two ? 18 : 26; d = two ? 18 : 24; h = rand(24, 46);
         } else if (dist <= 200) {
-          model = pick(['mercado', 'loja', 'restaurante', 'sobrado', 'escritorio']);
+          model = pick(['mercado', 'loja', 'restaurante', 'padaria', 'sobrado', 'escritorio']);
           w = two ? 17 : 26; d = two ? 17 : 22; h = rand(10, 20);
         } else {
-          model = pick(['casa', 'gem', 'sobrado']);
+          model = pick(['casa', 'gem', 'sobrado', 'padaria']);
           w = two ? 17 : 24; d = two ? 17 : 22; h = rand(6, 12);
         }
         addBuilding({ x: bx, z: bz, w, d, h, model });
@@ -725,7 +805,20 @@ function buildWorld() {
     palms.push({ x: -252, z: i, ry: rand(0, TAU), sx: 1, sy: 1, sz: 1 });
     palms.push({ x: 252, z: i, ry: rand(0, TAU), sx: 1, sy: 1, sz: 1 });
   }
+  for (let x = -240; x <= 240; x += 26) {
+    palms.push({ x: x + rand(-4, 4), z: 258 + rand(-3, 3), ry: rand(0, TAU), sx: rand(0.9, 1.3), sy: rand(0.9, 1.35), sz: rand(0.9, 1.3) });
+  }
   instanced(palmGeo(), vcMat, palms);
+
+  // лиственные деревья и мелочь из набора props3
+  for (let i = 0; i < 26; i++) {
+    const key = pick(['buriti', 'ipe', 'araucaria']);
+    addProp(key, rand(-235, 235), rand(-235, 235), rand(5, 9));
+  }
+  for (const [lx, lz] of [[-40, 100], [120, 100], [-120, 20], [60, 40], [-60, 200], [200, 40], [-200, -40], [0, -40]]) {
+    addProp('lixeira', lx, lz, 1.6);
+  }
+  spawnDogs();
 
   // ================= машины =================
   const parked = [
@@ -1130,6 +1223,119 @@ function downPlayer() {
   toast(lost > 0 ? `Ты ранен и очнулся у мотеля. Груз на ${money(lost)} потерян` : 'Ты ранен и очнулся у мотеля', 2600);
 }
 
+/* ---------------- телефон, работа, RP ---------- */
+let jobMarker = null;
+
+function makeIconSprite(emoji, color) {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+  const g = c.getContext('2d');
+  g.font = 'bold 90px system-ui, sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(emoji, 64, 68);
+  const tex = new THREE.CanvasTexture(c);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+  sp.scale.set(3, 3, 1);
+  return sp;
+}
+
+function initJobMarker() {
+  if (jobMarker || !scene) return;
+  jobMarker = new THREE.Group();
+  const ring = new THREE.Mesh(new THREE.RingGeometry(2.4, 3.1, 30),
+    new THREE.MeshBasicMaterial({ color: 0x39d98a, transparent: true, opacity: 0.65, side: THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.08; jobMarker.add(ring);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 30, 8, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0x39d98a, transparent: true, opacity: 0.18, side: THREE.DoubleSide }));
+  beam.position.y = 15; jobMarker.add(beam);
+  const icon = makeIconSprite('📦');
+  icon.position.y = 4.2; jobMarker.add(icon);
+  jobMarker.userData.icon = icon;
+  jobMarker.visible = false;
+  scene.add(jobMarker);
+}
+
+function setJobMarker(x, z, emoji) {
+  initJobMarker();
+  if (!jobMarker) return;
+  jobMarker.position.set(x, 0, z);
+  jobMarker.visible = true;
+  if (emoji && jobMarker.userData.icon) {
+    const old = jobMarker.userData.icon;
+    jobMarker.remove(old);
+    const sp = makeIconSprite(emoji);
+    sp.position.y = 4.2;
+    jobMarker.add(sp);
+    jobMarker.userData.icon = sp;
+  }
+}
+
+function hideJobMarker() { if (jobMarker) jobMarker.visible = false; }
+function closePhone() { const el = $('phoneOv'); if (el) el.classList.add('hidden'); }
+function openPhone() {
+  const el = $('phoneOv'); if (!el) return;
+  $('phoneMoney').textContent = `Баланс: ${money(S.money)} · HP ${Math.round(S.hp)}`;
+  el.classList.remove('hidden');
+}
+
+function startJob(type) {
+  if (!S.running || S.over) return;
+  if (S.job) return toast('Сначала закончи текущее задание');
+  const targets = POIS.filter((p) => p.kind === 'rob');
+  if (targets.length < 2) return;
+  const from = pick(targets);
+  const to = pick(targets.filter((p) => p !== from));
+  S.job = {
+    type, stage: 0, reward: type === 'taxi' ? 420 : 350,
+    from: { x: from.x, z: from.z, name: from.name },
+    to: { x: to.x, z: to.z, name: to.name }
+  };
+  setJobMarker(from.x, from.z, type === 'taxi' ? '🧍' : '📦');
+  closePhone();
+  snd('alert', 0.35);
+  toast(type === 'taxi'
+    ? 'Вызов такси: забери пассажира (нужна машина)'
+    : 'Заказ курьера: забери посылку', 2400);
+  updateHud();
+}
+
+function jobTarget() {
+  const j = S.job;
+  if (!j) return null;
+  return j.stage === 0 ? j.from : j.to;
+}
+
+function updateJob() {
+  const j = S.job;
+  if (!j || !player) return;
+  const t = jobTarget();
+  const d = Math.hypot(player.x - t.x, player.z - t.z);
+  if (d > 5) return;
+  if (j.type === 'taxi' && j.stage === 0 && !S.inCar) {
+    if (!j.warned || now() - j.warned > 3000) { j.warned = now(); toast('Сначала вызови/возьми машину 🚗'); }
+    return;
+  }
+  j.stage += 1;
+  if (j.stage === 1) {
+    setJobMarker(j.to.x, j.to.z, j.type === 'taxi' ? '🏁' : '🏠');
+    snd('door', 0.45);
+    toast(`Точка доставки: ${j.to.name}`, 2400);
+  } else {
+    S.money += j.reward;
+    snd('coin', 0.7, 1.05);
+    toast(`Задание выполнено: +${money(j.reward)}`, 2200);
+    S.job = null;
+    hideJobMarker();
+  }
+  updateHud();
+}
+
+function eatFood() {
+  if (S.money < 150) return toast('Нужно $150 на еду');
+  S.money -= 150; S.hp = 100;
+  snd('coin', 0.5); toast('Поел — HP восстановлено');
+  openPhone(); updateHud();
+}
+
 /* ---------------- роли и маска ---------------- */
 function toggleMask() {
   if (!S.running || S.paused || S.over) return;
@@ -1146,7 +1352,7 @@ function toggleMask() {
 function setRoleHud() {
   const el = $('roleLbl');
   if (!el) return;
-  el.textContent = S.role === 'cop' ? 'ПОЛИЦИЯ' : S.role === 'criminal' ? 'ГРАБИТЕЛЬ' : 'ПРОХОЖИЙ';
+  el.textContent = S.role === 'cop' ? 'ПОЛИЦИЯ' : S.role === 'criminal' ? 'БАНДИТ' : 'ГРАЖДАНИН';
   el.style.color = S.role === 'cop' ? '#93c5fd' : S.role === 'criminal' ? '#ffd23f' : '#93a1b5';
   const siren = $('btnSiren');
   if (siren) siren.style.display = S.role === 'cop' ? 'flex' : 'none';
@@ -1472,8 +1678,8 @@ function startGame(mode) {
   setRoleHud();
   updateHud();
   loopSnd('city', true, 0.14);
-  addChat('Looty Bay', 'Рейд начался. Надень маску, чтобы грабить 🎭', '#ffd23f');
-  toast('Ты в Looty Bay · 7 минут до облавы');
+  addChat('Город', 'Смена началась. Маска 🎭 — режим бандита, 📱 — телефон и работа.', '#ffd23f');
+  toast('Sunset City · 7 минут смены');
   beep(520, 0.1, 'triangle', 0.05);
   try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('portrait').catch(() => {}); } catch (e) {}
 }
@@ -1535,6 +1741,16 @@ function updateHud() {
 
   if (S.sirenUntil && now() > S.sirenUntil) { S.sirenUntil = 0; siren(false); }
   if (!S.sirenUntil && sirenNodes) siren(false);
+
+  const jl = $('jobLbl');
+  if (jl) {
+    if (S.job && player) {
+      const t = jobTarget();
+      const d = Math.round(Math.hypot(player.x - t.x, player.z - t.z));
+      const word = S.job.stage === 0 ? (S.job.type === 'taxi' ? 'Забрать пассажира' : 'Забрать посылку') : 'Доставить';
+      jl.textContent = `${S.job.type === 'taxi' ? '🚕' : '📦'} ${word} · ${d} м`;
+    } else jl.textContent = '';
+  }
 
   const left = Math.max(0, S.raidEnds - now());
   const m = Math.floor(left / 60000), s = Math.floor((left % 60000) / 1000);
@@ -1626,7 +1842,7 @@ function connectWs() {
     S.ws = new WebSocket(wsUrl());
     S.ws.onopen = () => {
       send({ type: 'join', name: S.name, role: S.role });
-      addChat('Сеть', 'Подключено к серверу Looty Bay', '#86efac');
+      addChat('Сеть', 'Подключено к серверу Sunset City', '#86efac');
       $('chatModeLbl').textContent = 'онлайн';
     };
     S.ws.onmessage = (ev) => {
@@ -1736,14 +1952,17 @@ function animate() {
 
   if (S.running && !S.paused && !S.over) {
     updatePlayer(dt);
+    if (player) { player.x = player.group.position.x; player.z = player.group.position.z; }
     updateCops(dt);
     updateRobbers(dt);
     updatePeds(dt);
     updateTraffic(dt);
+    updateDogs(dt);
     updatePeers(dt);
     updateHeat(dt);
     updatePursuit(dt);
     updateInteraction(dt);
+    updateJob();
     updateCamera(dt);
     hudT += dt;
     if (hudT > 0.1) { hudT = 0; updateHud(); }
@@ -1831,12 +2050,25 @@ function setupUi() {
     S.pausedByChat = false;
     togglePause(false);
   };
+  const phoneBtn = $('phoneBtn');
+  if (phoneBtn) phoneBtn.onclick = () => openPhone();
+  if ($('phoneClose')) $('phoneClose').onclick = () => closePhone();
+  if ($('jobCourier')) $('jobCourier').onclick = () => startJob('courier');
+  if ($('jobTaxi')) $('jobTaxi').onclick = () => startJob('taxi');
+  if ($('phoneHeal')) $('phoneHeal').onclick = () => eatFood();
+  if ($('phoneCancel')) $('phoneCancel').onclick = () => { S.job = null; hideJobMarker(); closePhone(); toast('Задание отменено'); };
+
   $('chatForm').addEventListener('submit', (e) => {
     e.preventDefault();
-    const v = $('chatIn').value.trim();
-    if (!v) return;
+    const raw = $('chatIn').value.trim();
+    if (!raw) return;
     $('chatIn').value = '';
-    addChat(S.name, v, '#ffd23f');
+    let v = raw, who = S.name, color = '#ffd23f';
+    if (/^\/ooc\b/i.test(raw)) { v = raw.replace(/^\/ooc\s*/i, ''); who = `${S.name} [OOC]`; color = '#93c5fd'; }
+    else if (/^\/me\b/i.test(raw)) { v = `${S.name} ${raw.replace(/^\/me\s*/i, '')}`; who = '•'; color = '#c4b5fd'; }
+    else if (/^\/try\b/i.test(raw)) { v = `${S.name} ${raw.replace(/^\/try\s*/i, '')} — ${Math.random() < 0.5 ? 'удачно' : 'неудачно'}`; who = '•'; color = '#fca5a5'; }
+    if (!v) return;
+    addChat(who, v, color);
     send({ type: 'chat', text: v, name: S.name });
   });
 
@@ -1860,7 +2092,7 @@ function setupUi() {
 }
 
 /* ---------------- автообновление ---------------- */
-const APP_VERSION = '3.1.1';
+const APP_VERSION = '3.2.0';
 function cmpVer(a, b) {
   const pa = String(a || '0').split('.').map((n) => parseInt(n, 10) || 0);
   const pb = String(b || '0').split('.').map((n) => parseInt(n, 10) || 0);
@@ -1930,5 +2162,5 @@ preloadModels().then(() => {
   S.mode = 'menu';
   if (bootLoader) bootLoader.classList.add('hidden');
   animate();
-  addChat('Looty Bay', 'Добро пожаловать. Надень маску — и вперёд 🎭', '#ffd23f');
+  addChat('Город', 'Добро пожаловать в Sunset City. Телефон 📱 — работа и еда.', '#ffd23f');
 });

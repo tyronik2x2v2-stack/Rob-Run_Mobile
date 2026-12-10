@@ -122,7 +122,7 @@ jobs:
         run: |
           APP="$RUNNER_TEMP/RobRun.xcarchive/Products/Applications/App.app"
           test -d "$APP" || { echo "❌ нет App.app"; exit 1; }
-          NAME="RobRun-unsigned-${MARKETING_VERSION}-b${GITHUB_RUN_NUMBER}"
+          NAME="SunsetCityRP-unsigned-${MARKETING_VERSION}-b${GITHUB_RUN_NUMBER}"
           M=$(find "$APP" -path '*assets/models*' -name '*.glb' | wc -l | tr -d ' ')
           echo "GLB внутри App.app: $M"
           test "$M" -ge 40 || { echo "❌ в .app нет 3D-моделей"; exit 1; }
@@ -138,7 +138,7 @@ jobs:
           cat > INSTALL.txt <<'TXT'
           ROB RUN MOBILE — неподписанный .ipa
           ===================================
-          1. Скачай RobRun-unsigned-*.ipa.
+          1. Скачай SunsetCityRP-unsigned-*.ipa.
           2. Подпиши своим Apple ID:
              • Sideloadly (Windows/Mac) — .ipa + Apple ID → Start;
              • AltStore / SideStore;
@@ -324,7 +324,7 @@ jobs:
             done
           else
             gh release create "$TAG" "$IPA" INSTALL.txt \
-              --title "Rob Run Mobile $TAG — копы и грабители" \
+              --title "Sunset City RP $TAG — GTA-песочница" \
               --notes-file docs/RELEASE-NOTES.md \
               --repo "$GITHUB_REPOSITORY"
           fi
@@ -369,7 +369,7 @@ jobs:
             done
           else
             gh release create "$TAG" "$IPA" INSTALL.txt \
-              --title "Rob Run Mobile $TAG — настоящий Looty Bay" \
+              --title "Sunset City RP $TAG — большая карта и RP" \
               --notes-file docs/RELEASE-NOTES.md
           fi
           echo "### ✅ $TAG ← $(basename "$IPA")" >> "$GITHUB_STEP_SUMMARY"
@@ -422,7 +422,7 @@ jobs:
             done
           else
             gh release create "$TAG" "$IPA" \
-              --title "Rob Run Mobile $TAG — копы и грабители" \
+              --title "Sunset City RP $TAG — GTA-песочница" \
               --notes-file docs/RELEASE-NOTES.md \
               --repo "$GITHUB_REPOSITORY"
           fi

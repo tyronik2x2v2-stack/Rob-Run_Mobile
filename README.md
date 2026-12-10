@@ -1,4 +1,4 @@
-# Rob Run Mobile 🏃
+# Sunset City RP 🌇
 
 Мобильная 3D-игра про **полицейских и грабителей**. Грабители чистят банк, магазины и банкомат и уносят куш в фургон; полиция гоняется за ними и сажает в тюрьму. Чат, сетевой режим и одиночная игра с ботами.
 
@@ -27,7 +27,7 @@ node server.js
 
 ## 📲 Установка на iPhone
 
-**Готовый `.ipa` лежит в [Releases](https://github.com/tyronik2x2v2-stack/Rob-Run_Mobile/releases/latest)** — скачай `RobRun-unsigned-*.ipa` и подпиши своим Apple ID (Sideloadly/AltStore/Xcode).
+**Готовый `.ipa` лежит в [Releases](https://github.com/tyronik2x2v2-stack/Rob-Run_Mobile/releases/latest)** — скачай `SunsetCityRP-unsigned-*.ipa` и подпиши своим Apple ID (Sideloadly/AltStore/Xcode).
 Workflow `.github/workflows/main.yml` пересобирает его в GitHub Actions (матрица из трёх macOS-раннеров) и обновляет релиз по коммиту с `[release]`.
 
 
@@ -111,7 +111,7 @@ HTTPS обязателен для установки PWA на iPhone и для `
 Игра **только портретная**: `manifest.webmanifest` → `"orientation": "portrait"`, iOS `Info.plist` — только `UIInterfaceOrientationPortrait`
 (ставится `scripts/ios-patch.sh`), в браузере при альбомной ориентации показывается экран «Поверни телефон» и игра ставится на паузу.
 
-## 🎮 Как играть (v3.1.0 — Looty Bay)
+## 🎮 Как играть (v3.2.0 — Sunset City RP)
 
 Это мобильная версия по мотивам **ROB RUN** (Kefir, Steam): третье лицо, маска, ограбления и полиция.
 
