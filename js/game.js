@@ -145,7 +145,10 @@ const MODEL_LIST = {
   'lixo': 'city4/caminhao_lixo.glb', 'pipa': 'city4/caminhao_pipa.glb',
   'eletrico': 'city4/carro_eletrico.glb', 'bicicleta': 'city4/bicicleta.glb',
   'banco_praca': 'city4/banco_praca.glb', 'pare': 'city4/placa_pare.glb',
-  'parquinho': 'city4/parquinho.glb', 'sem_pe': 'city4/semaforo_ped.glb'
+  'parquinho': 'city4/parquinho.glb', 'sem_pe': 'city4/semaforo_ped.glb',
+  'barraca': 'city4/barraca.glb', 'pipoca': 'city4/pipoca.glb', 'mesa': 'city4/mesa.glb', 'carrinho': 'city4/carrinho.glb',
+  // живность (kit-fauna, CC0)
+  'papagaio': 'fauna/papagaio.glb', 'gaviao': 'fauna/gaviao.glb', 'cardeal': 'fauna/cardeal.glb'
 };
 const BUILDING_KEYS = ['torre', 'torre2', 'apts', 'predio', 'predio2', 'sobrado', 'gem', 'casa', 'escritorio'];
 const CAR_KEYS = ['carro', 'taxi', 'onibus', 'police'];const modelReady = (k) => !!(MODEL[k] && MODEL[k].isObject3D);
@@ -209,7 +212,74 @@ function renderedBox(root) {
   return any ? box : null;
 }
 
-function makeCharacter(role) {
+const SKIN_TONES = ['#f6d3b3', '#e8b894', '#d09a6d', '#b07b52', '#8a5734', '#5f3a22'];
+const OUTFIT_COLORS = ['#f5f5f5', '#111827', '#2563eb', '#dc2626', '#16a34a', '#f59e0b', '#7c3aed', '#0ea5e9'];
+const LOOK_PRESETS = {
+  gangsta: { skin: '#8a5734', top: '#f5f5f5', cap: false, glasses: true },
+  casual: { skin: '#e8b894', top: '#2563eb', cap: true, glasses: false },
+  dark: { skin: '#b07b52', top: '#111827', cap: false, glasses: true },
+  light: { skin: '#f6d3b3', top: '#f59e0b', cap: false, glasses: false }
+};
+const LOOK = (() => {
+  const base = { skin: '#8a5734', top: '#f5f5f5', cap: false, glasses: true };
+  try {
+    const raw = localStorage.getItem('vxr_look');
+    if (raw) return Object.assign(base, JSON.parse(raw));
+  } catch (e) {}
+  return base;
+})();
+function saveLook() { try { localStorage.setItem('vxr_look', JSON.stringify(LOOK)); } catch (e) {} }
+function applyLook(rig) {
+  if (!rig || !rig.traverse) return;
+  rig.traverse((o) => {
+    if (!o.isMesh) return;
+    const list = Array.isArray(o.material) ? o.material : [o.material];
+    list.forEach((m) => {
+      if (!m || !m.color) return;
+      const tag = (m.name || '') + ' ' + (o.name || '');
+      if (/joint|skin/i.test(tag)) m.color.set(LOOK.skin);
+      else if (/surface|body|shirt|cloth/i.test(tag)) m.color.set(LOOK.top);
+    });
+  });
+}
+function syncLookUi() {
+  document.querySelectorAll('#swSkin .sw').forEach((b) => b.classList.toggle('on', b.dataset.skin === LOOK.skin));
+  document.querySelectorAll('#swTop .sw').forEach((b) => b.classList.toggle('on', b.dataset.top === LOOK.top));
+  const cap = $('tgCap'); if (cap) cap.classList.toggle('on', !!LOOK.cap);
+  const gl = $('tgGlasses'); if (gl) gl.classList.toggle('on', !!LOOK.glasses);
+}
+function lookChanged() {
+  saveLook();
+  if (player && player.rig && player.rig.model) applyLook(player.rig.model);
+  syncLookUi();
+}
+function openLook() {
+  syncLookUi();
+  const el = $('lookOv');
+  if (el) el.classList.remove('hidden');
+}
+function closeLook() {
+  const el = $('lookOv');
+  if (el) el.classList.add('hidden');
+}
+function buildLookUi() {
+  const sk = $('swSkin'), tp = $('swTop');
+  if (sk) sk.innerHTML = SKIN_TONES.map((c) => `<button class="sw" data-skin="${c}" style="background:${c}"></button>`).join('');
+  if (tp) tp.innerHTML = OUTFIT_COLORS.map((c) => `<button class="sw" data-top="${c}" style="background:${c}"></button>`).join('');
+  if (sk) sk.querySelectorAll('.sw').forEach((b) => { b.onclick = () => { LOOK.skin = b.dataset.skin; lookChanged(); }; });
+  if (tp) tp.querySelectorAll('.sw').forEach((b) => { b.onclick = () => { LOOK.top = b.dataset.top; lookChanged(); }; });
+  if ($('tgCap')) $('tgCap').onclick = () => { LOOK.cap = !LOOK.cap; lookChanged(); };
+  if ($('tgGlasses')) $('tgGlasses').onclick = () => { LOOK.glasses = !LOOK.glasses; lookChanged(); };
+  document.querySelectorAll('[data-preset]').forEach((b) => {
+    b.onclick = () => { Object.assign(LOOK, LOOK_PRESETS[b.dataset.preset] || {}); lookChanged(); };
+  });
+  if ($('lookClose')) $('lookClose').onclick = () => closeLook();
+  if ($('menuLook')) $('menuLook').onclick = () => openLook();
+  if ($('pauseLook')) $('pauseLook').onclick = () => openLook();
+  syncLookUi();
+}
+
+function makeCharacter(role, opts) {
   const isCop = role === 'cop';
   const isCiv = role === 'civilian';
   const group = new THREE.Group();
@@ -245,6 +315,8 @@ function makeCharacter(role) {
     o.material = Array.isArray(o.material) ? cloned : cloned[0];
   });
 
+  const withLook = !!(opts && opts.look);
+  if (withLook) applyLook(rig);
   rig.updateMatrixWorld(true);
   const bb = renderedBox(rig) || new THREE.Box3().setFromObject(rig);
   const size = new THREE.Vector3(); bb.getSize(size);
@@ -292,15 +364,51 @@ function makeCharacter(role) {
   mask.visible = false;
   group.add(mask);
 
+  // аксессуары внешности (кепка и очки) — только у игрока
+  let hat = null, glasses = null;
+  const headBone = withLook ? rig.getObjectByName('mixamorigHead') : null;
+  if (withLook) {
+    const capMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
+    hat = new THREE.Group();
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.135, 16, 10, 0, TAU, 0, Math.PI / 2), capMat);
+    dome.castShadow = true;
+    const brim = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.022, 0.14), capMat);
+    brim.position.set(0, 0.004, 0.135);
+    brim.castShadow = true;
+    hat.add(dome, brim);
+    hat.visible = false;
+    group.add(hat);
+
+    glasses = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.05, 0.03), new THREE.MeshBasicMaterial({ color: 0x0b0b10 }));
+    glasses.visible = false;
+    group.add(glasses);
+  }
+
   // маркер роли под ногами
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.52, 0.68, 24),
     new THREE.MeshBasicMaterial({ color: isCop ? 0x5b8cff : isCiv ? 0xffffff : 0xffd23f, transparent: true, opacity: 0.55, side: THREE.DoubleSide }));
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; group.add(ring);
 
+  const headPos = new THREE.Vector3();
   return {
-    group, gl: true, mixer, actions, play, parts: { bag, ring, mask },
+    group, model: rig, gl: true, mixer, actions, play, parts: { bag, ring, mask },
     setMask(v) { if (mask) mask.visible = !!v; },
-    update(dt) { mixer.update(dt); }
+    update(dt) {
+      mixer.update(dt);
+      if (headBone && (hat || glasses)) {
+        headBone.getWorldPosition(headPos);
+        group.updateMatrixWorld();
+        const local = group.worldToLocal(headPos.clone());
+        if (hat) {
+          hat.visible = !!LOOK.cap;
+          hat.position.lerp(new THREE.Vector3(local.x, local.y + 0.03, local.z), 0.45);
+        }
+        if (glasses) {
+          glasses.visible = !!LOOK.glasses;
+          glasses.position.lerp(new THREE.Vector3(local.x, local.y - 0.05, local.z + 0.12), 0.45);
+        }
+      }
+    }
   };
 }
 
@@ -331,6 +439,7 @@ const traffic = [];
 const cars = [];
 const decor = [];
 const peers = new Map();
+const birds = [];
 
 /* ---------------- мир ---------------- */
 const MAP = 250;                        // половина игрового мира (500×500 м)
@@ -735,6 +844,34 @@ function addCarModel(key, x, z, rot) {
   return car;
 }
 
+function spawnBirds() {
+  const keys = ['papagaio', 'gaviao', 'cardeal'].filter(modelReady);
+  if (!keys.length) return;
+  for (let i = 0; i < 10; i++) {
+    const b = bakedGeo(pick(keys));
+    if (!b) continue;
+    const k = rand(0.45, 0.85) / Math.max(0.001, b.size.y);
+    const mesh = new THREE.Mesh(b.geo, vcMat);
+    mesh.scale.setScalar(k);
+    mesh.position.y = -b.minY * k;
+    const holder = new THREE.Group();
+    holder.add(mesh);
+    scene.add(holder);
+    birds.push({
+      group: holder, cx: rand(-210, 210), cz: rand(-210, 250), r: rand(16, 64),
+      a: rand(0, TAU), sp: rand(0.12, 0.28) * (Math.random() < 0.5 ? -1 : 1),
+      y: rand(16, 40), phase: rand(0, TAU)
+    });
+  }
+}
+function updateBirds(dt) {
+  for (const b of birds) {
+    b.a += dt * b.sp;
+    b.group.position.set(b.cx + Math.cos(b.a) * b.r, b.y + Math.sin(now() / 900 + b.phase) * 1.1, b.cz + Math.sin(b.a) * b.r);
+    b.group.rotation.y = -b.a - Math.PI / 2;
+  }
+}
+
 function buildWorld() {
   addGround();
   addHills();
@@ -880,6 +1017,13 @@ function buildWorld() {
     addProp('lixeira', lx, lz, 1.6);
   }
   spawnDogs();
+  spawnBirds();
+  addProp('barraca', -60, 262, 3.2);
+  addProp('barraca', 88, 268, 3.2);
+  addProp('pipoca', -96, 250, 1.7);
+  addProp('mesa', 132, 66, 1.1);
+  addProp('carrinho', -30, 96, 1.4);
+  addProp('mesa', -42, 112, 1.1);
 
   // ================= пляж, пирс, порт =================
   addModelMesh('trapiche', 0, 300, 1.6, Math.PI / 2);
@@ -963,8 +1107,9 @@ function updateCamera(dt) {
 /* ---------------- игрок ---------------- */
 function spawnPlayer() {
   if (player) scene.remove(player.group);
-  const ch = makeCharacter(S.role === 'cop' ? 'cop' : S.mask ? 'criminal' : 'civilian');
+  const ch = makeCharacter(S.role === 'cop' ? 'cop' : S.mask ? 'criminal' : 'civilian', { look: true });
   if (ch.setMask) ch.setMask(S.mask);
+  if (S.role === 'civilian') applyLook(ch.model);
   const spawn = S.role === 'cop' ? { x: -120, z: 68 } : { x: 40, z: 226 };
   ch.group.position.set(spawn.x, 0, spawn.z);
   const label = makeLabel(`${S.name} · ${S.id}`);
@@ -2571,6 +2716,7 @@ function animate() {
     updatePeds(dt);
     updateTraffic(dt);
     updateDogs(dt);
+    updateBirds(dt);
     updatePeers(dt);
     updateHeat(dt);
     updatePursuit(dt);
@@ -2711,7 +2857,7 @@ function setupUi() {
 }
 
 /* ---------------- автообновление ---------------- */
-const APP_VERSION = '3.6.0';
+const APP_VERSION = '3.7.0';
 function cmpVer(a, b) {
   const pa = String(a || '0').split('.').map((n) => parseInt(n, 10) || 0);
   const pb = String(b || '0').split('.').map((n) => parseInt(n, 10) || 0);
@@ -2782,6 +2928,7 @@ setupStick();
 setupLook();
 setupKeys();
 setupUi();
+buildLookUi();
 rotateTips();
 setupOrientation();
 setupAutoUpdate();

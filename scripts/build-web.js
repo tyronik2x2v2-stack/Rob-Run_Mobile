@@ -36,7 +36,7 @@ const versionInfo = {
   version: pkg.version,
   build: Number(process.env.GITHUB_RUN_NUMBER || 0) || Date.now(),
   updated: new Date().toISOString().slice(0, 10),
-  notes: 'Vexorium RP 3.6: живой город, новые модели районов, радар с поворотом и иконками, паспорт, карточка задания.'
+  notes: 'Vexorium RP 3.7: редактор внешности персонажа, птицы над городом, пляжные ларьки и новые модели.'
 };
 fs.writeFileSync(path.join(out, 'version.json'), JSON.stringify(versionInfo, null, 2));
 console.log(`🔖 версия ${versionInfo.version} (build ${versionInfo.build})`);
