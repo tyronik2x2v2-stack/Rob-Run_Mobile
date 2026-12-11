@@ -109,6 +109,7 @@ const MODEL_LIST = {
   // люди (реальные риггованные модели с анимациями)
   'human': 'humans/Soldier.glb',
   'human-x': 'humans/Xbot.glb',
+  'human-f': 'humans/Michelle.glb',
   // здания Vexorium (набор kit-predios-brasil, CC0)
   'torre': 'city3/torre_alta.glb', 'torre2': 'city3/torre_escritorios.glb',
   'mall': 'city3/shopping.glb', 'apts': 'city3/predio_apartamentos.glb',
@@ -147,10 +148,33 @@ const MODEL_LIST = {
   'banco_praca': 'city4/banco_praca.glb', 'pare': 'city4/placa_pare.glb',
   'parquinho': 'city4/parquinho.glb', 'sem_pe': 'city4/semaforo_ped.glb',
   'barraca': 'city4/barraca.glb', 'pipoca': 'city4/pipoca.glb', 'mesa': 'city4/mesa.glb', 'carrinho': 'city4/carrinho.glb',
+  // районы и улицы (ещё наборы CC0)
+  'casa_media': 'city4/casa_media.glb', 'casa_alto': 'city4/casa_alto.glb', 'casa_encosta': 'city4/casa_encosta.glb',
+  'casa_b': 'city4/casa_b.glb', 'casa_c': 'city4/casa_c.glb', 'gem_b': 'city4/gem_b.glb',
+  'predio_prec': 'city4/predio_prec.glb', 'predio_eco': 'city4/predio_eco.glb', 'conjunto': 'city4/conjunto.glb',
+  'palafita': 'city4/palafita.glb', 'loja_simples': 'city4/loja_simples.glb', 'galeria': 'city4/galeria.glb',
+  'predio_misto': 'city4/predio_misto.glb', 'feira': 'city4/feira.glb', 'biblioteca': 'city4/biblioteca.glb',
+  'museu': 'city4/museu.glb', 'techhub': 'city4/techhub.glb', 'bombeiros_st': 'city4/bombeiros_st.glb',
+  'posto_saude': 'city4/posto_saude.glb', 'universidade': 'city4/universidade.glb', 'oficina': 'city4/oficina.glb',
+  'serraria': 'city4/serraria.glb', 'galpao': 'city4/galpao.glb', 'pavilhao': 'city4/pavilhao.glb',
+  'canteiro': 'city4/canteiro.glb', 'clube': 'city4/clube.glb', 'diversoes': 'city4/diversoes.glb',
+  // улица, мусор, природа, животные (kit-props, CC0)
+  'carcaca': 'props3/carcaca.glb', 'pneus': 'props3/pneus.glb', 'cacamba': 'props3/cacamba.glb',
+  'entulho': 'props3/entulho.glb', 'sacolixo': 'props3/sacolixo.glb', 'sofa': 'props3/sofa.glb',
+  'tambor': 'props3/tambor.glb', 'carrinho_merc': 'props3/carrinho_merc.glb', 'cone': 'props3/cone.glb',
+  'cavalete': 'props3/cavalete.glb', 'caixadagua': 'props3/caixadagua.glb', 'botijao': 'props3/botijao.glb',
+  'varal': 'props3/varal.glb', 'tanque': 'props3/tanque.glb', 'areia': 'props3/areia.glb', 'bueiro': 'props3/bueiro.glb',
+  'bananeira': 'props3/bananeira.glb', 'bambu': 'props3/bambu.glb', 'bromelia': 'props3/bromelia.glb',
+  'flores': 'props3/flores.glb', 'capim': 'props3/capim.glb', 'mato': 'props3/mato.glb',
+  'arbustos': 'props3/arbustos.glb', 'taboa': 'props3/taboa.glb',
+  'tucano': 'props3/tucano.glb', 'arara': 'props3/arara.glb', 'capivara': 'props3/capivara.glb',
+  'garca': 'props3/garca.glb', 'tartaruga': 'props3/tartaruga.glb', 'vaca': 'props3/vaca.glb',
+  'quati': 'props3/quati.glb', 'sapo': 'props3/sapo.glb', 'pescaria': 'props3/pescaria.glb', 'rede': 'props3/rede.glb',
   // живность (kit-fauna, CC0)
   'papagaio': 'fauna/papagaio.glb', 'gaviao': 'fauna/gaviao.glb', 'cardeal': 'fauna/cardeal.glb'
 };
-const BUILDING_KEYS = ['torre', 'torre2', 'apts', 'predio', 'predio2', 'sobrado', 'gem', 'casa', 'escritorio'];
+const BUILDING_KEYS = ['torre', 'torre2', 'apts', 'predio', 'predio2', 'sobrado', 'gem', 'casa', 'escritorio',
+  'casa_media', 'casa_b', 'casa_c', 'gem_b', 'predio_eco', 'loja_simples', 'galeria', 'predio_misto'];
 const CAR_KEYS = ['carro', 'taxi', 'onibus', 'police'];const modelReady = (k) => !!(MODEL[k] && MODEL[k].isObject3D);
 
 function preloadModels() {
@@ -283,7 +307,7 @@ function makeCharacter(role, opts) {
   const isCop = role === 'cop';
   const isCiv = role === 'civilian';
   const group = new THREE.Group();
-  const key = isCiv ? 'human-x' : 'human';
+  const key = isCiv ? ((opts && opts.female) ? 'human-f' : 'human-x') : 'human';
 
   if (!modelReady(key)) {
     const b = box(0.7, 1.7, 0.45, isCop ? 0x1d4ed8 : 0x1f2937);
@@ -343,7 +367,12 @@ function makeCharacter(role, opts) {
     a.reset().setEffectiveWeight(1).fadeIn(0.16).play();
     cur = a;
   };
-  play('idle'); mixer.update(0);
+  play('idle');
+  if (opts && opts.clip) {
+    const want = actions[String(opts.clip).toLowerCase()];
+    if (want) { if (cur) cur.stop(); want.reset().setEffectiveWeight(1).play(); cur = want; }
+  }
+  mixer.update(0);
 
   // мешок с добычей на спине
   const bag = new THREE.Group();
@@ -844,6 +873,15 @@ function addCarModel(key, x, z, rot) {
   return car;
 }
 
+const dancers = [];
+function spawnDancer(x, z) {
+  if (!modelReady('human-f')) return;
+  const ch = makeCharacter('civilian', { female: true, clip: 'SambaDance' });
+  ch.group.position.set(x, 0, z);
+  ch.group.rotation.y = Math.PI;
+  scene.add(ch.group);
+  dancers.push(ch);
+}
 function spawnBirds() {
   const keys = ['papagaio', 'gaviao', 'cardeal'].filter(modelReady);
   if (!keys.length) return;
@@ -918,6 +956,10 @@ function buildWorld() {
   addBuilding({ x: 200, z: 40, w: 28, d: 28, h: 19, model: 'igreja' });
   addBuilding({ x: -200, z: 200, w: 54, d: 46, h: 20, model: 'estadio', sign: 'VEXORIUM ARENA', signColor: '#fde68a' });
   addBuilding({ x: 40, z: 40, w: 16, d: 16, h: 18, model: 'monumento' });
+  addBuilding({ x: 200, z: -200, w: 46, d: 36, h: 22, model: 'universidade', sign: 'VEXORIUM UNIVERSITY', signColor: '#bfdbfe' });
+  addBuilding({ x: 120, z: -200, w: 34, d: 28, h: 14, model: 'bombeiros_st', sign: 'FIRE DEPT. 01', signColor: '#fca5a5' });
+  addBuilding({ x: -200, z: -200, w: 34, d: 28, h: 11, model: 'posto_saude', sign: 'CLINIC', signColor: '#bbf7d0' });
+
 
   // парк
   addModelMesh('praca2', -40, 120, 10, 0);
@@ -931,7 +973,7 @@ function buildWorld() {
 
   // ================= жилые кварталы и офисы =================
   const used = new Set(['-40,-40', '120,-120', '-120,-120', '120,120', '200,120', '200,-120', '-200,120', '120,40', '-120,40', '40,200', '-40,120',
-    '-200,-40', '40,-200', '200,40', '-200,200', '40,40']);
+    '-200,-40', '40,-200', '200,40', '-200,200', '40,40', '200,-200', '120,-200', '-120,-200']);
   for (const cx of BLOCK_C) {
     for (const cz of BLOCK_C) {
       if (used.has(cx + ',' + cz)) continue;
@@ -942,19 +984,19 @@ function buildWorld() {
       for (const [bx, bz] of spots) {
         let model, w, d, h;
         if (industrial) {
-          model = pick(['fabrica', 'galpao', 'deposito', 'pesquisa']);
+          model = pick(['fabrica', 'galpao', 'deposito', 'pesquisa', 'oficina', 'serraria', 'pavilhao', 'canteiro']);
           w = two ? 19 : 34; d = two ? 19 : 28; h = rand(12, 26);
         } else if (dist <= 40) {
-          model = pick(['torre', 'torre2', 'bank3', 'hotel3', 'mall', 'apts']);
+          model = pick(['torre', 'torre2', 'bank3', 'hotel3', 'mall', 'apts', 'predio_misto', 'galeria', 'techhub']);
           w = two ? 19 : 26; d = two ? 19 : 24; h = rand(42, 72);
         } else if (dist <= 120) {
-          model = pick(['torre2', 'apts', 'predio', 'predio2', 'escritorio', 'hotel3']);
+          model = pick(['torre2', 'apts', 'predio', 'predio2', 'escritorio', 'hotel3', 'predio_eco', 'conjunto', 'biblioteca', 'museu']);
           w = two ? 18 : 26; d = two ? 18 : 24; h = rand(24, 46);
         } else if (dist <= 200) {
-          model = pick(['mercado', 'loja', 'restaurante', 'padaria', 'sobrado', 'escritorio']);
+          model = pick(['mercado', 'loja', 'restaurante', 'padaria', 'sobrado', 'escritorio', 'loja_simples', 'casa_media', 'galeria', 'posto_saude']);
           w = two ? 17 : 26; d = two ? 17 : 22; h = rand(10, 20);
         } else {
-          model = pick(['casa', 'gem', 'sobrado', 'padaria']);
+          model = pick(['casa', 'gem', 'sobrado', 'padaria', 'casa_b', 'casa_c', 'gem_b', 'casa_media', 'casa_encosta', 'palafita', 'casa_alto']);
           w = two ? 17 : 24; d = two ? 17 : 22; h = rand(6, 12);
         }
         addBuilding({ x: bx, z: bz, w, d, h, model });
@@ -1018,6 +1060,25 @@ function buildWorld() {
   }
   spawnDogs();
   spawnBirds();
+
+  // промзона: мусор, разбитые машины, стройматериалы
+  const junk = ['carcaca', 'pneus', 'cacamba', 'entulho', 'tambor', 'sacolixo', 'sofa', 'carrinho_merc'];
+  for (let i = 0; i < 26; i++) addProp(pick(junk), rand(105, 240), rand(100, 240), rand(1.4, 3.0), rand(0, TAU));
+  // улица: конусы, кабели, бочки, брезент
+  for (let i = 0; i < 30; i++) addProp(pick(['cone', 'cavalete', 'bueiro', 'caixadagua', 'botijao', 'varal', 'tanque']),
+    rand(-230, 230), rand(-230, 232), rand(1.3, 2.6), rand(0, TAU));
+  // зелень и цветы
+  for (let i = 0; i < 34; i++) addProp(pick(['flores', 'capim', 'arbustos', 'bromelia', 'mato']),
+    rand(-235, 235), rand(-235, 238), rand(0.8, 2.2), rand(0, TAU));
+  // пляж: банановые пальмы, бамбук, камыш
+  for (let i = 0; i < 16; i++) addProp(pick(['bananeira', 'bambu', 'taboa']), rand(-228, 228), rand(248, 300), rand(3, 6), rand(0, TAU));
+  addProp('pescaria', -72, 296, 1.6, 0.4);
+  addProp('rede', 44, 286, 1.4, 0);
+  addProp('areia', 112, 258, 1.6, 0);
+  // животные: у воды и на окраинах
+  for (let i = 0; i < 8; i++) addProp(pick(['capivara', 'garca', 'tartaruga']), rand(-200, 200), rand(252, 302), rand(0.7, 1.4), rand(0, TAU));
+  for (let i = 0; i < 6; i++) addProp(pick(['vaca', 'quati']), rand(-240, 240), rand(-262, -232), rand(1.2, 2), rand(0, TAU));
+  addProp('feira', -96, 214, 5.2, Math.PI / 2);
   addProp('barraca', -60, 262, 3.2);
   addProp('barraca', 88, 268, 3.2);
   addProp('pipoca', -96, 250, 1.7);
@@ -1031,6 +1092,8 @@ function buildWorld() {
   addModelMesh('canoa', 26, 296, 1.2, -0.4);
   addModelMesh('porto', 205, 236, 1.3, Math.PI);
   addModelMesh('ponte', 140, 292, 16, Math.PI / 2);
+  addModelMesh('clube', -150, 268, 12, Math.PI);
+  for (let i = 0; i < 3; i++) spawnDancer(-150 + (i - 1) * 7, 252 + (i % 2) * 3);
   addModelMesh('aeroporto', -290, -290, 14, Math.PI / 4);
   for (let x = -230; x <= 230; x += 28) {
     if (Math.abs(x) < 14) continue;
@@ -2717,6 +2780,7 @@ function animate() {
     updateTraffic(dt);
     updateDogs(dt);
     updateBirds(dt);
+    for (const d of dancers) d.update(dt);
     updatePeers(dt);
     updateHeat(dt);
     updatePursuit(dt);
@@ -2857,7 +2921,7 @@ function setupUi() {
 }
 
 /* ---------------- автообновление ---------------- */
-const APP_VERSION = '3.7.0';
+const APP_VERSION = '3.8.0';
 function cmpVer(a, b) {
   const pa = String(a || '0').split('.').map((n) => parseInt(n, 10) || 0);
   const pb = String(b || '0').split('.').map((n) => parseInt(n, 10) || 0);
