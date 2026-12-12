@@ -1,6 +1,6 @@
 {
   "name": "vexorium-rp",
-  "version": "3.8.0",
+  "version": "4.0.0",
   "description": "Vexorium RP — мобильная GTA-песочница: большой город, машины, полиция, работа, банк, уровни и чат",
   "main": "server.js",
   "scripts": {

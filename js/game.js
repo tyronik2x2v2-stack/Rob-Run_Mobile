@@ -1124,6 +1124,7 @@ function buildWorld() {
   spawnTraffic();
   spawnPeds();
   addSign(40, 238, 18, 11, 'VEXORIUM BEACH', '#7dd3fc');
+  buildArena();
 
   const fence = addCarModel('caminhao', 9, 60, 0.35);
   fence.locked = true; fence.occupied = true;
@@ -1480,6 +1481,7 @@ function reload() {
 }
 
 function playerShoot() {
+  if (S.arena) return arenaShoot();
   if (!S.running || S.paused || S.over || !player) return;
   if (now() < S.jailUntil) return;
   if (S.role === 'civilian') return toast('Сначала надень маску или заступи на службу');
@@ -2177,6 +2179,291 @@ function togglePause(force) {
   if (S.paused) drawBigMap();
 }
 
+
+/* ================= АРЕНА: режим перестрелки ================= */
+const ARENA_C = { x: 0, z: -390 };
+const ARENA_WEAPONS = {
+  pistol: { name: 'Пистолет', dmg: 34, cd: 320, mag: 12, price: 0 },
+  smg: { name: 'ПП «Вектор»', dmg: 22, cd: 105, mag: 30, price: 1250 },
+  shotgun: { name: 'Дробовик', dmg: 95, cd: 780, mag: 6, price: 2000 },
+  rifle: { name: 'Автомат «Векс»', dmg: 40, cd: 135, mag: 30, price: 2700 }
+};
+const BUY_ITEMS = [
+  { id: 'pistol', label: 'Пистолет', note: 'базовый', price: 0, kind: 'weapon' },
+  { id: 'smg', label: 'ПП «Вектор»', note: 'скорострельный', price: 1250, kind: 'weapon' },
+  { id: 'shotgun', label: 'Дробовик', note: 'вблизи', price: 2000, kind: 'weapon' },
+  { id: 'rifle', label: 'Автомат «Векс»', note: 'урон 40', price: 2700, kind: 'weapon' },
+  { id: 'armor', label: 'Броня', note: 'гасит половину урона', price: 650, kind: 'armor' },
+  { id: 'ammo', label: 'Патроны', note: 'полный магазин', price: 100, kind: 'ammo' }
+];
+const ARENA = {
+  on: false, phase: 'idle', round: 0, you: 0, bots: 0, money: 800,
+  kills: 0, deaths: 0, weapon: 'pistol', armor: 0, tEnd: 0
+};
+const arenaBots = [];
+
+function buildArena() {
+  const cx = ARENA_C.x, cz = ARENA_C.z;
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(84, 0.4, 64), mat(0x7d848e));
+  floor.position.set(cx, -0.12, cz); floor.receiveShadow = true; scene.add(floor);
+  const wall = (x, z, w, d, h, c) => {
+    const m = box(w, h, d, c || 0x6b7280);
+    m.position.set(x, h / 2, z); scene.add(m);
+    solids.push({ x, z, w, d });
+  };
+  wall(cx, cz - 32, 84, 2, 7, 0x59616d);
+  wall(cx, cz + 32, 84, 2, 7, 0x59616d);
+  wall(cx - 42, cz, 2, 64, 7, 0x59616d);
+  wall(cx + 42, cz, 2, 64, 7, 0x59616d);
+  const crates = [[-26, -14, 4, 4], [-18, -14, 4, 4], [-26, -20, 4, 4], [22, -12, 6, 3], [26, 2, 3, 8],
+    [-8, 6, 6, 2], [-2, 6, 6, 2], [10, -26, 8, 3], [-30, 10, 3, 10], [16, 18, 10, 3], [0, -6, 8, 2]];
+  for (const [dx, dz, w, d] of crates) wall(cx + dx, cz + dz, w, d, 2.6, 0x8a6a45);
+  wall(cx - 14, cz + 20, 10, 4, 3.2, 0x2f6f6a);
+  wall(cx + 24, cz + 22, 4, 10, 3.2, 0x8a3f3f);
+  wall(cx - 34, cz - 24, 3, 3, 4.2, 0x3f4a58);
+
+  const site = new THREE.Mesh(new THREE.RingGeometry(4.6, 5.6, 32),
+    new THREE.MeshBasicMaterial({ color: 0xff5c5c, transparent: true, opacity: 0.5, side: THREE.DoubleSide }));
+  site.rotation.x = -Math.PI / 2; site.position.set(cx, 0.12, cz - 18); scene.add(site);
+
+  for (const [lx, lz] of [[-30, -26], [30, -26], [-30, 26], [30, 26]]) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 8, 6), mat(0x3a4250));
+    pole.position.set(cx + lx, 4, cz + lz); scene.add(pole);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff3c4 }));
+    lamp.position.set(cx + lx, 8.1, cz + lz); scene.add(lamp);
+  }
+}
+
+function arenaClearBots() {
+  for (const b of arenaBots) { if (b.group) scene.remove(b.group); }
+  arenaBots.length = 0;
+}
+function spawnArenaBot(x, z) {
+  const ch = makeCharacter('criminal');
+  ch.group.position.set(x, 0, z);
+  scene.add(ch.group);
+  ch.play('idle');
+  const b = { group: ch.group, rig: ch, x, z, hp: 100, dead: false, cd: now() + rand(600, 1600), strafe: Math.random() < 0.5 ? -1 : 1, strafeT: 0 };
+  arenaBots.push(b);
+  return b;
+}
+function arenaSetup() {
+  S.arena = true;
+  document.body.classList.add('arena');
+  ARENA.on = true; ARENA.phase = 'buy'; ARENA.round = 0;
+  ARENA.you = 0; ARENA.bots = 0; ARENA.money = 800;
+  ARENA.kills = 0; ARENA.deaths = 0; ARENA.weapon = 'pistol'; ARENA.armor = 0;
+  S.role = 'criminal'; S.mask = false; S.stars = 0; S.heat = 0;
+  arenaClearBots();
+  const ov = $('arenaOv'); if (ov) ov.classList.add('hidden');
+  const ah = $('arenaHud'); if (ah) ah.classList.remove('hidden');
+  arenaNewRound();
+}
+function arenaNewRound() {
+  ARENA.round += 1;
+  ARENA.phase = 'buy';
+  ARENA.tEnd = now() + 12000;
+  arenaClearBots();
+  if (player) {
+    player.group.position.set(ARENA_C.x, 0, ARENA_C.z + 26);
+    player.x = ARENA_C.x; player.z = ARENA_C.z + 26;
+    camYaw = 0;
+  }
+  S.hp = 100; S.reloading = false; S.ammo = ARENA_WEAPONS[ARENA.weapon].mag;
+  showBuy();
+  updateArenaHud();
+}
+function arenaBeginLive() {
+  if (ARENA.phase !== 'buy') return;
+  ARENA.phase = 'live';
+  ARENA.tEnd = now() + 100000;
+  hideBuy();
+  for (let i = 0; i < 4; i++) spawnArenaBot(ARENA_C.x + rand(-24, 24), ARENA_C.z - rand(14, 28));
+  beep(700, 0.1, 'triangle', 0.05);
+  toast('Раунд ' + ARENA.round + ' — в бой!', 1500);
+  updateArenaHud();
+}
+function updateArenaBots(dt) {
+  const p = player.group.position;
+  for (const b of arenaBots) {
+    if (b.dead) continue;
+    const dx = p.x - b.x, dz = p.z - b.z;
+    const d = Math.hypot(dx, dz) || 1;
+    b.strafeT -= dt;
+    if (b.strafeT <= 0) { b.strafeT = rand(0.8, 2.0); b.strafe = Math.random() < 0.5 ? -1 : 1; }
+    let mx, mz;
+    if (d > 13) { mx = dx / d; mz = dz / d; }
+    else { mx = (-dz / d) * b.strafe; mz = (dx / d) * b.strafe; }
+    moveBot(b, mx, mz, d > 13 ? 5.2 : 3.0, dt);
+    b.rig.play(d > 13 ? 'walk' : 'idle');
+    if (d < 42 && now() > b.cd) {
+      b.cd = now() + rand(700, 1500);
+      muzzleFlash(b.x + Math.sin(b.rot) * 0.7, 1.3, b.z + Math.cos(b.rot) * 0.7);
+      beep(170 + rand(-15, 15), 0.05, 'square', 0.03);
+      if (Math.random() < 0.7) arenaDamagePlayer(rand(5, 13) * (d < 12 ? 1.3 : 1));
+    }
+  }
+}
+function arenaDamagePlayer(dmg) {
+  let left = dmg;
+  if (ARENA.armor > 0) { const abs = Math.min(ARENA.armor, left * 0.5); ARENA.armor -= abs; left -= abs; }
+  S.hp = Math.max(0, S.hp - left);
+  S.hurtT = now() + 700;
+  updateArenaHud();
+  if (S.hp <= 0) arenaLoseRound('тебя убили');
+}
+function arenaKill(b) {
+  b.dead = true;
+  b.group.visible = false;
+  ARENA.kills += 1;
+  ARENA.money += 300;
+  beep(320, 0.1, 'square', 0.05);
+  toast('+$300 · фраг (' + ARENA.kills + ')', 900);
+  updateArenaHud();
+  if (arenaBots.every((x) => x.dead)) arenaWinRound();
+}
+function arenaWinRound() {
+  if (ARENA.phase !== 'live') return;
+  ARENA.phase = 'roundEnd';
+  ARENA.you += 1; ARENA.money += 3250;
+  toast('Раунд выигран · +$3250', 1600);
+  beep(880, 0.16, 'triangle', 0.06);
+  updateArenaHud();
+  setTimeout(arenaNextRound, 2200);
+}
+function arenaLoseRound(reason) {
+  if (ARENA.phase !== 'live') return;
+  ARENA.phase = 'roundEnd';
+  ARENA.bots += 1; ARENA.deaths += 1; ARENA.money += 1400;
+  toast('Раунд проигран: ' + reason + ' · +$1400', 1800);
+  beep(240, 0.2, 'sawtooth', 0.05);
+  updateArenaHud();
+  setTimeout(arenaNextRound, 2200);
+}
+function arenaNextRound() {
+  if (!ARENA.on) return;
+  if (ARENA.you >= 5 || ARENA.bots >= 5) return arenaFinish();
+  arenaNewRound();
+}
+function arenaFinish() {
+  ARENA.phase = 'over';
+  arenaClearBots();
+  hideBuy();
+  const win = ARENA.you > ARENA.bots;
+  const t = $('arenaTitle'), sub = $('arenaSub');
+  if (t) t.textContent = win ? '🏆 Победа!' : '💀 Поражение';
+  if (sub) sub.textContent = 'Счёт ' + ARENA.you + ' : ' + ARENA.bots + ' · раундов ' + ARENA.round;
+  const k = $('arenaKills'), dd = $('arenaDeaths'), sc = $('arenaScore');
+  if (k) k.textContent = String(ARENA.kills);
+  if (dd) dd.textContent = String(ARENA.deaths);
+  if (sc) sc.textContent = String(ARENA.you);
+  const ov = $('arenaOv'); if (ov) ov.classList.remove('hidden');
+  stopAllLoops(); siren(false);
+}
+function exitArena() {
+  ARENA.on = false; ARENA.phase = 'idle';
+  S.arena = false;
+  document.body.classList.remove('arena');
+  const ah = $('arenaHud'); if (ah) ah.classList.add('hidden');
+  const ov = $('arenaOv'); if (ov) ov.classList.add('hidden');
+  hideBuy();
+  arenaClearBots();
+  ARENA.you = 0; ARENA.bots = 0; ARENA.round = 0;
+}
+function renderBuy() {
+  const grid = $('buyGrid');
+  const bm = $('buyMoney');
+  if (bm) bm.textContent = money(ARENA.money);
+  if (!grid) return;
+  grid.innerHTML = BUY_ITEMS.map((it) => {
+    const on = it.kind === 'weapon' && ARENA.weapon === it.id ? ' on' : '';
+    return '<button class="buyItem' + on + '" data-buy="' + it.id + '"><b>' + it.label + '</b><span>' + it.note +
+      '</span><i>' + (it.price ? money(it.price) : 'бесплатно') + '</i></button>';
+  }).join('');
+  grid.querySelectorAll('[data-buy]').forEach((btn) => { btn.onclick = () => buyItem(btn.dataset.buy); });
+}
+function buyItem(id) {
+  if (ARENA.phase !== 'buy') return;
+  const it = BUY_ITEMS.find((x) => x.id === id);
+  if (!it) return;
+  if (it.price > ARENA.money) return toast('Не хватает денег');
+  ARENA.money -= it.price;
+  if (it.kind === 'weapon') { ARENA.weapon = id; S.ammo = ARENA_WEAPONS[id].mag; }
+  else if (it.kind === 'armor') ARENA.armor = 100;
+  else if (it.kind === 'ammo') S.ammo = ARENA_WEAPONS[ARENA.weapon].mag;
+  beep(720, 0.06, 'triangle', 0.04);
+  renderBuy();
+  updateArenaHud();
+}
+function showBuy() {
+  renderBuy();
+  const el = $('buyOv'); if (el) el.classList.remove('hidden');
+}
+function hideBuy() {
+  const el = $('buyOv'); if (el) el.classList.add('hidden');
+}
+function updateArenaHud() {
+  const set = (id, v) => { const el = $(id); if (el) el.textContent = v; };
+  set('ahScore', ARENA.you + ' : ' + ARENA.bots);
+  set('ahRound', 'РАУНД ' + Math.max(1, ARENA.round));
+  set('ahMoney', money(ARENA.money));
+  set('ahWeapon', ARENA_WEAPONS[ARENA.weapon].name + (ARENA.armor > 0 ? ' · 🛡' : ''));
+  const alive = arenaBots.filter((b) => !b.dead).length;
+  set('ahAlive', 'враги: ' + alive);
+  const t = Math.max(0, ARENA.tEnd - now());
+  set('ahTimer', Math.floor(t / 60000) + ':' + String(Math.floor((t % 60000) / 1000)).padStart(2, '0'));
+}
+function updateArena(dt) {
+  if (!ARENA.on) return;
+  if (ARENA.phase === 'buy') {
+    if (now() >= ARENA.tEnd) arenaBeginLive();
+  } else if (ARENA.phase === 'live') {
+    updateArenaBots(dt);
+    if (now() >= ARENA.tEnd) arenaLoseRound('время вышло');
+  }
+  updateArenaHud();
+}
+function arenaShoot() {
+  if (!S.running || S.paused || !player) return;
+  const W = ARENA_WEAPONS[ARENA.weapon];
+  if (now() < S.shootCd) return;
+  if (S.ammo <= 0) return arenaReload();
+  S.ammo -= 1;
+  S.shootCd = now() + W.cd;
+  snd('gun', 0.6, rand(0.95, 1.08));
+  const fwd = { x: -Math.sin(camYaw), z: -Math.cos(camYaw) };
+  const px = player.group.position.x, pz = player.group.position.z;
+  player.group.rotation.y = Math.atan2(fwd.x, fwd.z);
+  muzzleFlash(px + fwd.x * 0.9, 1.35, pz + fwd.z * 0.9);
+  let best = null, bd = 1e9;
+  for (const b of arenaBots) {
+    if (b.dead) continue;
+    const dx = b.x - px, dz = b.z - pz;
+    const d = Math.hypot(dx, dz);
+    if (d > 48 || d < 0.2) continue;
+    const dot = (dx / d) * fwd.x + (dz / d) * fwd.z;
+    if (dot < (ARENA.weapon === 'shotgun' ? 0.7 : 0.86)) continue;
+    if (d < bd) { bd = d; best = b; }
+  }
+  if (best) {
+    const cross = $('crosshair');
+    if (cross) { cross.classList.add('hit'); setTimeout(() => cross.classList.remove('hit'), 120); }
+    best.hp -= W.dmg;
+    bloodPuff(best.x, best.z);
+    if (best.hp <= 0) arenaKill(best);
+  }
+  updateArenaHud();
+  if (S.ammo <= 0) arenaReload();
+}
+function arenaReload() {
+  if (S.reloading) return;
+  S.reloading = true;
+  toast('Перезарядка…', 900);
+  snd('door', 0.25, 1.6);
+  const ms = ARENA.weapon === 'shotgun' ? 1600 : 1000;
+  setTimeout(() => { S.ammo = ARENA_WEAPONS[ARENA.weapon].mag; S.reloading = false; updateArenaHud(); }, ms);
+}
+
 /* ---------------- HUD ---------------- */
 let hudT = 0;
 function updateHud() {
@@ -2774,6 +3061,8 @@ function animate() {
   if (S.running && !S.paused && !S.over) {
     updatePlayer(dt);
     if (player) { player.x = player.group.position.x; player.z = player.group.position.z; }
+    if (S.arena) { updateArena(dt); }
+    else {
     updateCops(dt);
     updateRobbers(dt);
     updatePeds(dt);
@@ -2786,12 +3075,13 @@ function animate() {
     updatePursuit(dt);
     updateInteraction(dt);
     updateJob();
+    }
     updateCamera(dt);
     hudT += dt;
     if (hudT > 0.1) { hudT = 0; updateHud(); }
     drawMinimap();
     drawCompass();
-    if (now() > S.raidEnds) endGame();
+    if (!S.arena && now() > S.raidEnds) endGame();
   } else if (S.mode === 'menu' && player) {
     // медленный облёт города в меню
     camYaw += dt * 0.12;
@@ -2904,6 +3194,20 @@ function setupUi() {
   $('pauseBtn').onclick = () => togglePause();
   $('btnResume').onclick = () => togglePause(false);
   $('btnQuit').onclick = () => toMenu();
+  if ($('btnArena')) $('btnArena').onclick = () => {
+    S.name = ($('nameIn').value || 'Игрок').slice(0, 14);
+    S.online = false;
+    startGame('solo');
+    arenaSetup();
+  };
+  if ($('buyReady')) $('buyReady').onclick = () => arenaBeginLive();
+  if ($('arenaAgain')) $('arenaAgain').onclick = () => {
+    exitArena();
+    startGame('solo');
+    arenaSetup();
+  };
+  if ($('arenaCity')) $('arenaCity').onclick = () => { exitArena(); startGame('solo'); };
+  if ($('arenaMenu')) $('arenaMenu').onclick = () => { exitArena(); toMenu(); };
   $('btnAgain').onclick = () => startGame(S.online ? 'online' : 'solo');
   $('btnMenu').onclick = () => toMenu();
 
@@ -2921,7 +3225,7 @@ function setupUi() {
 }
 
 /* ---------------- автообновление ---------------- */
-const APP_VERSION = '3.8.0';
+const APP_VERSION = '4.0.0';
 function cmpVer(a, b) {
   const pa = String(a || '0').split('.').map((n) => parseInt(n, 10) || 0);
   const pb = String(b || '0').split('.').map((n) => parseInt(n, 10) || 0);
