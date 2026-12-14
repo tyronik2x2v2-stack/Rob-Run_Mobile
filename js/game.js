@@ -34,8 +34,10 @@ const S = {
   action: 0, actionTarget: null,
   sound: true, unread: 0,
   myId: null, ws: null, wsOk: false,
-  lastPosSent: 0, dead: false
+  lastPosSent: 0, dead: false,
+  skin: { cop: 0, robber: 0 }
 };
+try { Object.assign(S.skin, JSON.parse(localStorage.getItem('ld_skin') || '{}')); } catch (e) {}
 
 /* ---------- Звук ---------- */
 let AC = null;
@@ -94,6 +96,9 @@ const MODEL_LIST = {
   'char-a': 'characters/char-a.glb', 'char-b': 'characters/char-b.glb',
   'char-c': 'characters/char-c.glb', 'char-d': 'characters/char-d.glb',
   'char-e': 'characters/char-e.glb',
+  // люди: полиция и грабители (Quaternius Ultimate Modular Men, CC0, 24 анимации)
+  'p-swat': 'people/swat.glb', 'p-casual': 'people/casual.glb',
+  'p-hoodie': 'people/hoodie.glb', 'p-punk': 'people/punk.glb',
   'building-small-a': 'city/building-small-a.glb', 'building-small-b': 'city/building-small-b.glb',
   'building-small-c': 'city/building-small-c.glb', 'building-small-d': 'city/building-small-d.glb',
   'building-garage': 'city/building-garage.glb',
@@ -236,26 +241,71 @@ function makeBoxCharacter(role, accent) {
 }
 
 /* ---------- Персонаж ---------- */
-function makeCharacter(role, accent) {
+// Варианты внешности: модель + перекраска материалов
+const PEOPLE = {
+  cop: [
+    { key: 'p-swat', name: 'Спецназ' },
+    { key: 'p-casual', name: 'Патрульный', recolor: { White: 0x1e3a8a, LightBlue: 0x111827, Red_Dark: 0x1e3a8a, LightBrown: 0x0f172a, Hair: 0x1f2937 } }
+  ],
+  robber: [
+    { key: 'p-hoodie', name: 'Худи', recolor: { Purple: 0x1f2937, White: 0x111827, LightBlue: 0x374151 } },
+    { key: 'p-punk', name: 'Панк' },
+    { key: 'p-hoodie', name: 'Худи-красный', recolor: { Purple: 0x7f1d1d, LightBlue: 0x1f2937 } }
+  ]
+};
+// названия анимаций игры → клипы модели
+const CLIP_ALIAS = {
+  idle: ['Idle', 'Idle_Neutral', 'idle'],
+  walk: ['Walk', 'walk'],
+  sprint: ['Run', 'sprint'],
+  'pick-up': ['Interact', 'pick-up'],
+  'attack-melee-right': ['Punch_Right', 'attack-melee-right'],
+  'idle-gun': ['Idle_Gun'],
+  death: ['Death', 'die'],
+  wave: ['Wave']
+};
+
+function makeCharacter(role, accent, variant) {
+  const list = (PEOPLE[role === 'cop' ? 'cop' : 'robber']).filter((v) => modelReady(v.key));
+  if (list.length && THREE.SkeletonUtils) {
+    const v = variant != null ? list[variant % list.length] : pick(list);
+    const ch = makePersonCharacter(role, accent, v);
+    if (ch) return ch;
+  }
   if (!modelReady('char-a') && !modelReady('char-b')) return makeBoxCharacter(role, accent);
   return makeGLCharacter(role, accent) || makeBoxCharacter(role, accent);
 }
 
-function makeGLCharacter(role, accent) {
-  const isCop = role === 'cop';
-  const variants = (isCop ? ['char-a', 'char-c', 'char-e'] : ['char-b', 'char-d']).filter(modelReady);
-  const key = variants.length ? pick(variants) : null;
-  if (!key) return null;
+function addBagAndRing(group, accent, bagY, bagZ) {
+  const bag = new THREE.Group();
+  const bagBody = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 10), mat(0xd9a400));
+  bagBody.scale.set(1, 0.85, 0.8);
+  bagBody.castShadow = true; bag.add(bagBody);
+  const knot = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.1, 0.16, 8), mat(0xb08900));
+  knot.position.y = 0.28; bag.add(knot);
+  const tag = makeLabel('$', '#14532d');
+  tag.scale.set(0.42, 0.42, 1); tag.position.set(0, 0, 0.27); bag.add(tag);
+  bag.position.set(0, bagY, bagZ); bag.visible = false; group.add(bag);
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.55, 0.74, 28),
+    new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.8, side: THREE.DoubleSide })
+  );
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; group.add(ring);
+  return { bag, ring };
+}
 
+function makePersonCharacter(role, accent, v) {
+  const isCop = role === 'cop';
   const group = new THREE.Group();
-  const rig = MODEL[key].clone(true);
-  const tint = new THREE.Color(isCop ? 0x5b8cff : 0xd9534f);
+  const rig = THREE.SkeletonUtils.clone(MODEL[v.key]);
   rig.traverse((o) => {
     if (!o.isMesh || !o.material) return;
+    o.castShadow = true; o.frustumCulled = false;
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     const cloned = mats.map((m) => {
       const c = m.clone();
-      if (c.color) c.color.lerp(tint, isCop ? 0.35 : 0.28);
+      if (v.recolor && v.recolor[m.name] != null && c.color) c.color.setHex(v.recolor[m.name]);
+      if (c.metalness != null) { c.metalness = 0; c.roughness = 0.85; }
       return c;
     });
     o.material = Array.isArray(o.material) ? cloned : cloned[0];
@@ -263,40 +313,90 @@ function makeGLCharacter(role, accent) {
   rig.updateMatrixWorld(true);
   const bb = new THREE.Box3().setFromObject(rig);
   const size = new THREE.Vector3(); bb.getSize(size);
-  const k = 2.05 / Math.max(0.001, size.y);
+  const k = 2.15 / Math.max(0.001, size.y);
   rig.scale.setScalar(k);
   rig.position.y = -bb.min.y * k;
   group.add(rig);
 
-  // оружие в правой руке
-  const arm = rig.getObjectByName('arm-right');
+  // оружие в правой руке: у копа пистолет, у грабителя нож
+  const hand = rig.getObjectByName('WristR') || rig.getObjectByName('Wrist.R');
   const wkey = isCop ? 'pistol' : 'knife';
-  if (arm && modelReady(wkey)) {
+  if (hand && modelReady(wkey)) {
     const w = MODEL[wkey].clone(true);
     const wb = new THREE.Box3().setFromObject(w);
     const ws = new THREE.Vector3(); wb.getSize(ws);
     const len = Math.max(ws.x, ws.y, ws.z) || 1;
-    w.scale.setScalar((isCop ? 1.15 : 1.5) / len);
-    w.position.set(0, -1.05, 0.15);
-    if (!isCop) w.rotation.set(Math.PI / 2, 0, 0.5);
-    arm.add(w);
+    const handScale = new THREE.Vector3(); hand.getWorldScale(handScale);
+    w.scale.setScalar((isCop ? 0.42 : 0.5) / len / Math.max(0.0001, handScale.x));
+    w.rotation.set(0, Math.PI / 2, -Math.PI / 2);
+    hand.add(w);
   }
 
-  // сумка с деньгами
-  const bag = new THREE.Group();
-  const bagBody = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8), mat(0xd9a400));
-  bagBody.castShadow = true; bag.add(bagBody);
-  const bagTag = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.03), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-  bagTag.position.set(0, 0.04, 0.24); bag.add(bagTag);
-  bag.position.set(0, 1.05, -0.34); bag.visible = false; group.add(bag);
+  // у копа — фуражка поверх головы патрульного, у грабителя — маска-повязка
+  const head = rig.getObjectByName('Head');
+  if (head) {
+    const hs = new THREE.Vector3(); head.getWorldScale(hs);
+    const inv = 1 / Math.max(0.0001, hs.x);
+    if (isCop && v.key === 'p-casual') {
+      const cap = new THREE.Group();
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.18, 0.12, 16), mat(0x1e3a8a));
+      crown.position.y = 0.06; cap.add(crown);
+      const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.02, 16, 1, false, -Math.PI / 2, Math.PI), mat(0x0f172a));
+      visor.position.set(0, 0, 0.05); cap.add(visor);
+      const badge = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.01), mat(0xfacc15, { emissive: 0x5a4300 }));
+      badge.position.set(0, 0.07, 0.19); cap.add(badge);
+      cap.scale.setScalar(inv * 1.15);
+      cap.position.y = 0.28 * inv;
+      head.add(cap);
+    }
+  }
 
-  // кольцо роли
-  const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.55, 0.74, 24),
-    new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.8, side: THREE.DoubleSide })
-  );
-  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; group.add(ring);
+  const { bag, ring } = addBagAndRing(group, accent, 1.25, -0.36);
 
+  const mixer = new THREE.AnimationMixer(rig);
+  const raw = {};
+  (CLIPS[v.key] || []).forEach((clip) => { raw[clip.name.split('|').pop()] = clip; });
+  const actions = {};
+  Object.keys(CLIP_ALIAS).forEach((name) => {
+    const clipName = CLIP_ALIAS[name].find((n) => raw[n]);
+    if (!clipName) return;
+    const a = mixer.clipAction(raw[clipName]);
+    a.setLoop(THREE.LoopRepeat, Infinity);
+    actions[name] = a;
+  });
+  let cur = null;
+  const play = (name) => {
+    if (name === 'idle' && isCop && actions['idle-gun']) name = 'idle-gun';
+    const a = actions[name];
+    if (!a || cur === name) return;
+    if (cur && actions[cur]) actions[cur].fadeOut(0.16);
+    a.reset().setEffectiveWeight(1).fadeIn(0.16).play();
+    cur = name;
+  };
+  play('idle');
+  mixer.update(Math.random());
+
+  return {
+    group, parts: { bag, ring }, phase: 0, gl: true, mixer, actions, play, variant: v.name,
+    update: (dt) => mixer.update(dt)
+  };
+}
+
+function makeGLCharacter(role, accent) {
+  const isCop = role === 'cop';
+  const variants = (isCop ? ['char-a', 'char-c', 'char-e'] : ['char-b', 'char-d']).filter(modelReady);
+  const key = variants.length ? pick(variants) : null;
+  if (!key) return null;
+  const group = new THREE.Group();
+  const rig = THREE.SkeletonUtils ? THREE.SkeletonUtils.clone(MODEL[key]) : MODEL[key].clone(true);
+  rig.updateMatrixWorld(true);
+  const bb = new THREE.Box3().setFromObject(rig);
+  const size = new THREE.Vector3(); bb.getSize(size);
+  const k = 2.05 / Math.max(0.001, size.y);
+  rig.scale.setScalar(k);
+  rig.position.y = -bb.min.y * k;
+  group.add(rig);
+  const { bag, ring } = addBagAndRing(group, accent, 1.05, -0.34);
   const mixer = new THREE.AnimationMixer(rig);
   const actions = {};
   (CLIPS[key] || []).forEach((clip) => {
@@ -314,11 +414,7 @@ function makeGLCharacter(role, accent) {
   };
   play('idle');
   mixer.update(0);
-
-  return {
-    group, parts: { bag, ring }, phase: 0, gl: true, mixer, actions, play,
-    update: (dt) => mixer.update(dt)
-  };
+  return { group, parts: { bag, ring }, phase: 0, gl: true, mixer, actions, play, update: (dt) => mixer.update(dt) };
 }
 
 /* ---------- Подпись с ником ---------- */
@@ -843,7 +939,7 @@ function moveEntity(e, dx, dz, r = 0.7) {
 /* ---------- Игрок ---------- */
 function spawnPlayer() {
   const isCop = S.role === 'cop';
-  const obj = makeCharacter(S.role, S.color);
+  const obj = makeCharacter(S.role, S.color, S.skin[S.role === 'cop' ? 'cop' : 'robber']);
   const spawn = findFree((isCop ? 31 : -23) + rand(-4, 4), (isCop ? -20 : -15) + rand(-3, 3));
   obj.group.position.set(spawn.x, 0, spawn.z);
   scene.add(obj.group);
@@ -1371,6 +1467,7 @@ function applyAccount() {
   const st = ACC.stats;
   $('accStats').textContent = st ? ('💰 ' + money(st.cash) + ' · 🚔 ' + st.arrests + ' · 🏆 ' + st.wins + ' побед') : 'онлайн-аккаунт';
   $('btnSolo').classList.toggle('hidden', !ACC.owner);
+  updateMenuHeader();
 }
 function showAuth() {
   $('menu').classList.add('hidden');
@@ -1499,7 +1596,7 @@ function connectNet() {
       S.ws = new WebSocket(url);
       S.ws.onopen = () => {
         S.wsOk = true;
-        wsSend({ type: 'join', token: ACC.token, color: S.color, role: S.role });
+        wsSend({ type: 'join', token: ACC.token, color: S.color, role: S.role, skin: S.skin[S.role === 'cop' ? 'cop' : 'robber'] || 0 });
       };
       S.ws.onmessage = (ev) => {
         let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
@@ -1540,7 +1637,7 @@ function connectNet() {
         } else if (m.type === 'chat') {
           addChat(m.from, m.text, m.color, m.owner);
         } else if (m.type === 'pos') {
-          const p = addPeer({ id: m.id, name: m.name, color: m.color, role: m.role, owner: m.owner });
+          const p = addPeer({ id: m.id, name: m.name, color: m.color, role: m.role, owner: m.owner, skin: m.skin });
           p.tx = m.x; p.tz = m.z; p.money = m.money || 0; p.arrests = m.arrests || 0;
           p.jailed = !!m.jail;
           if (p.parts && p.parts.bag) p.parts.bag.visible = !!m.carry;
@@ -1595,7 +1692,7 @@ function addPeer(p) {
     return rec;
   }
   const role = p.role || 'robber';
-  const ch = makeCharacter(role, role === 'cop' ? '#60a5fa' : '#f87171');
+  const ch = makeCharacter(role, role === 'cop' ? '#60a5fa' : '#f87171', p.skin);
   ch.group.position.set(0, 0, 0);
   const label = makeLabel((p.owner ? '👑 ' : '') + (p.name || 'Игрок'), role === 'cop' ? '#bfdbfe' : '#fecaca');
   label.position.y = 2.55;
@@ -1789,7 +1886,7 @@ function endRound() {
 function updateCamera(dt) {
   const px = player.position.x, pz = player.position.z;
   const portrait = innerHeight > innerWidth;
-  const tx = px, ty = portrait ? 30 : 27, tz = pz + (portrait ? 27 : 21);
+  const tx = px, ty = portrait ? 21 : 20, tz = pz + (portrait ? 18 : 15);
   camera.position.x += (tx - camera.position.x) * Math.min(1, dt * 4);
   camera.position.y += (ty - camera.position.y) * Math.min(1, dt * 4);
   camera.position.z += (tz - camera.position.z) * Math.min(1, dt * 4);
@@ -1810,6 +1907,54 @@ function updateLoot(dt) {
   }
 }
 
+/* ---------- Витрина персонажа в меню ---------- */
+const SHOW = { rig: null, role: '', skin: -1, t: 0, waveAt: 3 };
+function showcaseRole() { return S.role === 'cop' ? 'cop' : 'robber'; }
+function refreshShowcase() {
+  if (!scene || !PEOPLE) return;
+  const role = S.role === 'random' ? (SHOW.role || 'robber') : showcaseRole();
+  const skin = S.skin[role] || 0;
+  if (SHOW.rig && SHOW.role === role && SHOW.skin === skin) return;
+  if (SHOW.rig) scene.remove(SHOW.rig.group);
+  SHOW.rig = makeCharacter(role, role === 'cop' ? '#3b82f6' : '#ef4444', skin);
+  SHOW.role = role; SHOW.skin = skin;
+  SHOW.rig.group.position.set(0, 0, 0);
+  scene.add(SHOW.rig.group);
+  const list = PEOPLE[role].filter((v) => modelReady(v.key));
+  const v = list.length ? list[skin % list.length] : null;
+  $('heroRole').firstChild.textContent = (role === 'cop' ? '👮 ПОЛИЦЕЙСКИЙ · ' : '🦹 ГРАБИТЕЛЬ · ');
+  $('heroSkin').textContent = v ? v.name : '';
+  if (SHOW.rig.play) SHOW.rig.play('wave');
+  SHOW.waveAt = 2.5;
+}
+function updateShowcase(dt) {
+  const inMenu = S.mode === 'menu' && !$('menu').classList.contains('hidden');
+  if (!SHOW.rig) return;
+  SHOW.rig.group.visible = inMenu;
+  if (!inMenu) return;
+  SHOW.t += dt;
+  SHOW.rig.group.rotation.y = Math.sin(SHOW.t * 0.5) * 0.5;
+  SHOW.waveAt -= dt;
+  if (SHOW.waveAt <= 0 && SHOW.rig.play) { SHOW.rig.play('idle'); SHOW.waveAt = 9999; }
+  SHOW.rig.update(dt);
+  const portrait = innerHeight > innerWidth;
+  camera.position.set(Math.sin(SHOW.t * 0.15) * 0.8, 1.3, portrait ? 8.2 : 5.5);
+  camera.lookAt(0, portrait ? -0.95 : 0.9, 0);
+}
+function levelInfo(st) {
+  const xp = st ? (st.cash || 0) + (st.arrests || 0) * 300 + (st.wins || 0) * 500 : 0;
+  let lvl = 1, need = 1000, left = xp;
+  while (left >= need && lvl < 99) { left -= need; lvl++; need = Math.round(need * 1.25); }
+  return { lvl, frac: left / need };
+}
+function updateMenuHeader() {
+  const li = levelInfo(ACC.stats);
+  $('lvlNum').textContent = li.lvl;
+  $('xpBar').style.width = Math.round(li.frac * 100) + '%';
+  $('heroNick').textContent = (ACC.owner ? '👑 ' : '') + (ACC.nick || 'Игрок');
+  $('cashVal').textContent = money(ACC.stats ? ACC.stats.cash : 0);
+}
+
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
@@ -1827,6 +1972,7 @@ function animate() {
   }
 
   if (!S.paused) updateTraffic(dt);
+  updateShowcase(dt);
   // лёгкая анимация декора
   decor.forEach((c) => { c.position.x += dt * 0.3; if (c.position.x > 90) c.position.x = -90; });
 
@@ -1910,7 +2056,7 @@ function togglePause() {
 //    плагином @capgo/capacitor-updater и включается при следующем запуске
 //    (или сразу — по кнопке «🔥 Обновление»). Переустанавливать APK/IPA не нужно.
 //  • Браузер / PWA: service worker + version.json.
-const APP_VERSION = '5.0.0';
+const APP_VERSION = '5.1.0';
 const GH_REPO = 'tyronik2x2v2-stack/Rob-Run_Mobile';
 const RELEASES_URL = 'https://github.com/' + GH_REPO + '/releases/latest';
 const RELEASES_API = 'https://api.github.com/repos/' + GH_REPO + '/releases?per_page=15';
@@ -2111,6 +2257,7 @@ function setupMenu() {
       card.classList.add('sel');
       S.role = card.dataset.role;
       sfx.click();
+      refreshShowcase();
     };
   });
 
@@ -2137,6 +2284,16 @@ function setupMenu() {
     $('netStatus').textContent = '';
     startGame();
   };
+
+  $('skinNext').onclick = () => {
+    sfx.click();
+    const role = S.role === 'random' ? SHOW.role || 'robber' : showcaseRole();
+    const n = PEOPLE[role].filter((v) => modelReady(v.key)).length || 1;
+    S.skin[role] = ((S.skin[role] || 0) + 1) % n;
+    localStorage.setItem('ld_skin', JSON.stringify(S.skin));
+    refreshShowcase();
+  };
+  $('howBtn').onclick = () => { sfx.click(); $('howto').classList.toggle('hidden'); };
 
   $('srvToggle').onclick = () => {
     const row = $('srvRow');
@@ -2232,6 +2389,8 @@ preloadModels().then(() => {
   S.role = 'robber';
   player.position.set(0, 0, 0);
   updateCamera(1);
+  if (player) { scene.remove(player); player = null; }
+  refreshShowcase();
   if (bootLoader) bootLoader.classList.add('hidden');
   animate();
 });

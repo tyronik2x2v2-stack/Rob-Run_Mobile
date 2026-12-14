@@ -251,7 +251,7 @@ function roomCast(room, obj, except) {
 }
 function playerList(room) {
   return [...room.players].map((ws) => players.get(ws)).filter(Boolean)
-    .map((p) => ({ id: p.id, name: p.name, color: p.color, role: p.role, owner: p.owner, money: p.money, arrests: p.arrests }));
+    .map((p) => ({ id: p.id, name: p.name, color: p.color, role: p.role, owner: p.owner, money: p.money, arrests: p.arrests, skin: p.skin }));
 }
 function pickRole(room, role) {
   const list = playerList(room);
@@ -314,7 +314,8 @@ wss.on('connection', (ws) => {
       me = {
         id: nextId++, key: acc.key, name: acc.nick, owner: acc.key === OWNER_NICK,
         color: /^#[0-9a-f]{6}$/i.test(m.color) ? m.color : '#ef4444',
-        role: 'robber', room, money: 0, arrests: 0, x: 0, z: 0, jailUntil: 0
+        role: 'robber', room, money: 0, arrests: 0, x: 0, z: 0, jailUntil: 0,
+        skin: Math.max(0, Math.min(9, parseInt(m.skin, 10) || 0))
       };
       me.role = pickRole(room, m.role);
       players.set(ws, me);
@@ -344,7 +345,7 @@ wss.on('connection', (ws) => {
       const x = Math.max(-60, Math.min(60, +m.x || 0)), z = Math.max(-60, Math.min(60, +m.z || 0));
       me.x = x; me.z = z;
       roomCast(room, {
-        type: 'pos', id: me.id, name: me.name, color: me.color, role: me.role, owner: me.owner,
+        type: 'pos', id: me.id, name: me.name, color: me.color, role: me.role, owner: me.owner, skin: me.skin,
         x, z, money: me.money, arrests: me.arrests, carry: !!m.carry, jail: Date.now() < me.jailUntil
       }, ws);
 

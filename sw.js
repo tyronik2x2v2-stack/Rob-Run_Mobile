@@ -1,5 +1,5 @@
 // Loot Dash — service worker: офлайн-кэш игры
-const VERSION = 'ld-v5.0.0';
+const VERSION = 'ld-v5.1.0';
 const CORE = [
   './',
   './index.html',
