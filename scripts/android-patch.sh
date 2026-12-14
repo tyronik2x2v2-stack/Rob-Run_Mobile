@@ -72,3 +72,15 @@ PY
 else
   echo "⚠ ключ подписи не задан — будет только debug-APK"
 fi
+
+# ---------- Без lint в релизе: lintVital тянет лишние jar с Maven Central (там бывает 429) ----------
+cat >> "$GRADLE" <<'GR'
+
+android {
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+}
+GR
+echo "✓ lint в релизной сборке отключён"

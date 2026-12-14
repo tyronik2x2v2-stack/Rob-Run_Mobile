@@ -115,7 +115,7 @@ jobs:
         run: |
           # Maven Central иногда отвечает 429 — повторяем
           for i in 1 2 3 4; do
-            ./gradlew assembleRelease --no-daemon && exit 0
+            ./gradlew assembleRelease --no-daemon --init-script ../scripts/gradle/mirror.init.gradle && exit 0
             echo "попытка $i не удалась, ждём…"; sleep $((i * 45))
           done
           exit 1
