@@ -1,11 +1,11 @@
 name: Release (Android + iOS)
 
-run-name: Loot Dash · ${{ github.ref_name }} · #${{ github.run_number }}
+run-name: Breach Point · ${{ github.ref_name }} · #${{ github.run_number }}
 
 # ------------------------------------------------------------------
 #  Сборка и публикация релиза:
-#   • Android  — LootDash-X.Y.Z.apk (подписанный, ставится на любой телефон)
-#   • iPhone   — LootDash-unsigned-X.Y.Z.ipa (подпись своим Apple ID)
+#   • Android  — BreachPoint-X.Y.Z.apk (подписанный, ставится на любой телефон)
+#   • iPhone   — BreachPoint-unsigned-X.Y.Z.ipa (подпись своим Apple ID)
 #   • OTA      — loot-dash-update-X.Y.Z.zip + version.json:
 #                по ним уже установленное приложение обновляется само
 #  Релиз публикуется по тегу v* или по коммиту с [release] в сообщении.
@@ -48,8 +48,9 @@ jobs:
         run: |
           npm run build:web
           node -e "new Function(require('fs').readFileSync('www/js/game.js','utf8'))"
-          N=$(find www/assets/models -name '*.glb' | wc -l)
-          echo "GLB-моделей: $N"; test "$N" -ge 40
+          node -e "const S=require('./www/js/sim.js'); const m=new S.Match(); m.fillBots(); for(let i=0;i<20*60*4;i++){m.tick(0.05); m.events.length=0;} console.log('симуляция матча: раунд', m.round, 'счёт', m.score)"
+          N=$(find www/assets/fps -name '*.glb' | wc -l)
+          echo "GLB-моделей: $N"; test "$N" -ge 25
       - name: Пакет обновления по воздуху
         env:
           V: ${{ steps.v.outputs.version }}
@@ -59,8 +60,8 @@ jobs:
           node -e "
             const V=process.env.V, v=require('./www/version.json');
             v.bundle='loot-dash-update-'+V+'.zip';
-            v.apk='LootDash-'+V+'.apk';
-            v.ipa='LootDash-unsigned-'+V+'.ipa';
+            v.apk='BreachPoint-'+V+'.apk';
+            v.ipa='BreachPoint-unsigned-'+V+'.ipa';
             require('fs').writeFileSync('dist/version.json', JSON.stringify(v,null,2));"
           ls -lh dist
       - uses: actions/upload-artifact@v4
@@ -118,7 +119,7 @@ jobs:
           APK=$(find android/app/build/outputs/apk/release -name '*.apk' | head -n1)
           test -n "$APK" || { echo "❌ APK не найден"; exit 1; }
           case "$APK" in *unsigned*) echo "❌ APK не подписан"; exit 1;; esac
-          mkdir -p out && cp "$APK" "out/LootDash-$V.apk"
+          mkdir -p out && cp "$APK" "out/BreachPoint-$V.apk"
           ls -lh out
       - uses: actions/upload-artifact@v4
         with: { name: android, path: out/*.apk, retention-days: 14 }
@@ -155,15 +156,15 @@ jobs:
           V="$(node -p "require('./package.json').version")"
           xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' \
-            -archivePath "$RUNNER_TEMP/LootDash.xcarchive" \
+            -archivePath "$RUNNER_TEMP/BreachPoint.xcarchive" \
             MARKETING_VERSION="$V" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" CODE_SIGN_ENTITLEMENTS="" DEVELOPMENT_TEAM="" \
             archive | tail -n 30
-          APP="$RUNNER_TEMP/LootDash.xcarchive/Products/Applications/App.app"
+          APP="$RUNNER_TEMP/BreachPoint.xcarchive/Products/Applications/App.app"
           test -d "$APP" || { echo "❌ нет App.app"; exit 1; }
           mkdir -p out Payload && cp -R "$APP" Payload/
-          zip -qry "out/LootDash-unsigned-$V.ipa" Payload
+          zip -qry "out/BreachPoint-unsigned-$V.ipa" Payload
           ls -lh out
       - uses: actions/upload-artifact@v4
         with: { name: ios, path: out/*.ipa, retention-days: 14 }
@@ -207,7 +208,7 @@ jobs:
             gh release edit "$TAG" --notes-file docs/RELEASE-NOTES.md --latest --repo "$GITHUB_REPOSITORY"
           else
             gh release create "$TAG" rel/* --target "$GITHUB_SHA" --latest \
-              --title "Loot Dash $TAG — копы и грабители (Android + iPhone)" \
+              --title "Breach Point $TAG — тактический шутер 5×5 (Android + iPhone)" \
               --notes-file docs/RELEASE-NOTES.md --repo "$GITHUB_REPOSITORY"
           fi
           echo "### ✅ $TAG опубликован" >> "$GITHUB_STEP_SUMMARY"

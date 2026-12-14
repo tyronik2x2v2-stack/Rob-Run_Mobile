@@ -1,4 +1,4 @@
-// Loot Dash — онлайн-сервер: аккаунты (регистрация / вход), онлайн-матчи, чат, рейтинг
+// Breach Point — онлайн-сервер: аккаунты (регистрация / вход), матчи 5×5, чат, рейтинг
 // Запуск:  npm install && node server.js      →  http://localhost:3000
 //
 // Переменные окружения:
@@ -15,15 +15,13 @@ const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 3000;
-const ROUND_MS = 150000;
-const ROOM_SIZE = 16;
 const OWNER_NICK = 'qweeky';
 const OWNER_PASSWORD = process.env.OWNER_PASSWORD || '';
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 let SECRET = process.env.SESSION_SECRET || '';
 
 /* ======================= Хранилище аккаунтов ======================= */
-// account: { nick, key, salt, hash, created, stats: {cash, best, arrests, robs, rounds, wins} }
+// account: { nick, key, salt, hash, created, stats: {kills, deaths, heads, wins, matches, rounds, roundWins, plants, defuses} }
 const store = {
   pg: null,
   mem: new Map(),
@@ -82,12 +80,21 @@ const store = {
     fs.renameSync(tmp, this.file);
   },
   top(n) {
+    const score = (a) => normStats(a).wins * 100 + a.stats.kills * 10 + a.stats.roundWins * 5;
     return [...this.mem.values()]
-      .sort((a, b) => (b.stats.cash + b.stats.arrests * 300) - (a.stats.cash + a.stats.arrests * 300))
+      .sort((a, b) => score(b) - score(a))
       .slice(0, n)
-      .map((a) => ({ nick: a.nick, cash: a.stats.cash, arrests: a.stats.arrests, wins: a.stats.wins, owner: a.key === OWNER_NICK }));
+      .map((a) => ({ nick: a.nick, kills: a.stats.kills, deaths: a.stats.deaths, wins: a.stats.wins, matches: a.stats.matches, owner: a.key === OWNER_NICK }));
   }
 };
+
+// статистика шутера (старые аккаунты получают недостающие поля)
+const STAT_KEYS = ['kills', 'deaths', 'heads', 'wins', 'matches', 'rounds', 'roundWins', 'plants', 'defuses'];
+function normStats(acc) {
+  acc.stats = acc.stats || {};
+  STAT_KEYS.forEach((k) => { if (typeof acc.stats[k] !== 'number') acc.stats[k] = 0; });
+  return acc.stats;
+}
 
 /* ======================= Пароли и токены ======================= */
 const NICK_RE = /^[A-Za-zА-Яа-яЁё0-9_]{3,16}$/;
@@ -111,6 +118,7 @@ function readToken(token) {
   } catch (e) { return null; }
 }
 function publicAccount(a) {
+  normStats(a);
   return { nick: a.nick, owner: a.key === OWNER_NICK, stats: a.stats, created: a.created };
 }
 
@@ -139,8 +147,9 @@ async function register(nick, password) {
   const salt = crypto.randomBytes(16).toString('hex');
   const acc = {
     nick, key, salt, hash: hashPassword(password, salt), created: Date.now(),
-    stats: { cash: 0, best: 0, arrests: 0, robs: 0, rounds: 0, wins: 0 }
+    stats: {}
   };
+  normStats(acc);
   await store.save(acc);
   console.log(`🆕 регистрация: ${nick}`);
   return { token: makeToken(key), account: publicAccount(acc) };
@@ -185,7 +194,7 @@ function clientIp(req) {
 async function handleApi(req, res, urlPath) {
   if (req.method === 'OPTIONS') { res.writeHead(204, CORS); res.end(); return; }
   try {
-    if (urlPath === '/api/health') return sendJson(res, 200, { ok: true, online: players.size, rooms: rooms.size, app: 'loot-dash' });
+    if (urlPath === '/api/health') return sendJson(res, 200, { ok: true, online: players.size, rooms: rooms.size, app: 'breach-point' });
     if (urlPath === '/api/top') return sendJson(res, 200, { top: store.top(20) });
     if (urlPath === '/api/me') {
       const acc = readToken(String(req.headers.authorization || '').replace(/^Bearer /, ''));
@@ -228,70 +237,70 @@ const server = http.createServer((req, res) => {
 });
 
 /* ======================= Онлайн-матчи ======================= */
-const LOOT = { bank: 900, shop1: 400, shop2: 450, atm: 200 };
-const LOOT_COOLDOWN = 14000;
-const players = new Map();   // ws -> player
-const rooms = new Map();     // id -> room
+// Матч считает сервер (js/sim.js — тот же код, что и в игре): раунды, деньги, урон, заряд, боты.
+// Пустые места в командах занимают боты, поэтому играть можно даже вдвоём.
+const SIM = require('./js/sim.js');
+const TICK = 0.05;                 // 20 раз в секунду
+const ROOM_HUMANS = 10;
+const players = new Map();         // ws -> player
+const rooms = new Map();           // id -> room
 let nextId = 1, nextRoom = 1;
 
+function send(ws, obj) { if (ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+function roomCast(room, obj) {
+  const data = JSON.stringify(obj);
+  room.sockets.forEach((ws) => { if (ws.readyState === 1) ws.send(data); });
+}
 function newRoom() {
-  const room = { id: nextRoom++, players: new Set(), roundEndsAt: Date.now() + ROUND_MS, loot: {}, team: { cop: 0, robber: 0 } };
+  const room = { id: nextRoom++, sockets: new Set(), match: new SIM.Match({ firstId: 100000 }), boardT: 0 };
   rooms.set(room.id, room);
   return room;
 }
 function findRoom() {
   let best = null;
-  for (const r of rooms.values()) if (r.players.size < ROOM_SIZE && (!best || r.players.size > best.players.size)) best = r;
+  for (const r of rooms.values()) if (r.sockets.size < ROOM_HUMANS && (!best || r.sockets.size > best.sockets.size)) best = r;
   return best || newRoom();
 }
-function send(ws, obj) { if (ws.readyState === 1) ws.send(JSON.stringify(obj)); }
-function roomCast(room, obj, except) {
-  const data = JSON.stringify(obj);
-  room.players.forEach((ws) => { if (ws !== except && ws.readyState === 1) ws.send(data); });
+function bumpStats(key, fn) {
+  const acc = store.get(key);
+  if (!acc) return;
+  normStats(acc);
+  fn(acc.stats);
+  store.save(acc).catch(() => {});
 }
-function playerList(room) {
-  return [...room.players].map((ws) => players.get(ws)).filter(Boolean)
-    .map((p) => ({ id: p.id, name: p.name, color: p.color, role: p.role, owner: p.owner, money: p.money, arrests: p.arrests, skin: p.skin }));
-}
-function pickRole(room, role) {
-  const list = playerList(room);
-  const cops = list.filter((p) => p.role === 'cop').length, robbers = list.length - cops;
-  if (role === 'cop' && cops <= robbers + 1) return 'cop';
-  if (role === 'robber' && robbers <= cops + 2) return 'robber';
-  return cops < Math.ceil((robbers + 1) / 3) ? 'cop' : 'robber';   // ~1 коп на 2–3 грабителя
-}
-
-async function endRound(room) {
-  const list = playerList(room);
-  room.team = { cop: 0, robber: 0 };
-  list.forEach((p) => { room.team[p.role] += p.role === 'cop' ? p.arrests * 300 : p.money; });
-  const winner = room.team.cop >= room.team.robber ? 'cop' : 'robber';
-  roomCast(room, { type: 'round_end', winner, team: room.team, players: list });
-  for (const ws of room.players) {
-    const p = players.get(ws);
-    if (!p) continue;
-    const acc = store.get(p.key);
-    if (acc) {
-      acc.stats.rounds++;
-      if (p.role === winner) acc.stats.wins++;
-      acc.stats.best = Math.max(acc.stats.best, p.money);
-      await store.save(acc).catch(() => {});
+function handleEvents(room, evs) {
+  const m = room.match;
+  for (const e of evs) {
+    if (e.e === 'kill') {
+      const k = m.players.get(e.k), v = m.players.get(e.v);
+      if (k && k.key && e.k !== e.v && e.kt !== e.vt) bumpStats(k.key, (st) => { st.kills++; if (e.h) st.heads++; });
+      if (v && v.key) bumpStats(v.key, (st) => { st.deaths++; });
+    } else if (e.e === 'end') {
+      for (const p of m.players.values()) if (p.key) bumpStats(p.key, (st) => { st.rounds++; if (p.team === e.win) st.roundWins++; });
+    } else if (e.e === 'match') {
+      for (const p of m.players.values()) if (p.key) bumpStats(p.key, (st) => { st.matches++; if (p.team === e.win) st.wins++; });
+    } else if (e.e === 'plant' || e.e === 'defused') {
+      const p = m.players.get(e.id);
+      if (p && p.key) bumpStats(p.key, (st) => { if (e.e === 'plant') st.plants++; else st.defuses++; });
     }
-    p.money = 0; p.arrests = 0;
   }
-  room.roundEndsAt = Date.now() + ROUND_MS + 8000;
-  room.loot = {};
-  setTimeout(() => roomCast(room, { type: 'round_start', roundEndsAt: room.roundEndsAt, serverNow: Date.now() }), 8000);
 }
 setInterval(() => {
   for (const room of rooms.values()) {
-    if (room.players.size === 0) { rooms.delete(room.id); continue; }
-    if (Date.now() >= room.roundEndsAt && !room.ending) {
-      room.ending = true;
-      endRound(room).finally(() => { room.ending = false; });
-    }
+    if (room.sockets.size === 0) { rooms.delete(room.id); continue; }
+    const m = room.match;
+    m.tick(TICK);
+    const evs = m.events.splice(0);
+    if (evs.length) { handleEvents(room, evs); roomCast(room, { type: 'ev', l: evs }); }
+    const snap = m.snapshot();
+    room.sockets.forEach((ws) => {
+      const p = players.get(ws);
+      if (p) send(ws, Object.assign({ type: 's', me: m.meState(p.id) }, snap));
+    });
+    room.boardT -= TICK;
+    if (room.boardT <= 0) { room.boardT = 1; roomCast(room, { type: 'board', l: m.board() }); }
   }
-}, 1000).unref();
+}, TICK * 1000).unref();
 
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
 
@@ -300,7 +309,7 @@ wss.on('connection', (ws) => {
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
 
-  ws.on('message', async (raw) => {
+  ws.on('message', (raw) => {
     let m;
     try { m = JSON.parse(raw); } catch (e) { return; }
 
@@ -310,78 +319,53 @@ wss.on('connection', (ws) => {
       if (!acc) { send(ws, { type: 'auth_error', error: 'Войди в аккаунт заново' }); ws.close(); return; }
       // один аккаунт — одно подключение
       for (const [other, p] of players) if (p.key === acc.key) { send(other, { type: 'kicked', reason: 'Вход с другого устройства' }); other.close(); }
-      const room = findRoom();
-      me = {
-        id: nextId++, key: acc.key, name: acc.nick, owner: acc.key === OWNER_NICK,
-        color: /^#[0-9a-f]{6}$/i.test(m.color) ? m.color : '#ef4444',
-        role: 'robber', room, money: 0, arrests: 0, x: 0, z: 0, jailUntil: 0,
-        skin: Math.max(0, Math.min(9, parseInt(m.skin, 10) || 0))
-      };
-      me.role = pickRole(room, m.role);
+      let room = findRoom();
+      const id = nextId++;
+      let p = room.match.addHuman(id, acc.nick, m.team, acc.key === OWNER_NICK);
+      if (!p) { room = newRoom(); p = room.match.addHuman(id, acc.nick, m.team, acc.key === OWNER_NICK); }
+      p.key = acc.key;
+      me = { id, key: acc.key, name: acc.nick, room, lastChat: 0 };
       players.set(ws, me);
-      room.players.add(ws);
-      send(ws, {
-        type: 'welcome', id: me.id, role: me.role, room: room.id, account: publicAccount(acc),
-        players: playerList(room), roundEndsAt: room.roundEndsAt, serverNow: Date.now(),
-        loot: Object.keys(room.loot).filter((k) => room.loot[k] > Date.now())
-      });
-      roomCast(room, { type: 'player_join', player: playerList(room).find((p) => p.id === me.id) }, ws);
-      roomCast(room, { type: 'players', players: playerList(room) });
-      console.log(`🟢 ${me.name} (${me.role}) → комната ${room.id}. Онлайн: ${players.size}`);
+      room.sockets.add(ws);
+      normStats(acc);
+      send(ws, { type: 'welcome', id, room: room.id, team: p.team, account: publicAccount(acc), board: room.match.board() });
+      roomCast(room, { type: 'chat', sys: true, text: '🟢 ' + acc.nick + ' в игре (' + (p.team === 't' ? 'налётчики' : 'спецназ') + ')' });
+      console.log(`🟢 ${me.name} → комната ${room.id} (${p.team}). Онлайн: ${players.size}`);
       return;
     }
     if (!me) return;
-    const room = me.room;
+    const room = me.room, match = room.match;
 
-    if (m.type === 'chat') {
+    if (m.type === 'in') match.setInput(me.id, m);
+    else if (m.type === 'shot') match.shot(me.id, m);
+    else if (m.type === 'buy') {
+      const err = match.buy(me.id, String(m.it || ''));
+      if (err) send(ws, { type: 'buyerr', msg: err });
+    } else if (m.type === 'ping') {
+      const p = match.players.get(me.id);
+      if (p && m.rtt) p.ping = Math.max(0, Math.min(999, m.rtt | 0));
+      send(ws, { type: 'pong', t: m.t });
+    } else if (m.type === 'chat') {
       const text = String(m.text || '').replace(/\s+/g, ' ').slice(0, 120).trim();
       if (!text) return;
       const t = Date.now();
-      if (me.lastChat && t - me.lastChat < 700) return;   // антиспам
+      if (t - me.lastChat < 700) return;   // антиспам
       me.lastChat = t;
-      roomCast(room, { type: 'chat', from: me.name, text, color: me.color, owner: me.owner }, ws);
-
-    } else if (m.type === 'pos') {
-      const x = Math.max(-60, Math.min(60, +m.x || 0)), z = Math.max(-60, Math.min(60, +m.z || 0));
-      me.x = x; me.z = z;
-      roomCast(room, {
-        type: 'pos', id: me.id, name: me.name, color: me.color, role: me.role, owner: me.owner, skin: me.skin,
-        x, z, money: me.money, arrests: me.arrests, carry: !!m.carry, jail: Date.now() < me.jailUntil
-      }, ws);
-
-    } else if (m.type === 'act' && m.kind === 'rob' && me.role === 'robber') {
-      const amount = LOOT[m.loot];
-      if (!amount || (room.loot[m.loot] || 0) > Date.now()) { send(ws, { type: 'rob_denied', loot: m.loot }); return; }
-      room.loot[m.loot] = Date.now() + LOOT_COOLDOWN;
-      roomCast(room, { type: 'act', kind: 'rob', id: me.id, name: me.name, loot: m.loot, amount, x: me.x, z: me.z }, ws);
-
-    } else if (m.type === 'act' && m.kind === 'deposit' && me.role === 'robber') {
-      const amount = Math.max(0, Math.min(5000, Math.round(+m.amount || 0)));
-      me.money += amount;
-      const acc = store.get(me.key);
-      if (acc) { acc.stats.cash += amount; acc.stats.robs++; store.save(acc).catch(() => {}); }
-      roomCast(room, { type: 'players', players: playerList(room) });
-
-    } else if (m.type === 'arrest' && me.role === 'cop') {
-      let target = null;
-      for (const ws2 of room.players) { const p = players.get(ws2); if (p && p.id === m.targetId) target = { ws: ws2, p }; }
-      if (!target || target.p.role !== 'robber' || Date.now() < target.p.jailUntil) return;
-      if (Math.hypot(target.p.x - me.x, target.p.z - me.z) > 6) return;   // слишком далеко
-      target.p.jailUntil = Date.now() + 6000;
-      me.arrests++;
-      const acc = store.get(me.key);
-      if (acc) { acc.stats.arrests++; store.save(acc).catch(() => {}); }
-      roomCast(room, { type: 'jailed', id: target.p.id, by: me.name });
-      roomCast(room, { type: 'players', players: playerList(room) });
+      const p = match.players.get(me.id);
+      const msg = { type: 'chat', from: me.name, text, team: p ? p.team : '', owner: me.key === OWNER_NICK, teamOnly: !!m.teamOnly };
+      if (m.teamOnly && p) {
+        const data = JSON.stringify(msg);
+        room.sockets.forEach((w2) => { const q = players.get(w2); const qp = q && match.players.get(q.id); if (qp && qp.team === p.team && w2.readyState === 1) w2.send(data); });
+      } else roomCast(room, msg);
     }
   });
 
   ws.on('close', () => {
     if (!me) return;
     players.delete(ws);
-    me.room.players.delete(ws);
-    roomCast(me.room, { type: 'player_leave', id: me.id, name: me.name });
-    roomCast(me.room, { type: 'players', players: playerList(me.room) });
+    me.room.sockets.delete(ws);
+    me.room.match.removePlayer(me.id);
+    roomCast(me.room, { type: 'chat', sys: true, text: '🔴 ' + me.name + ' вышел' });
     console.log(`🔴 ${me.name} вышел. Онлайн: ${players.size}`);
   });
 });
@@ -397,7 +381,7 @@ setInterval(() => {
 
 store.init().then(() => {
   server.listen(PORT, '0.0.0.0', () => {
-    console.log('\n🚔 LOOT DASH — онлайн-сервер');
+    console.log('\n🎯 BREACH POINT — онлайн-сервер');
     console.log(`   Игра:  http://localhost:${PORT}`);
     console.log(`   API:   /api/register  /api/login  /api/me  /api/top  /api/health`);
     console.log(`   Онлайн: ws://localhost:${PORT}/ws`);

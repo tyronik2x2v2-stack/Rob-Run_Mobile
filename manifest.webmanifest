@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Loot Dash",
-  "short_name": "Loot Dash",
-  "description": "3D-игра про полицейских и грабителей: ограбь банк, уйди от погони или арестуй банду.",
+  "name": "Breach Point",
+  "short_name": "Breach Point",
+  "description": "Тактический шутер 5×5 для телефона: закупка, заряд, раунды, онлайн.",
   "lang": "ru",
   "dir": "ltr",
   "start_url": "./",
@@ -13,9 +13,9 @@
     "fullscreen",
     "minimal-ui"
   ],
-  "orientation": "portrait",
-  "background_color": "#050817",
-  "theme_color": "#0b1026",
+  "orientation": "landscape",
+  "background_color": "#07090d",
+  "theme_color": "#0a0d12",
   "categories": [
     "games",
     "entertainment"

@@ -1,8 +1,8 @@
-# Render Blueprint: онлайн-сервер Loot Dash (бесплатный тариф).
+# Render Blueprint: онлайн-сервер Breach Point (бесплатный тариф).
 # Render → New → Blueprint → выбери этот репозиторий — всё создастся само.
 services:
   - type: web
-    name: loot-dash
+    name: breach-point
     runtime: node
     plan: free
     region: frankfurt
@@ -18,10 +18,10 @@ services:
         sync: false
       - key: DATABASE_URL          # аккаунты хранятся в базе (иначе пропадут при перезапуске)
         fromDatabase:
-          name: loot-dash-db
+          name: breach-point-db
           property: connectionString
 
 databases:
-  - name: loot-dash-db
+  - name: breach-point-db
     plan: free
     region: frankfurt

@@ -40,23 +40,24 @@ pb_set() { # pb_set KEY TYPE VALUE
 }
 
 # ---------- Название на домашнем экране ----------
-pb_set CFBundleDisplayName string "Loot Dash"
-pb_set CFBundleName string "LootDash"
+pb_set CFBundleDisplayName string "Breach Point"
+pb_set CFBundleName string "BreachPoint"
 
 # ---------- Статус-бар и полноэкранный режим ----------
 pb_set UIStatusBarStyle string "UIStatusBarStyleLightContent"
 pb_set UIViewControllerBasedStatusBarAppearance bool "false"
 pb_set UIRequiresFullScreen bool "true"
 
-# ---------- Только портрет ----------
-set_portrait() {
+# ---------- Только альбомная ориентация (шутер) ----------
+set_landscape() {
   local key="$1"
   /usr/libexec/PlistBuddy -c "Delete :$key" "$PLIST" 2>/dev/null || true
   /usr/libexec/PlistBuddy -c "Add :$key array" "$PLIST"
-  /usr/libexec/PlistBuddy -c "Add :$key:0 string UIInterfaceOrientationPortrait" "$PLIST"
+  /usr/libexec/PlistBuddy -c "Add :$key:0 string UIInterfaceOrientationLandscapeRight" "$PLIST"
+  /usr/libexec/PlistBuddy -c "Add :$key:1 string UIInterfaceOrientationLandscapeLeft" "$PLIST"
 }
-set_portrait "UISupportedInterfaceOrientations"
-set_portrait "UISupportedInterfaceOrientations~ipad"
+set_landscape "UISupportedInterfaceOrientations"
+set_landscape "UISupportedInterfaceOrientations~ipad"
 
-echo "✓ Info.plist: имя, портрет, статус-бар"
+echo "✓ Info.plist: имя, альбомная ориентация, статус-бар"
 /usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" "$PLIST"

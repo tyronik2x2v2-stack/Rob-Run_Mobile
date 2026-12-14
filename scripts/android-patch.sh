@@ -1,5 +1,5 @@
 #!/bin/bash
-# Патч сгенерированного Capacitor Android-проекта: имя, иконка, заставка, портрет,
+# Патч сгенерированного Capacitor Android-проекта: имя, иконка, заставка, альбомная ориентация,
 # версия и подпись релизного APK. Запускается в CI после `npx cap add android`.
 #   VERSION_NAME  — например 5.0.0 (по умолчанию из package.json)
 #   VERSION_CODE  — целое число (по умолчанию номер сборки GitHub)
@@ -16,7 +16,7 @@ VERSION_CODE="${VERSION_CODE:-${GITHUB_RUN_NUMBER:-1}}"
 echo "▶ Android-проект: v$VERSION_NAME ($VERSION_CODE)"
 
 # ---------- Имя ----------
-sed -i 's#<string name="app_name">.*</string>#<string name="app_name">Loot Dash</string>#; s#<string name="title_activity_main">.*</string>#<string name="title_activity_main">Loot Dash</string>#' \
+sed -i 's#<string name="app_name">.*</string>#<string name="app_name">Breach Point</string>#; s#<string name="title_activity_main">.*</string>#<string name="title_activity_main">Breach Point</string>#' \
   "$RES/values/strings.xml"
 
 # ---------- Иконка: обычная PNG во всех плотностях ----------
@@ -29,13 +29,13 @@ done
 echo "✓ иконка"
 
 # ---------- Заставка ----------
-find "$RES" -name 'splash.png' -exec cp assets/splash-750x1334.png {} \;
+find "$RES" -name 'splash.png' -exec cp assets/splash-2732x2732.png {} \;
 echo "✓ заставка"
 
-# ---------- Только портрет ----------
+# ---------- Только альбомная ориентация (шутер) ----------
 grep -q 'screenOrientation' "$MANIFEST" || \
-  sed -i 's#<activity#<activity android:screenOrientation="portrait"#' "$MANIFEST"
-echo "✓ портрет"
+  sed -i 's#<activity#<activity android:screenOrientation="sensorLandscape"#' "$MANIFEST"
+echo "✓ альбомная ориентация"
 
 # ---------- compileSdk 35 (нужно плагину автообновления) ----------
 sed -i -E 's/compileSdkVersion = [0-9]+/compileSdkVersion = 35/; s/minSdkVersion = [0-9]+/minSdkVersion = 23/' android/variables.gradle

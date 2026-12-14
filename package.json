@@ -1,7 +1,7 @@
 {
   "name": "rob-run-mobile",
-  "version": "5.2.0",
-  "description": "Loot Dash — мобильная 3D-игра про копов и грабителей (Android + iPhone), автообновление",
+  "version": "6.0.0",
+  "description": "Breach Point — тактический шутер 5×5 для телефонов (Android + iPhone): онлайн, боты, автообновление",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -10,8 +10,7 @@
     "ios:sync": "npm run build:web && npx cap sync ios",
     "ios:open": "npx cap open ios",
     "android:add": "npm run build:web && npx cap add android",
-    "android:sync": "npm run build:web && npx cap sync android",
-    "bundle": "node scripts/make-bundle.js"
+    "android:sync": "npm run build:web && npx cap sync android"
   },
   "dependencies": {
     "@capgo/capacitor-updater": "6.53.0",

@@ -44,7 +44,7 @@ const gameJs = path.join(out, 'js', 'game.js');
 const src = fs.readFileSync(gameJs, 'utf8').replace(/const APP_VERSION = '[^']*';/, `const APP_VERSION = '${pkg.version}';`);
 fs.writeFileSync(gameJs, src);
 const swJs = path.join(out, 'sw.js');
-if (fs.existsSync(swJs)) fs.writeFileSync(swJs, fs.readFileSync(swJs, 'utf8').replace(/const VERSION = '[^']*';/, `const VERSION = 'ld-v${pkg.version}';`));
+if (fs.existsSync(swJs)) fs.writeFileSync(swJs, fs.readFileSync(swJs, 'utf8').replace(/const VERSION = '[^']*';/, `const VERSION = 'bp-v${pkg.version}';`));
 console.log(`🔖 версия ${versionInfo.version} (build ${versionInfo.build})`);
 
 let bytes = 0;
