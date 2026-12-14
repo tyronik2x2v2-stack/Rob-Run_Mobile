@@ -144,7 +144,7 @@ jobs:
       - name: iOS-проект
         run: |
           npm run build:web
-          npx cap add ios
+          npx cap add ios || echo "pod install упал на старом deployment target — чиним патчем"
           bash scripts/ios-patch.sh
           npx cap sync ios
       - name: Сборка (без подписи)

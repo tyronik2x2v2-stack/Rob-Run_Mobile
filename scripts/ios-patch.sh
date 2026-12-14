@@ -10,6 +10,11 @@ SPLASH="$APP_DIR/Assets.xcassets/Splash.imageset"
 
 echo "▶ Правлю iOS-проект в $APP_DIR"
 
+# ---------- iOS 14+ (нужно плагину автообновления) ----------
+sed -i '' -E "s/platform :ios, '[0-9.]+'/platform :ios, '14.0'/" ios/App/Podfile
+sed -i '' -E 's/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;/IPHONEOS_DEPLOYMENT_TARGET = 14.0;/g' ios/App/App.xcodeproj/project.pbxproj
+grep -n "platform :ios" ios/App/Podfile
+
 [ -f "$PLIST" ] || { echo "❌ Info.plist не найден — cap add ios не отработал"; exit 1; }
 
 # ---------- Иконка (1024x1024, без альфы) ----------

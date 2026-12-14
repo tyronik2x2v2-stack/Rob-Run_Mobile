@@ -37,6 +37,12 @@ grep -q 'screenOrientation' "$MANIFEST" || \
   sed -i 's#<activity#<activity android:screenOrientation="portrait"#' "$MANIFEST"
 echo "✓ портрет"
 
+# ---------- compileSdk 35 (нужно плагину автообновления) ----------
+sed -i -E 's/compileSdkVersion = [0-9]+/compileSdkVersion = 35/' android/variables.gradle
+grep -q suppressUnsupportedCompileSdk android/gradle.properties || \
+  echo 'android.suppressUnsupportedCompileSdk=35' >> android/gradle.properties
+grep compileSdkVersion android/variables.gradle
+
 # ---------- Версия ----------
 sed -i -E "s/versionCode [0-9]+/versionCode $VERSION_CODE/; s/versionName \"[^\"]*\"/versionName \"$VERSION_NAME\"/" "$GRADLE"
 grep -E 'versionCode|versionName' "$GRADLE"
