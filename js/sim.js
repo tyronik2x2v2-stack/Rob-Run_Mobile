@@ -49,9 +49,16 @@
     walk: 5.3, eye: 1.62, crouchEye: 1.15, radius: 0.35, gravity: 20, jump: 6.9, boomRadius: 14
   };
 
-  /* ---------- Карта «Песчаник» ---------- */
-  const MAP = {
-    name: 'Песчаник', w: 44, d: 32,
+  /* ======================= Карты (все оригинальные) ======================= */
+  const MAPS = {};
+  /* ---------- «Песчаник»: склады в пустыне ---------- */
+  MAPS.sand = {
+    id: 'sand', name: 'Песчаник', desc: 'Склады в пустыне · три линии', w: 44, d: 32,
+    spawnYaw: { t: -Math.PI / 2, ct: Math.PI / 2 },
+    showcase: { x: 36, z: -1.5, a: 0 },
+    theme: { sky: 0xa9c9e6, fog: 0xd9ccb0, ground: ['tiles', 0xe9d3a4], wall: 0xf0dcb4, deco: 'industry',
+      labels: [['A →', 14.05, 3.2, -8.5, Math.PI / 2, 1.6], ['← B', 14.05, 3.2, 8.5, Math.PI / 2, 1.6], ['A ↑', -4.05, 3.2, -8.5, -Math.PI / 2, 1.4], ['B ↓', 1.95, 3.2, 8.5, -Math.PI / 2, 1.4]],
+      pads: [[37.5, 0, 13, 40, 'asphalt', 0xd4d4d4], [-37, 0, 12, 30, 'concrete', 0xd8c8a8], [-6, 0, 44, 8, 'planks', 0xcfae7f]] },
     // стены: [x0, x1, z0, z1, высота, текстура]
     walls: [
       [-45, 45, -33, -32, 8, 'wall'], [-45, 45, 32, 33, 8, 'wall'], [-45, -44, -32, 32, 8, 'wall'], [44, 45, -32, 32, 8, 'wall'],
@@ -94,10 +101,127 @@
       ['M1', 'DN'], ['DN', 'N1'], ['M3', 'DS'], ['DS', 'S1'], ['M2', 'CN'], ['M2', 'CS'], ['CN', 'AN'], ['CS', 'BS']
     ]
   };
-  // единый список препятствий (стены + укрытия) — коллизия и укрытие от пуль
-  const BOXES = [];
-  MAP.walls.forEach(([x0, x1, z0, z1, h]) => BOXES.push({ x0, x1, z0, z1, h }));
-  MAP.props.forEach(([, x, z, w, d, h]) => BOXES.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, h }));
+
+
+  /* ---------- «Базар»: восточный городок (оригинальная планировка) ---------- */
+  MAPS.bazaar = {
+    id: 'bazaar', name: 'Базар', desc: 'Восточный городок · арки и рынок', w: 40, d: 34,
+    spawnYaw: { t: 0, ct: Math.PI },
+    showcase: { x: 0, z: -29.5, a: Math.PI / 2 },
+    theme: { sky: 0x9fc4e8, fog: 0xe3c99a, ground: ['tiles', 0xe8c48e], wall: 0xf3d8a8, wallTex: 'concrete', deco: 'town',
+      labels: [['A ←', -10.05, 3, -4, Math.PI / 2, 1.4], ['B →', 9.95, 3, -2, -Math.PI / 2, 1.4]],
+      pads: [[0, -29, 22, 10, 'concrete', 0xd6c3a0], [0, 29, 26, 10, 'asphalt', 0xc9b48f], [0, 6, 18, 30, 'planks', 0xc79a64]],
+      arches: [[-32, 3.5, 5, 'z'], [-10, 3.5, 5, 'z'], [10, 5.5, 5, 'z'], [30, 5.5, 5, 'z'], [-14, -14, 4, 'x'], [14, -13, 4, 'x']],
+      awnings: [[-7.5, 12, 3, 4, 0xb91c1c], [7.5, 10, 3, 4, 0x1d4ed8], [-7.5, -2, 3, 4, 0x15803d], [7.5, -4, 3, 4, 0xca8a04]] },
+    walls: [
+      [-41, 41, -35, -34, 8, 'wall'], [-41, 41, 34, 35, 8, 'wall'], [-41, -40, -34, 34, 8, 'wall'], [40, 41, -34, 34, 8, 'wall'],
+      [-32, -10, -8, 1, 7, 'wall'], [-32, -10, 6, 20, 7, 'wall'],
+      [10, 30, -6, 3, 7, 'wall_lines'], [10, 30, 8, 20, 7, 'wall_lines'],
+      [-16, -12, -34, -20, 6, 'wall'], [12, 16, -34, -18, 6, 'wall'],
+      [-28, -18, 23, 34, 6, 'wall_lines'], [18, 28, 23, 34, 6, 'wall_lines'],
+      [-40, -36, 8, 12, 2.2, 'wall'], [36, 40, 6, 10, 2.2, 'wall'],
+      [-40, -34, -34, -29, 5, 'wall_lines'], [34, 40, -34, -29, 5, 'wall_lines'],
+      [-30, -16, -14, -8, 6.5, 'wall'], [16, 30, -12, -6, 6.5, 'wall_lines'], [-6, 2, -14, -12, 2.4, 'wall'],
+      [-3.5, 3.5, -3, 4, 6.5, 'wall_lines'], [-5, 5, 21, 22.5, 4.5, 'wall'], [-5, 5, -23, -21.5, 4.5, 'wall']
+    ],
+    props: [
+      ['box-large', -30, -26, 2.4, 2.4, 2.4], ['crate', -27.6, -26.4, 1.3, 1.3, 1.2], ['box-wide', -21, -25, 1.6, 3, 1.6],
+      ['barrel', -35, -18, 1, 1, 1.2], ['box-long', -26, -31, 3.2, 1.2, 1.2],
+      ['box-large', 30, -26, 2.4, 2.4, 2.4], ['crate', 27.6, -26.4, 1.3, 1.3, 1.2], ['box-wide', 21, -25, 1.6, 3, 1.6],
+      ['barrel', 35, -18, 1, 1, 1.2], ['box-long', 26, -31, 3.2, 1.2, 1.2],
+      ['crate', -7.5, 12, 1.4, 1.4, 1.4], ['crate', 7.5, 10, 1.4, 1.4, 1.4], ['box-wide', -7.5, -2, 1.6, 3, 1.6], ['barrel', 7.5, -4, 1, 1, 1.2],
+      ['box-large', 4, -17, 2.2, 2.2, 2.2], ['box-long', -8, -24, 1.2, 3.2, 1.2], ['box-long', 8, -24, 1.2, 3.2, 1.2],
+      ['crate', -11, 28, 1.4, 1.4, 1.4], ['crate', 11, 28, 1.4, 1.4, 1.4], ['barrel', -37, 25, 1, 1, 1.2], ['barrel', 37, 25, 1, 1, 1.2],
+      ['crate', -24, 3.5, 1.2, 1.2, 1.2], ['crate', 24, 5.5, 1.2, 1.2, 1.2]
+    ],
+    spawn: { t: [[-6, 30], [0, 30], [6, 30], [-3, 27], [3, 27]], ct: [[-6, -30], [0, -30], [6, -30], [-3, -27], [3, -27]] },
+    spawnCenter: { t: [0, 29], ct: [0, -29] },
+    sites: { A: { x: -28, z: -22, r: 7 }, B: { x: 28, z: -22, r: 7 } }
+  };
+
+  /* ---------- «Порт»: контейнерный терминал ---------- */
+  MAPS.port = {
+    id: 'port', name: 'Порт', desc: 'Контейнерный терминал · много укрытий', w: 44, d: 30,
+    spawnYaw: { t: -Math.PI / 2, ct: Math.PI / 2 },
+    showcase: { x: 37, z: 2, a: 0 },
+    theme: { sky: 0x93b4cf, fog: 0xb8c4cc, ground: ['concrete', 0xb8b8b0], wall: 0xc9d1d9, deco: 'port',
+      labels: [],
+      pads: [[38.5, 0, 11, 30, 'asphalt', 0xb0b0b0], [-38.5, 0, 11, 30, 'asphalt', 0xb0b0b0]] },
+    walls: [
+      [-45, 45, -31, -30, 6, 'metal_wall'], [-45, 45, 30, 31, 6, 'metal_wall'], [-45, -44, -30, 30, 6, 'metal_wall'], [44, 45, -30, 30, 6, 'metal_wall'],
+      [-30, -8, -30, -22, 7, 'wall_lines'], [-8, 12, 22, 30, 7, 'wall_lines'],
+      [-30, -24, -12, -9.5, 2.6, 'container', 0xb91c1c], [-30, -24, 9.5, 12, 2.6, 'container', 0x1d4ed8],
+      [-18, -12, -16, -13.5, 5.2, 'container', 0x15803d], [-18, -12, 13.5, 16, 5.2, 'container', 0xc2410c],
+      [-6, -3.5, -12, -4, 5.2, 'container', 0x7c3aed], [-6, -3.5, 4, 12, 5.2, 'container', 0x0f766e],
+      [4, 10, -1.2, 1.3, 2.6, 'container', 0xb45309],
+      [14, 16.5, -14, -8, 5.2, 'container', 0x1e40af], [14, 16.5, 4, 10, 5.2, 'container', 0xa16207],
+      [22, 28, -8, -5.5, 2.6, 'container', 0x991b1b], [24, 30, 4, 6.5, 5.2, 'container', 0x166534],
+      [0, 6, -30, -27.5, 5.2, 'container', 0x334155], [18, 20.5, -30, -24, 2.6, 'container', 0x9a3412],
+      [33, 35.5, 12, 18, 2.6, 'container', 0x1d4ed8], [28, 34, 26, 28.5, 5.2, 'container', 0x6d28d9],
+      [-40, -34, -30, -27.5, 5.2, 'container', 0x0e7490], [-40, -34, 27.5, 30, 5.2, 'container', 0xbe123c],
+      [-34, -28, -20, -17.5, 5.2, 'container', 0x0369a1], [-34, -28, 17.5, 20, 5.2, 'container', 0xb45309],
+      [-14, -8, -6, -3.5, 2.6, 'container', 0x4d7c0f], [20, 26, -20, -17.5, 5.2, 'container', 0x7f1d1d],
+      [10, 16, 16, 18.5, 5.2, 'container', 0x1e3a8a], [36, 42, 14, 16.5, 2.6, 'container', 0xa21caf],
+      [29, 31.5, -4, 0, 2.6, 'container', 0x854d0e], [-2, 4, 16, 18.5, 5.2, 'container', 0x065f46],
+      [-2, 4, -20, -17.5, 2.6, 'container', 0x9f1239], [-22, -16, 24, 26.5, 5.2, 'container', 0x155e75]
+    ],
+    props: [
+      ['crate', 4, -24, 1.4, 1.4, 1.4], ['box-large', 11, -17, 2.4, 2.4, 2.4], ['barrel', 2, -17, 1, 1, 1.2], ['box-wide', 7, -21, 3, 1.6, 1.6],
+      ['crate', 21, 22, 1.4, 1.4, 1.4], ['box-large', 29, 20, 2.4, 2.4, 2.4], ['barrel', 20, 14, 1, 1, 1.2], ['box-wide', 25, 14, 1.6, 3, 1.6],
+      ['crate', -20, 0, 1.4, 1.4, 1.4], ['crate', -10, 1, 1.2, 1.2, 1.2], ['barrel', 18, -1, 1, 1, 1.2],
+      ['box-long', 40, -8, 1.2, 3.2, 1.2], ['box-long', 40, 8, 1.2, 3.2, 1.2], ['box-wide', -40, -9, 3, 1.6, 1.6], ['box-wide', -40, 9, 3, 1.6, 1.6],
+      ['barrel', -22, -20, 1, 1, 1.2], ['barrel', -22, 21, 1, 1, 1.2]
+    ],
+    spawn: { t: [[-38, -4], [-38, 0], [-38, 4], [-35, -2], [-35, 2]], ct: [[38, -4], [38, 0], [38, 4], [35, -2], [35, 2]] },
+    spawnCenter: { t: [-37, 0], ct: [37, 0] },
+    sites: { A: { x: 7, z: -20, r: 7 }, B: { x: 26, z: 18, r: 7 } }
+  };
+  const MAP_IDS = Object.keys(MAPS);
+
+  // подготовка карты: препятствия и граф для ботов (у новых карт — автоматическая сетка)
+  let MAP = null, BOXES = [], NAV = {};
+  function prepMap(M) {
+    if (M._boxes) return;
+    M._boxes = [];
+    M.walls.forEach(([x0, x1, z0, z1, h]) => M._boxes.push({ x0, x1, z0, z1, h }));
+    M.props.forEach(([, x, z, w, d, h]) => M._boxes.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, h }));
+    const prevB = BOXES; BOXES = M._boxes;
+    if (!M.nodes) {
+      M.nodes = {}; M.edges = [];
+      const step = 3.5, keys = {};
+      for (let x = -M.w + 2; x <= M.w - 2; x += step) for (let z = -M.d + 2; z <= M.d - 2; z += step) {
+        const xx = Math.round(x * 10) / 10, zz = Math.round(z * 10) / 10;
+        if (!blockedAt(xx, zz, 0.9, 0)) { const k = xx + ':' + zz; M.nodes[k] = [xx, zz]; keys[k] = 1; }
+      }
+      const list = Object.keys(M.nodes);
+      for (const a of list) for (const b of list) {
+        if (a >= b) continue;
+        const A = M.nodes[a], B = M.nodes[b];
+        const d = Math.hypot(A[0] - B[0], A[1] - B[1]);
+        if (d > step * 1.5) continue;
+        if (clearPath(A[0], A[1], B[0], B[1])) M.edges.push([a, b]);
+      }
+    }
+    M._nav = {};
+    Object.keys(M.nodes).forEach((k) => { M._nav[k] = []; });
+    M.edges.forEach(([a, b]) => {
+      const d = Math.hypot(M.nodes[a][0] - M.nodes[b][0], M.nodes[a][1] - M.nodes[b][1]);
+      M._nav[a].push([b, d]); M._nav[b].push([a, d]);
+    });
+    BOXES = prevB;
+  }
+  function useMap(id) {
+    const M = MAPS[id] || MAPS.sand;
+    if (MAP === M) return M;
+    prepMap(M);
+    MAP = M; BOXES = M._boxes; NAV = M._nav;
+    return M;
+  }
+  // проход шириной с бойца: три параллельных луча
+  function clearPath(ax, az, bx, bz) {
+    const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1, nx = -dz / l * 0.45, nz = dx / l * 0.45;
+    return lineOfSight(ax, 0.9, az, bx, 0.9, bz) && lineOfSight(ax + nx, 0.9, az + nz, bx + nx, 0.9, bz + nz) && lineOfSight(ax - nx, 0.9, az - nz, bx - nx, 0.9, bz - nz);
+  }
 
   /* ---------- Геометрия ---------- */
   function groundAt(x, z, r, feetY) {
@@ -171,12 +295,6 @@
   }
 
   /* ---------- Навигация ботов ---------- */
-  const NAV = {};
-  Object.keys(MAP.nodes).forEach((k) => { NAV[k] = []; });
-  MAP.edges.forEach(([a, b]) => {
-    const d = Math.hypot(MAP.nodes[a][0] - MAP.nodes[b][0], MAP.nodes[a][1] - MAP.nodes[b][1]);
-    NAV[a].push([b, d]); NAV[b].push([a, d]);
-  });
   function nearestNode(x, z) {
     let best = null, bd = 1e9;
     for (const k in MAP.nodes) {
@@ -202,8 +320,11 @@
     const path = []; let c = to;
     while (c && c !== from) { path.unshift(c); c = prev[c]; }
     path.unshift(from);
-    return path.map((k) => ({ x: MAP.nodes[k][0] + rand(-1, 1), z: MAP.nodes[k][1] + rand(-1, 1) }));
+    const j = MAP.edges.length > 120 ? 0.5 : 1;   // на сетке — меньше разброса
+    return path.map((k) => ({ x: MAP.nodes[k][0] + rand(-j, j), z: MAP.nodes[k][1] + rand(-j, j) }));
   }
+
+  useMap('sand');
 
   const BOT_NAMES = ['Барс', 'Вектор', 'Гром', 'Кобра', 'Тень', 'Рысь', 'Шмель', 'Буран', 'Клык', 'Дизель', 'Феникс', 'Призрак',
     'Гранит', 'Кедр', 'Ураган', 'Скиф', 'Норд', 'Сапсан', 'Ворон', 'Мангуст', 'Кречет', 'Беркут', 'Тайфун', 'Корсар'];
@@ -225,7 +346,10 @@
       this.botSkill = opts.botSkill || [0.55, 0.85];
       this.time = 0;
       this.usedNames = new Set();
+      this.mapId = MAPS[opts.map] ? opts.map : 'sand';
+      useMap(this.mapId);
     }
+    u() { return useMap(this.mapId); }
     emit(e) { this.events.push(e); }
     list(team) { const out = []; for (const p of this.players.values()) if (!team || p.team === team) out.push(p); return out; }
     alive(team) { return this.list(team).filter((p) => p.alive); }
@@ -251,6 +375,7 @@
       return n;
     }
     addHuman(id, name, pref, owner) {
+      this.u();
       const humans = (t) => this.list(t).filter((p) => !p.bot).length;
       let team = pref === 't' || pref === 'ct' ? pref : (humans('t') <= humans('ct') ? 't' : 'ct');
       if (humans(team) >= RULES.teamSize) team = team === 't' ? 'ct' : 't';
@@ -283,7 +408,7 @@
     spawn(p, idx) {
       const sp = MAP.spawn[p.team][idx % 5];
       p.x = sp[0] + rand(-0.4, 0.4); p.z = sp[1] + rand(-0.4, 0.4); p.y = 0; p.vy = 0;
-      p.yaw = p.team === 't' ? -Math.PI / 2 : Math.PI / 2; p.pitch = 0;
+      p.yaw = MAP.spawnYaw[p.team]; p.pitch = 0;
       p.hp = 100; p.alive = true; p.crouch = false; p.use = false; p.rs++;
       if (!p.inv[2]) p.inv[2] = defaultPistol(p.team);
       p.slot = p.inv[1] ? 1 : 2;
@@ -292,6 +417,7 @@
 
     /* ---------- раунды ---------- */
     startMatch() {
+      this.u();
       this.score = { t: 0, ct: 0 }; this.round = 0; this.lossStreak = { t: 0, ct: 0 };
       for (const p of this.players.values()) {
         p.money = RULES.startMoney; p.kills = 0; p.deaths = 0; p.armor = 0; p.helmet = false; p.kit = false;
@@ -443,6 +569,7 @@
 
     /* ---------- действия игрока-человека ---------- */
     setInput(id, s) {
+      this.u();
       const p = this.players.get(id);
       if (!p || p.bot) return;
       if (p.alive && this.phase !== 'freeze') {
@@ -457,6 +584,7 @@
     }
     // выстрел человека: клиент сообщает, в кого попал, матч проверяет
     shot(id, s) {
+      this.u();
       const p = this.players.get(id);
       if (!p || !p.alive || !this.canFight()) return;
       if (s.w) { for (const sl of [1, 2, 3]) if (p.inv[sl] === s.w) p.slot = sl; }
@@ -484,6 +612,7 @@
       }
     }
     canBuy(p) {
+      this.u();
       if (!p || !p.alive) return false;
       if (!(this.phase === 'freeze' || (this.phase === 'live' && this.elapsed < RULES.buyTime))) return false;
       const c = MAP.spawnCenter[p.team];
@@ -514,6 +643,7 @@
 
     /* ---------- главный шаг ---------- */
     tick(dt) {
+      this.u();
       this.time += dt;
       if (this.phase === 'wait') { if (this.players.size) this.startMatch(); return; }
       this.timer -= dt;
@@ -745,7 +875,7 @@
   }
 
   return {
-    WEAPONS, GEAR, BUY_ORDER, W_IDS, RULES, MAP, BOXES, Match,
+    WEAPONS, GEAR, BUY_ORDER, W_IDS, RULES, MAPS, MAP_IDS, useMap, Match, cur: () => ({ map: MAP, boxes: BOXES }),
     groundAt, blockedAt, moveActor, rayBoxes, lineOfSight, rayActor, eyeY, inSite, nearestNode, findPath, defaultPistol
   };
 });

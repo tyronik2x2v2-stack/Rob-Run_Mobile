@@ -135,6 +135,11 @@ input.field:focus{border-color:#f59e0b}
 #teamPick button.sel[data-team=t]{border-color:var(--t);color:var(--t)}
 #teamPick button.sel[data-team=ct]{border-color:var(--ct);color:var(--ct)}
 #teamPick button.sel[data-team=auto]{border-color:#e5e7eb}
+#mapPick{display:flex;gap:6px;margin-top:10px}
+#mapPick button{flex:1;border-radius:10px;padding:6px 4px;background:rgba(255,255,255,.05);border:2px solid var(--line);color:#fff;text-align:center}
+#mapPick button b{display:block;font-size:12px;font-weight:900}
+#mapPick button small{display:block;font-size:9px;color:#94a3b8;font-weight:700;margin-top:1px}
+#mapPick button.sel{border-color:#f59e0b;background:rgba(245,158,11,.12)}
 #netStatus{font-size:12px;font-weight:700;color:#94a3b8;margin-top:8px;min-height:15px}
 #menuRight{position:absolute;right:calc(14px + env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));text-align:right}
 #menuRight .opName{font-weight:900;font-size:16px}
@@ -250,12 +255,13 @@ input.field:focus{border-color:#f59e0b}
 <div class="overlay hidden" id="menu">
   <div id="menuLeft">
     <div class="title">BREACH <b>POINT</b></div>
-    <div class="sub">ТАКТИЧЕСКИЙ ШУТЕР 5×5 · КАРТА «ПЕСЧАНИК»</div>
+    <div class="sub" id="mapSub">ТАКТИЧЕСКИЙ ШУТЕР 5×5</div>
     <div id="profile">
       <div id="lvl"><span id="lvlNum">1</span><small>УР.</small></div>
       <div><div class="nm" id="accNick">—</div><div class="st" id="accStats"></div><div class="xp"><i id="xpBar"></i></div></div>
       <button id="btnLogout">Выйти</button>
     </div>
+    <div id="mapPick"></div>
     <div id="teamPick">
       <button data-team="t">НАЛЁТЧИКИ</button>
       <button data-team="auto" class="sel">АВТО</button>
@@ -269,7 +275,7 @@ input.field:focus{border-color:#f59e0b}
       <button class="btn dk" id="btnSettings" style="flex:1">⚙️ Настройки</button>
       <button class="btn dk" id="btnHelp" style="flex:1">❓ Как играть</button>
     </div>
-    <button class="link" id="updateCheck">🔄 проверить обновления · <span id="verLabel">v6.0.0</span></button>
+    <button class="link" id="updateCheck">🔄 проверить обновления · <span id="verLabel">v6.1.0</span></button>
   </div>
   <div id="menuRight">
     <div class="opName" id="opName">Оперативник</div>

@@ -112,7 +112,13 @@ jobs:
           npx cap sync android
       - name: Сборка APK
         working-directory: android
-        run: ./gradlew assembleRelease --no-daemon
+        run: |
+          # Maven Central иногда отвечает 429 — повторяем
+          for i in 1 2 3 4; do
+            ./gradlew assembleRelease --no-daemon && exit 0
+            echo "попытка $i не удалась, ждём…"; sleep $((i * 45))
+          done
+          exit 1
       - name: Переименовать
         run: |
           V="$(node -p "require('./package.json').version")"

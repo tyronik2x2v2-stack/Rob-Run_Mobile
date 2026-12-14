@@ -6,7 +6,8 @@
    Модели (CC0): Quaternius — люди и оружие; Kenney — ящики, бочки, заводские корпуса.
    Логика матча — js/sim.js (общая с сервером).
    ============================================================================ */
-const { WEAPONS, GEAR, BUY_ORDER, W_IDS, RULES, MAP } = SIM;
+const { WEAPONS, GEAR, BUY_ORDER, W_IDS, RULES } = SIM;
+let MAP = SIM.useMap('sand');
 
 /* ---------- Утилиты ---------- */
 const $ = (id) => document.getElementById(id);
@@ -189,7 +190,8 @@ function checkOrientation() {
   $('rotate').classList.toggle('hidden', !(portrait && isTouch));
 }
 
-/* ---------- Карта «Песчаник» (оригинальная) ---------- */
+/* ---------- Карты (оригинальные): «Песчаник», «Базар», «Порт» ---------- */
+let mapRoot = null;
 function fitModel(key, w, h, d) {
   // вписывает модель в коробку w×h×d (низ на земле, центр в 0)
   const m = MODEL[key].clone(true);
@@ -213,7 +215,7 @@ function placeDeco(key, x, z, size, rot, byHeight) {
   m.scale.setScalar(k);
   m.position.set(-((bb.min.x + bb.max.x) / 2) * k, -bb.min.y * k, -((bb.min.z + bb.max.z) / 2) * k);
   g.add(m); g.position.set(x, 0, z); g.rotation.y = rot || 0;
-  scene.add(g);
+  mapRoot.add(g);
 }
 function siteDecal(text, x, z, size) {
   const c = document.createElement('canvas'); c.width = c.height = 256;
@@ -224,7 +226,7 @@ function siteDecal(text, x, z, size) {
   g.fillText(text, 128, 140);
   const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
   m.rotation.x = -Math.PI / 2; m.position.set(x, 0.02, z);
-  scene.add(m);
+  mapRoot.add(m);
 }
 function wallText(text, x, y, z, rotY, size, color) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 128;
@@ -233,48 +235,169 @@ function wallText(text, x, y, z, rotY, size, color) {
   g.fillText(text, 128, 70);
   const m = new THREE.Mesh(new THREE.PlaneGeometry(size * 2, size), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
   m.position.set(x, y, z); m.rotation.y = rotY;
-  scene.add(m);
+  mapRoot.add(m);
 }
-function buildMap() {
-  // песчаная плитка
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 200), texMat('tiles', 90, 70, 0xe9d3a4));
-  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
-  const pad = new THREE.Mesh(new THREE.PlaneGeometry(13, 40), texMat('asphalt', 4, 13, 0xd4d4d4));
-  pad.rotation.x = -Math.PI / 2; pad.position.set(37.5, 0.01, 0); pad.receiveShadow = true; scene.add(pad);
-  const padT = new THREE.Mesh(new THREE.PlaneGeometry(12, 30), texMat('concrete', 4, 10, 0xd8c8a8));
-  padT.rotation.x = -Math.PI / 2; padT.position.set(-37, 0.01, 0); padT.receiveShadow = true; scene.add(padT);
-  const mid = new THREE.Mesh(new THREE.PlaneGeometry(44, 8), texMat('planks', 14, 3, 0xcfae7f));
-  mid.rotation.x = -Math.PI / 2; mid.position.set(-6, 0.012, 0); mid.receiveShadow = true; scene.add(mid);
+function flatPad(x, z, w, d, tex, tint, y) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), texMat(tex, Math.max(1, w / 3), Math.max(1, d / 3), tint));
+  m.rotation.x = -Math.PI / 2; m.position.set(x, y || 0.012, z); m.receiveShadow = true;
+  mapRoot.add(m);
+}
+function boxMesh(w, h, d, mat, x, y, z) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true;
+  mapRoot.add(m);
+  return m;
+}
+let curMapId = '';
+function buildMap(id) {
+  MAP = SIM.useMap(id);
+  if (curMapId === MAP.id) return;
+  curMapId = MAP.id;
+  if (mapRoot) {
+    scene.remove(mapRoot);
+    mapRoot.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.map) o.material.map.dispose(); });
+  }
+  mapRoot = new THREE.Group();
+  scene.add(mapRoot);
+  mm.bg = null;
+  const T = MAP.theme;
+  scene.background = new THREE.Color(T.sky);
+  scene.fog = new THREE.Fog(T.fog, 70, 210);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 200), texMat(T.ground[0], 90, 70, T.ground[1]));
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; mapRoot.add(ground);
+  (T.pads || []).forEach(([x, z, w, d, tex, tint], i) => flatPad(x, z, w, d, tex, tint, 0.01 + i * 0.002));
 
-  const trimMat = new THREE.MeshLambertMaterial({ color: 0x8b7a5e });
-  MAP.walls.forEach(([x0, x1, z0, z1, h, kind]) => {
-    const w = x1 - x0, d = z1 - z0;
-    const tint = kind === 'wall' ? 0xf0dcb4 : kind === 'wall_lines' ? 0xe6d2ae : 0xc9d1d9;
-    const side = Math.max(w, d);
-    const mat = texMat(kind, Math.max(1, side / 3), Math.max(1, h / 3), tint);
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-    m.position.set((x0 + x1) / 2, h / 2, (z0 + z1) / 2);
-    m.castShadow = true; m.receiveShadow = true;
-    scene.add(m);
-    const trim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.25, 0.28, d + 0.25), trimMat);
-    trim.position.set((x0 + x1) / 2, h + 0.14, (z0 + z1) / 2);
-    scene.add(trim);
+  const trimMat = new THREE.MeshLambertMaterial({ color: T.deco === 'town' ? 0xb08d5e : 0x8b7a5e });
+  MAP.walls.forEach(([x0, x1, z0, z1, h, kind, color]) => {
+    const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    if (kind === 'container') {
+      // морской контейнер: металл + цвет, рёбра и двери
+      const mat = texMat('metal_wall', Math.max(1, Math.max(w, d) / 2.6), 1, color);
+      boxMesh(w, h, d, mat, cx, h / 2, cz);
+      const frame = new THREE.MeshLambertMaterial({ color: 0x2b2b2b });
+      for (let y = 2.6; y <= h + 0.01; y += 2.6) boxMesh(w + 0.06, 0.12, d + 0.06, frame, cx, y - 0.06, cz);
+      return;
+    }
+    const tint = kind === 'metal_wall' ? 0xc9d1d9 : (T.wall || 0xf0dcb4);
+    const tex = (T.wallTex && kind !== 'metal_wall') ? T.wallTex : kind;
+    const mat = texMat(tex, Math.max(1, Math.max(w, d) / 3), Math.max(1, h / 3), kind === 'wall_lines' && T.wallTex ? 0xe6c08a : tint);
+    boxMesh(w, h, d, mat, cx, h / 2, cz);
+    boxMesh(w + 0.25, 0.28, d + 0.25, trimMat, cx, h + 0.14, cz);
+    // окна и двери на домах городка
+    if (T.deco === 'town' && h >= 6 && Math.min(w, d) >= 4) townDetails(x0, x1, z0, z1, h);
   });
   MAP.props.forEach(([key, x, z, w, d, h]) => {
     let g;
     if (modelReady(key)) g = fitModel(key, w, h, d);
-    else { g = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: 0x9a7b4f })); g.position.y = h / 2; const gg = new THREE.Group(); gg.add(g); g = gg; }
+    else { g = new THREE.Group(); const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: 0x9a7b4f })); b.position.y = h / 2; g.add(b); }
     g.position.set(x, 0, z);
     g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-    scene.add(g);
+    mapRoot.add(g);
   });
   for (const k in MAP.sites) siteDecal(k, MAP.sites[k].x, MAP.sites[k].z, 8);
-  // указатели на стенах
-  wallText('A →', 14.05, 3.2, -8.5, Math.PI / 2, 1.6);
-  wallText('← B', 14.05, 3.2, 8.5, Math.PI / 2, 1.6);
-  wallText('A ↑', -4.05, 3.2, -8.5, -Math.PI / 2, 1.4);
-  wallText('B ↓', 1.95, 3.2, 8.5, -Math.PI / 2, 1.4);
-  // горизонт: заводские корпуса и трубы за стенами
+  (T.labels || []).forEach((l) => wallText(...l));
+  // арки над проходами (только украшение — коллизии у стен)
+  const archMat = new THREE.MeshLambertMaterial({ color: 0xd9b47e });
+  (T.arches || []).forEach(([x, z, span, axis]) => {
+    const g = new THREE.Group();
+    const top = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.1, span + 1.2), archMat); top.position.y = 4.6; g.add(top);
+    const curve = new THREE.Mesh(new THREE.TorusGeometry(span / 2, 0.35, 6, 18, Math.PI), archMat);
+    curve.rotation.y = Math.PI / 2; curve.position.y = 4.05 - span / 2 + 0.2; curve.scale.set(1, 0.55, 1); g.add(curve);
+    g.position.set(x, 0, z); if (axis === 'x') g.rotation.y = Math.PI / 2;
+    g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    mapRoot.add(g);
+  });
+  // навесы над прилавками
+  (T.awnings || []).forEach(([x, z, w, d, color]) => {
+    const cloth = new THREE.Mesh(new THREE.BoxGeometry(w, 0.08, d), new THREE.MeshLambertMaterial({ color }));
+    cloth.position.set(x, 2.7, z); cloth.rotation.z = 0.12; cloth.castShadow = true; mapRoot.add(cloth);
+    const poleM = new THREE.MeshLambertMaterial({ color: 0x5b4632 });
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.7, 6), poleM);
+      pole.position.set(x + sx * (w / 2 - 0.1), 1.35, z + sz * (d / 2 - 0.1)); mapRoot.add(pole);
+    });
+  });
+  buildSkyline(T.deco);
+}
+// окна, ставни и двери на глухих стенах «Базара»
+function townDetails(x0, x1, z0, z1, h) {
+  const win = new THREE.MeshLambertMaterial({ color: 0x3b2a1a });
+  const shutter = new THREE.MeshLambertMaterial({ color: pick([0x2f6f8f, 0x8f3b2f, 0x3f7f4f]) });
+  const faces = [[x0, x1, z0 - 0.02, 0], [x0, x1, z1 + 0.02, Math.PI], [z0, z1, x0 - 0.02, -Math.PI / 2], [z0, z1, x1 + 0.02, Math.PI / 2]];
+  faces.forEach(([a, b, c, rot], fi) => {
+    const len = b - a;
+    for (let t = a + 2; t < b - 1.5; t += 4.5) {
+      const g = new THREE.Group();
+      const w = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.4), win); g.add(w);
+      const s1 = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 1.4), shutter); s1.position.set(-0.85, 0, 0.01); g.add(s1);
+      const s2 = s1.clone(); s2.position.x = 0.85; g.add(s2);
+      if (fi < 2) g.position.set(t, h - 2, c); else g.position.set(c, h - 2, t);
+      g.rotation.y = rot + (fi === 0 ? Math.PI : fi === 1 ? -Math.PI : 0);
+      if (fi === 0) g.rotation.y = Math.PI; if (fi === 1) g.rotation.y = 0;
+      if (fi === 2) g.rotation.y = -Math.PI / 2; if (fi === 3) g.rotation.y = Math.PI / 2;
+      mapRoot.add(g);
+    }
+    if (len > 8) {
+      const door = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 2.3), new THREE.MeshLambertMaterial({ color: 0x5a3a22 }));
+      const t = (a + b) / 2;
+      if (fi < 2) door.position.set(t, 1.15, c); else door.position.set(c, 1.15, t);
+      door.rotation.y = fi === 0 ? Math.PI : fi === 1 ? 0 : fi === 2 ? -Math.PI / 2 : Math.PI / 2;
+      mapRoot.add(door);
+    }
+  });
+}
+// горизонт за стенами карты
+function buildSkyline(kind) {
+  const W = MAP.w, D = MAP.d;
+  if (kind === 'town') {
+    // плоские крыши и купола восточного города
+    const mat = texMat('concrete', 4, 4, 0xe8c99a);
+    let seed = 7; const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+    for (let i = 0; i < 46; i++) {
+      const ang = i / 46 * Math.PI * 2;
+      const rx = W + 10 + rnd() * 16, rz = D + 10 + rnd() * 16;
+      const x = Math.cos(ang) * rx, z = Math.sin(ang) * rz;
+      const w = 7 + rnd() * 8, d = 7 + rnd() * 8, h = 8 + rnd() * 10;
+      boxMesh(w, h, d, mat, x, h / 2, z);
+      if (rnd() < 0.25) {
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(Math.min(w, d) * 0.35, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshLambertMaterial({ color: rnd() < 0.5 ? 0x2a7f8f : 0xd4a84a }));
+        dome.position.set(x, h, z); mapRoot.add(dome);
+      }
+    }
+    // минарет
+    const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.8, 30, 12), new THREE.MeshLambertMaterial({ color: 0xeed8b0 }));
+    tower.position.set(-W - 14, 15, -D - 6); mapRoot.add(tower);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(1.9, 4, 12), new THREE.MeshLambertMaterial({ color: 0x2a7f8f }));
+    cap.position.set(-W - 14, 32, -D - 6); mapRoot.add(cap);
+    return;
+  }
+  if (kind === 'port') {
+    // вода, причал и краны
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(400, 120), new THREE.MeshLambertMaterial({ color: 0x2f5f7f }));
+    water.rotation.x = -Math.PI / 2; water.position.set(0, 0.05, -D - 62); mapRoot.add(water);
+    const craneMat = new THREE.MeshLambertMaterial({ color: 0xe0a21a });
+    [-30, 5, 40].forEach((x) => {
+      const g = new THREE.Group();
+      [[-3, -3], [3, -3], [-3, 3], [3, 3]].forEach(([a, b]) => { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.8, 22, 0.8), craneMat); leg.position.set(a, 11, b); g.add(leg); });
+      const top = new THREE.Mesh(new THREE.BoxGeometry(8, 2, 8), craneMat); top.position.y = 22; g.add(top);
+      const boom = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, 40), craneMat); boom.position.set(0, 24, -12); g.add(boom);
+      g.position.set(x, 0, -D - 6); mapRoot.add(g);
+    });
+    // штабеля контейнеров за забором
+    let seed = 3; const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+    const cols = [0xb91c1c, 0x1d4ed8, 0x15803d, 0xc2410c, 0x7c3aed, 0x0f766e, 0xa16207];
+    for (let i = 0; i < 30; i++) {
+      const side = i % 3;
+      const x = side === 0 ? -W - 8 - rnd() * 14 : side === 1 ? W + 8 + rnd() * 14 : -W + rnd() * W * 2;
+      const z = side === 2 ? D + 8 + rnd() * 12 : -D + rnd() * D * 2;
+      const n = 1 + Math.floor(rnd() * 3);
+      for (let k = 0; k < n; k++) boxMesh(6, 2.6, 2.5, texMat('metal_wall', 2, 1, cols[Math.floor(rnd() * cols.length)]), x, 1.3 + k * 2.6, z);
+    }
+    [[-60, 30], [62, 34]].forEach(([x, z]) => placeDeco('tank', x, z, 12));
+    placeDeco('ind-g', 70, -10, 30, Math.PI / 2);
+    return;
+  }
+  // заводские корпуса и трубы
   const ring = [[-72, -52, 'ind-a'], [-30, -56, 'ind-c'], [10, -58, 'ind-g'], [52, -54, 'ind-k'], [78, -15, 'ind-e'], [78, 25, 'ind-a'],
     [46, 57, 'ind-c'], [6, 58, 'ind-g'], [-34, 57, 'ind-k'], [-78, 20, 'ind-e'], [-78, -20, 'ind-c']];
   ring.forEach(([x, z, k], i) => placeDeco(k, x, z, 26 + (i % 3) * 7, (i % 4) * Math.PI / 2));
@@ -434,7 +557,7 @@ function makeBombMesh() {
 //    плагином @capgo/capacitor-updater и включается при следующем запуске
 //    (или сразу — по кнопке «🔥 Обновление»). Переустанавливать APK/IPA не нужно.
 //  • Браузер / PWA: service worker + version.json.
-const APP_VERSION = '6.0.0';
+const APP_VERSION = '6.1.0';
 const GH_REPO = 'tyronik2x2v2-stack/Rob-Run_Mobile';
 const RELEASES_URL = 'https://github.com/' + GH_REPO + '/releases/latest';
 const RELEASES_API = 'https://api.github.com/repos/' + GH_REPO + '/releases?per_page=15';
@@ -1445,14 +1568,14 @@ function updateSlotsUI() {
 // мини-карта
 const mm = { cv: null, g: null, bg: null };
 function drawMinimap() {
-  if (!mm.cv) {
-    mm.cv = $('minimap'); mm.g = mm.cv.getContext('2d');
+  if (!mm.cv) { mm.cv = $('minimap'); mm.g = mm.cv.getContext('2d'); }
+  if (!mm.bg) {
     mm.bg = document.createElement('canvas'); mm.bg.width = mm.cv.width; mm.bg.height = mm.cv.height;
     const g = mm.bg.getContext('2d');
     const W = mm.cv.width, H = mm.cv.height;
     g.fillStyle = 'rgba(214,190,140,.35)'; g.fillRect(0, 0, W, H);
     g.fillStyle = 'rgba(30,26,20,.9)';
-    SIM.BOXES.forEach((b) => { const p = mmPt(b.x0, b.z0), q = mmPt(b.x1, b.z1); g.fillRect(p.x, p.y, q.x - p.x, q.y - p.y); });
+    SIM.cur().boxes.forEach((b) => { const p = mmPt(b.x0, b.z0), q = mmPt(b.x1, b.z1); g.fillRect(p.x, p.y, q.x - p.x, q.y - p.y); });
     g.fillStyle = '#ef4444'; g.font = 'bold 16px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     for (const k in MAP.sites) { const p = mmPt(MAP.sites[k].x, MAP.sites[k].z); g.fillText(k, p.x, p.y); }
   }
@@ -1709,7 +1832,8 @@ function soloStep(dt) {
 function startSolo() {
   if (!ACC.owner) { toast('Одиночная игра доступна только владельцу'); return; }
   G.mode = 'solo';
-  G.match = new SIM.Match({ firstId: 100, botSkill: [0.5, 0.82] });
+  buildMap(G.prefMap);
+  G.match = new SIM.Match({ firstId: 100, botSkill: [0.5, 0.82], map: G.prefMap });
   G.myId = 1;
   G.lastRs = -1;
   G.match.addHuman(1, ACC.nick, G.prefTeam, true);
@@ -1734,17 +1858,18 @@ function startNet() {
   G.ws = ws;
   let welcomed = false;
   const failT = setTimeout(() => { if (!welcomed) { ws.close(); $('netStatus').textContent = '❌ Сервер не ответил — попробуй ещё раз'; $('btnNet').disabled = false; } }, 70000);
-  ws.onopen = () => ws.send(JSON.stringify({ type: 'join', token: ACC.token, team: G.prefTeam }));
+  ws.onopen = () => ws.send(JSON.stringify({ type: 'join', token: ACC.token, team: G.prefTeam, map: G.prefMap }));
   ws.onmessage = (ev) => {
     let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
     if (m.type === 'welcome') {
       welcomed = true; clearTimeout(failT);
+      buildMap(m.map || 'sand');
       G.mode = 'net'; G.myId = m.id; G.team = m.team; G.board = m.board || []; G.lastRs = -1;
       if (m.account) saveAccount(null, m.account);
       $('netStatus').textContent = ''; $('btnNet').disabled = false;
       $('chatMsgs').innerHTML = '';
       enterGame();
-      addChat('', 'Ты в комнате #' + m.room + ' · команда: ' + TEAM_NAME[m.team], '', false, true);
+      addChat('', 'Ты в комнате #' + m.room + ' · карта «' + MAP.name + '» · команда: ' + TEAM_NAME[m.team], '', false, true);
     } else if (m.type === 's') {
       applySnapshot(m, m.me);
     } else if (m.type === 'ev') handleEvents(m.l);
@@ -1790,6 +1915,7 @@ function leaveGame() {
   if (document.pointerLockElement) document.exitPointerLock();
   ['hud', 'controls', 'matchEnd', 'pauseOv', 'board', 'buyMenu', 'chatPanel', 'roundMsg'].forEach((id) => $(id).classList.add('hidden'));
   camera.fov = 72; camera.updateProjectionMatrix();
+  buildMap(G.prefMap); buildShowcase();
   showMenu();
   if (ACC.token) api('/api/me').then((r) => saveAccount(null, r.account)).catch(() => {});
 }
@@ -1797,6 +1923,7 @@ function leaveGame() {
 /* ======================= Главное меню ======================= */
 const showcase = { group: null, body: null, idx: 0, t: 0 };
 const SHOW_LIST = [['ct', 0], ['t', 0], ['ct', 1], ['t', 1], ['ct', 2], ['t', 2]];
+function scRot(x, z) { const a = MAP.showcase.a; return [x * Math.cos(a) + z * Math.sin(a), -x * Math.sin(a) + z * Math.cos(a)]; }
 function buildShowcase() {
   if (showcase.group) scene.remove(showcase.group);
   const [team, v] = SHOW_LIST[showcase.idx % SHOW_LIST.length];
@@ -1805,8 +1932,7 @@ function buildShowcase() {
   body.play('rest');
   const g = new THREE.Group();
   g.add(body.group);
-  g.position.set(36, 0, -1.5);
-  g.rotation.y = -Math.PI / 2 + 0.5;
+  g.position.set(MAP.showcase.x, 0, MAP.showcase.z);
   scene.add(g);
   showcase.group = g; showcase.body = body;
   $('opName').textContent = body.name;
@@ -1815,13 +1941,15 @@ function buildShowcase() {
 }
 function menuCamera(dt) {
   showcase.t += dt;
-  const sx = 36, sz = -1.5;
+  const S0 = MAP.showcase, sx = S0.x, sz = S0.z;
   // камера чуть левее, чтобы боец был справа от меню
-  camera.position.set(sx - 3.1, 1.5 + Math.sin(showcase.t * 0.4) * 0.04, sz + 0.9);
-  camera.lookAt(sx - 0.3, 1.05, sz - 1.25);
+  const c = scRot(-3.1, 0.9), l = scRot(-0.3, -1.25);
+  camera.position.set(sx + c[0], 1.5 + Math.sin(showcase.t * 0.4) * 0.04, sz + c[1]);
+  camera.lookAt(sx + l[0], 1.05, sz + l[1]);
   if (showcase.body) {
     showcase.body.update(dt);
-    showcase.group.rotation.y = -Math.PI / 2 + 0.55 + Math.sin(showcase.t * 0.35) * 0.25;
+    showcase.group.position.set(sx, 0, sz);
+    showcase.group.rotation.y = -Math.PI / 2 + 0.55 + S0.a + Math.sin(showcase.t * 0.35) * 0.25;
   }
 }
 function levelOf(st) {
@@ -1857,6 +1985,13 @@ const HELP = '<b>Цель.</b> Две команды по 5 бойцов. <span 
   '<b>Совет.</b> Стреляй стоя — на бегу пули летят мимо. Присядь для точности. В голову урон в 3–4 раза больше.<br>' +
   '<b>Компьютер.</b> WASD, мышь, ЛКМ — огонь, ПКМ — прицел, R, Пробел, C, E, B — закупка, Tab — счёт.';
 
+function selectMap(id, quiet) {
+  G.prefMap = id;
+  localStorage.setItem('bp_map', id);
+  document.querySelectorAll('#mapPick button').forEach((b) => b.classList.toggle('sel', b.dataset.map === id));
+  $('mapSub').textContent = 'ТАКТИЧЕСКИЙ ШУТЕР 5×5 · КАРТА «' + SIM.MAPS[id].name.toUpperCase() + '»';
+  if (!G.running) { buildMap(id); buildShowcase(); }
+}
 function setupMenu() {
   document.querySelectorAll('#teamPick button').forEach((b) => {
     b.onclick = () => {
@@ -1868,6 +2003,17 @@ function setupMenu() {
   });
   G.prefTeam = localStorage.getItem('bp_team') || 'auto';
   document.querySelectorAll('#teamPick button').forEach((x) => x.classList.toggle('sel', x.dataset.team === G.prefTeam));
+  G.prefMap = localStorage.getItem('bp_map') || 'sand';
+  if (!SIM.MAPS[G.prefMap]) G.prefMap = 'sand';
+  const mp = $('mapPick');
+  SIM.MAP_IDS.forEach((id) => {
+    const b = document.createElement('button');
+    b.dataset.map = id;
+    b.innerHTML = '<b>' + SIM.MAPS[id].name + '</b><small>' + SIM.MAPS[id].desc + '</small>';
+    b.onclick = () => { sfx.click(); selectMap(id); };
+    mp.appendChild(b);
+  });
+  selectMap(G.prefMap, true);
   $('btnNet').onclick = () => { sfx.click(); audio(); startNet(); };
   $('btnSolo').onclick = () => { sfx.click(); audio(); startSolo(); };
   $('opNext').onclick = () => { sfx.click(); showcase.idx++; buildShowcase(); };
@@ -1941,7 +2087,7 @@ async function boot() {
   initThree();
   checkOrientation();
   await loadAll();
-  buildMap();
+  buildMap(localStorage.getItem('bp_map') || 'sand');
   setupControls();
   setupMenu();
   setupChat();

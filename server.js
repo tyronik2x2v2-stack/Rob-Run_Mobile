@@ -251,15 +251,17 @@ function roomCast(room, obj) {
   const data = JSON.stringify(obj);
   room.sockets.forEach((ws) => { if (ws.readyState === 1) ws.send(data); });
 }
-function newRoom() {
-  const room = { id: nextRoom++, sockets: new Set(), match: new SIM.Match({ firstId: 100000 }), boardT: 0 };
+function newRoom(map) {
+  map = SIM.MAPS[map] ? map : 'sand';
+  const room = { id: nextRoom++, map, sockets: new Set(), match: new SIM.Match({ firstId: 100000, map }), boardT: 0 };
   rooms.set(room.id, room);
   return room;
 }
-function findRoom() {
+function findRoom(map) {
+  map = SIM.MAPS[map] ? map : 'sand';
   let best = null;
-  for (const r of rooms.values()) if (r.sockets.size < ROOM_HUMANS && (!best || r.sockets.size > best.sockets.size)) best = r;
-  return best || newRoom();
+  for (const r of rooms.values()) if (r.map === map && r.sockets.size < ROOM_HUMANS && (!best || r.sockets.size > best.sockets.size)) best = r;
+  return best || newRoom(map);
 }
 function bumpStats(key, fn) {
   const acc = store.get(key);
@@ -319,18 +321,18 @@ wss.on('connection', (ws) => {
       if (!acc) { send(ws, { type: 'auth_error', error: 'Войди в аккаунт заново' }); ws.close(); return; }
       // один аккаунт — одно подключение
       for (const [other, p] of players) if (p.key === acc.key) { send(other, { type: 'kicked', reason: 'Вход с другого устройства' }); other.close(); }
-      let room = findRoom();
+      let room = findRoom(String(m.map || ''));
       const id = nextId++;
       let p = room.match.addHuman(id, acc.nick, m.team, acc.key === OWNER_NICK);
-      if (!p) { room = newRoom(); p = room.match.addHuman(id, acc.nick, m.team, acc.key === OWNER_NICK); }
+      if (!p) { room = newRoom(room.map); p = room.match.addHuman(id, acc.nick, m.team, acc.key === OWNER_NICK); }
       p.key = acc.key;
       me = { id, key: acc.key, name: acc.nick, room, lastChat: 0 };
       players.set(ws, me);
       room.sockets.add(ws);
       normStats(acc);
-      send(ws, { type: 'welcome', id, room: room.id, team: p.team, account: publicAccount(acc), board: room.match.board() });
+      send(ws, { type: 'welcome', id, room: room.id, map: room.map, team: p.team, account: publicAccount(acc), board: room.match.board() });
       roomCast(room, { type: 'chat', sys: true, text: '🟢 ' + acc.nick + ' в игре (' + (p.team === 't' ? 'налётчики' : 'спецназ') + ')' });
-      console.log(`🟢 ${me.name} → комната ${room.id} (${p.team}). Онлайн: ${players.size}`);
+      console.log(`🟢 ${me.name} → комната ${room.id} «${room.map}» (${p.team}). Онлайн: ${players.size}`);
       return;
     }
     if (!me) return;
