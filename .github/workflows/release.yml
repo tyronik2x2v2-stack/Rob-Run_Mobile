@@ -127,7 +127,9 @@ jobs:
   ios:
     name: iPhone IPA
     runs-on: macos-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -165,13 +167,23 @@ jobs:
           ls -lh out
       - uses: actions/upload-artifact@v4
         with: { name: ios, path: out/*.ipa, retention-days: 14 }
+      - name: Добавить IPA в релиз
+        if: startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[release]') || (github.event_name == 'workflow_dispatch' && inputs.publish)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v$(node -p "require('./package.json').version")"
+          for i in $(seq 1 60); do
+            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 && break
+            sleep 20
+          done
+          gh release upload "$TAG" out/*.ipa --clobber --repo "$GITHUB_REPOSITORY"
 
   # ------------------------------------------------------------------
   publish:
     name: Публикация релиза
-    needs: [web, android, ios]
+    needs: [web, android]
     if: >-
-      always() && needs.web.result == 'success' && needs.android.result == 'success' &&
       (startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[release]') ||
        (github.event_name == 'workflow_dispatch' && inputs.publish))
     runs-on: ubuntu-latest

@@ -119,7 +119,23 @@ const MODEL_LIST = {
   'ambulance': 'cars/ambulance.glb', 'firetruck': 'cars/firetruck.glb', 'truck': 'cars/truck.glb',
   'delivery': 'cars/delivery.glb', 'garbage-truck': 'cars/garbage-truck.glb',
   'sedan-sports': 'cars/sedan-sports.glb', 'hatchback-sports': 'cars/hatchback-sports.glb',
-  'cone': 'cars/cone.glb', 'crate': 'cars/box.glb'
+  'cone': 'cars/cone.glb', 'crate': 'cars/box.glb',
+  // дороги, фонари, стройка (Kenney City Kit Roads, CC0)
+  'r-straight': 'roads/road-straight.glb', 'r-cross': 'roads/road-crossroad-line.glb',
+  'r-t': 'roads/road-intersection-line.glb', 'r-bend': 'roads/road-bend.glb', 'r-zebra': 'roads/road-crossing.glb',
+  'lamp': 'roads/light-square.glb', 'lamp2': 'roads/light-curved.glb',
+  'c-cone': 'roads/construction-cone.glb', 'c-barrier': 'roads/construction-barrier.glb', 'c-light': 'roads/construction-light.glb',
+  'plaza': 'roads/tile-low.glb',
+  // жилой район (Kenney City Kit Suburban, CC0)
+  'house-a': 'suburb/building-type-a.glb', 'house-b': 'suburb/building-type-b.glb', 'house-c': 'suburb/building-type-c.glb',
+  'house-d': 'suburb/building-type-d.glb', 'house-e': 'suburb/building-type-e.glb', 'house-f': 'suburb/building-type-f.glb',
+  'house-g': 'suburb/building-type-g.glb', 'house-h': 'suburb/building-type-h.glb',
+  'fence': 'suburb/fence-low.glb', 'tree-l': 'suburb/tree-large.glb', 'tree-s': 'suburb/tree-small.glb', 'planter': 'suburb/planter.glb',
+  // улица (Kenney Retro Urban Kit, CC0)
+  'bench': 'urban/detail-bench.glb', 'dumpster': 'urban/detail-dumpster-closed.glb', 'dumpster-o': 'urban/detail-dumpster-open.glb',
+  'traffic-light': 'urban/detail-light-traffic.glb', 'barrier': 'urban/detail-barrier-type-a.glb',
+  'tree-park': 'urban/tree-park-large.glb', 'tree-pine': 'urban/tree-pine-large.glb', 'shrub': 'urban/tree-shrub.glb',
+  'cargo-truck': 'urban/truck-green-cargo.glb', 'pallet': 'urban/pallet.glb'
 };
 const BUILDING_KEYS = ['building-small-a', 'building-small-b', 'building-small-c', 'building-small-d', 'building-garage',
   'dt-a', 'dt-b', 'dt-c', 'dt-d', 'dt-e', 'dt-f', 'dt-g', 'dt-h'];
@@ -433,7 +449,7 @@ function makeLabel(text, color) {
   const tex = new THREE.CanvasTexture(c);
   tex.minFilter = THREE.LinearFilter;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
-  sp.scale.set(3.4, 0.85, 1);
+  sp.scale.set(2.2, 0.55, 1);
   sp.position.y = 3.05;
   return sp;
 }
@@ -703,7 +719,7 @@ function addSkyline() {
 
 /* ---------- Живой трафик по кольцевой дороге ---------- */
 const traffic = [];
-const RING = 46;                          // кольцевая дорога ±46
+const RING = 45;                          // кольцевая дорога ±45
 const RING_LEN = RING * 8;
 function ringPoint(s, lane) {
   // обход квадрата по часовой: (−R,−R)→(R,−R)→(R,R)→(−R,R)
@@ -770,29 +786,121 @@ function updateTraffic(dt) {
   }
 }
 
+/* ---------- Город из готовых плиток ---------- */
+const TILE = 9;                         // размер дорожной плитки
+const ROAD_LINES = [-45, 0, 45];
+// повороты плиток подобраны под модели Kenney (ось дороги вдоль Z при rot=0)
+const ROT_V = Math.PI / 2, ROT_H = 0;
+
+function tile(key, x, z, rot) {
+  const m = placeModel(key, x, z, TILE, rot);
+  if (!m) return null;
+  m.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
+  return m;
+}
+function prop(key, x, z, h, rot = 0, solid = 0) {
+  const m = placeModel(key, x, z, h, rot, true);
+  if (m && solid) solids.push({ x, z, w: solid, d: solid });
+  return m;
+}
+function house(key, x, z, size, rot = 0) {
+  const m = placeModel(key, x, z, size, rot);
+  if (m) solids.push({ x, z, w: size * 0.86, d: size * 0.86 });
+  return m;
+}
+
+function buildRoads() {
+  const onLine = (v) => ROAD_LINES.includes(v);
+  const zebra = (v) => Math.abs(v) === TILE;
+  for (const c of ROAD_LINES) {
+    for (let t = -45; t <= 45; t += TILE) {
+      if (onLine(t)) continue;
+      tile(zebra(t) && c === 0 ? 'r-zebra' : 'r-straight', c, t, ROT_V);   // вертикальная улица
+      tile(zebra(t) && c === 0 ? 'r-zebra' : 'r-straight', t, c, ROT_H);   // горизонтальная улица
+    }
+  }
+  // перекрёстки
+  tile('r-cross', 0, 0, 0);
+  tile('r-t', 0, -45, 0); tile('r-t', 45, 0, -Math.PI / 2); tile('r-t', 0, 45, Math.PI); tile('r-t', -45, 0, Math.PI / 2);
+  tile('r-bend', -45, -45, 0); tile('r-bend', 45, -45, -Math.PI / 2); tile('r-bend', 45, 45, -Math.PI / 2 + 0.0001); tile('r-bend', -45, 45, Math.PI / 2);
+}
+
+function buildStreetProps() {
+  // фонари вдоль улиц
+  for (const c of ROAD_LINES) {
+    for (let t = -36; t <= 36; t += 18) {
+      if (t === 0) continue;
+      prop('lamp', c + 4.9, t, 6.5, -Math.PI / 2, 0.6);
+      prop('lamp', t, c - 4.9, 6.5, 0, 0.6);
+    }
+  }
+  // светофоры на центральном перекрёстке
+  [[5.4, 5.4, 0], [-5.4, 5.4, Math.PI / 2], [-5.4, -5.4, Math.PI], [5.4, -5.4, -Math.PI / 2]]
+    .forEach(([x, z, r]) => prop('traffic-light', x, z, 4.6, r, 0.6));
+  // площадь перед банком и полицией
+  // скамейки и зонтики у магазина
+  [[-21, 22.5], [-31, 22.5]].forEach(([x, z]) => prop('bench', x, z, 1.1, 0, 1.4));
+  [[-26, 21]].forEach(([x, z]) => prop('planter', x, z, 1.0, 0, 1.2));
+  // задний двор лавки: мусорные баки, поддоны
+  [[-38.5, -13], [-36, -13]].forEach(([x, z], i) => prop(i ? 'dumpster-o' : 'dumpster', x, z, 1.7, 0, 1.8));
+  prop('pallet', -20, -30, 0.5, 0.3, 1.2);
+  // стройка в юго-восточном квартале
+  [[8, -9], [10.5, -9], [13, -9], [15.5, -9], [8, -13], [8, -17]].forEach(([x, z]) => prop('c-cone', x, z, 0.9));
+  [[11, -14], [15, -16]].forEach(([x, z]) => prop('c-barrier', x, z, 1.1, Math.PI / 2, 1.6));
+  prop('c-light', 17, -12, 1.6, 0, 0.8);
+  const truck = placeModel('cargo-truck', 12, -21, 6, Math.PI / 2);
+  if (truck) solids.push({ x: 12, z: -21, w: 6, d: 2.8 });
+  // полицейская парковка
+  [[13, -31], [16.5, -31]].forEach(([x, z]) => {
+    if (placeModel('police', x, z, 4.4, 0)) solids.push({ x, z, w: 2.4, d: 4.6 });
+  });
+  // ограждения у банка
+  [[19, 13], [33, 13]].forEach(([x, z]) => prop('barrier', x, z, 1.1, 0, 1.4));
+  [[21, 13.2], [31, 13.2]].forEach(([x, z]) => prop('c-cone', x, z, 0.9));
+}
+function tile0(key, x, z) {
+  const m = placeModel(key, x, z, 4, 0);
+  if (m) { m.scale.y *= 0.2; m.traverse((o) => { if (o.isMesh) o.castShadow = false; }); }
+}
+
+function buildNeighborhood() {
+  // жилой квартал: дома с садами и заборами
+  const H = ['house-a', 'house-b', 'house-c', 'house-d', 'house-e', 'house-f', 'house-g', 'house-h'];
+  const homes = [
+    [-12, 14, 0], [-12, 37, Math.PI], [-38, 12, Math.PI / 2],      // северо-запад
+    [-12, -37, 0], [-38, -37, 0], [-12, -14, Math.PI]                // юго-запад
+  ];
+  homes.forEach(([x, z, r], i) => {
+    house(H[i % H.length], x, z, 8, r);
+    prop(i % 2 ? 'tree-l' : 'tree-s', x + 4.8, z + (i % 2 ? 3 : -3), 4.5, 0, 1);
+    for (let k = -1; k <= 1; k++) placeModel('fence', x + k * 3, z + (r === 0 ? 4.6 : -4.6), 3, 0);
+  });
+  // офисы в центре
+  [['dt-a', 11, 34, 9, 0], ['dt-f', 11, 14, 8, Math.PI], ['dt-g', 36, -12, 7, -Math.PI / 2], ['dt-e', 36, 37, 6.5, Math.PI]]
+    .forEach(([k, x, z, w, r]) => {
+      const m = placeModel(k, x, z, w, r);
+      if (m) solids.push({ x, z, w: w * 0.9, d: w * 0.9 });
+    });
+  // деревья за кольцевой дорогой и вдоль забора
+  for (let t = -52; t <= 52; t += 6.5) {
+    [[t, 53], [t, -53], [53, t], [-53, t]].forEach(([x, z], i) => {
+      prop((Math.round(t) + i) % 3 ? 'tree-l' : 'tree-pine', x + rand(-0.8, 0.8), z + rand(-0.8, 0.8), rand(5, 7.5), rand(0, 6), 1.2);
+    });
+  }
+  // кусты и деревья во дворах
+  [[-30, 38], [-20, 40], [-38, 26], [-6, 26], [-6, -26], [-30, -40], [-20, -6], [37, 26], [6, 40]].forEach(([x, z]) =>
+    prop(Math.random() < 0.5 ? 'tree-l' : 'tree-s', x, z, rand(4.5, 6), rand(0, 6), 1));
+  [[-16, 8], [-8, 8], [8, -40], [30, 40], [-40, 6]].forEach(([x, z]) => prop('shrub', x, z, 0.5));
+  // забор по краю карты
+  for (let t = -MAP + 2; t <= MAP - 2; t += 4) {
+    placeModel('fence', t, MAP, 4, 0); placeModel('fence', t, -MAP, 4, 0);
+    placeModel('fence', MAP, t, 4, Math.PI / 2); placeModel('fence', -MAP, t, 4, Math.PI / 2);
+  }
+}
+
 function buildCity() {
   addGround();
-
-  // главный крест (широкие дороги) и кольцевые улицы
-  addRoad(18, 150, 0, 0);
-  addRoad(150, 18, 0, 0);
-  addRoad(9, 150, -46, 0);
-  addRoad(9, 150, 46, 0);
-  addRoad(150, 9, 0, -46);
-  addRoad(150, 9, 0, 46);
-
-  // тротуары вдоль главных улиц
-  [[-12, 0, 6, 150], [12, 0, 6, 150], [0, -12, 150, 6], [0, 12, 150, 6]].forEach(([x, z, w, d]) =>
-    addSidewalk(w, d, x, z));
-
-  // разметка
-  for (let i = -60; i <= 60; i += 6) {
-    if (Math.abs(i) < 11) continue;
-    const dashV = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 2.6), new THREE.MeshBasicMaterial({ color: 0xf1f5f9 }));
-    dashV.rotation.x = -Math.PI / 2; dashV.position.set(0, 0.03, i); scene.add(dashV);
-    const dashH = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.28), new THREE.MeshBasicMaterial({ color: 0xf1f5f9 }));
-    dashH.rotation.x = -Math.PI / 2; dashH.position.set(i, 0.03, 0); scene.add(dashH);
-  }
+  buildRoads();
 
   // ---------- Здания-локации ----------
   addBuilding({ x: 26, z: 27, w: 18, d: 13, h: 11, color: 0xf5e6c8, sign: 'БАНК', signColor: 0xffd23f, model: 'dt-h' });
@@ -800,14 +908,6 @@ function buildCity() {
   addBuilding({ x: -31, z: -22, w: 11, d: 9, h: 6.5, color: 0xfecaca, sign: 'ЛАВКА', signColor: 0xf87171 });
   addBuilding({ x: 27, z: -30, w: 18, d: 12, h: 9, color: 0xcbd5e1, sign: 'ПОЛИЦИЯ', signColor: 0x3b82f6, model: 'dt-c' });
   addBuilding({ x: 24, z: -15, w: 3.6, d: 3.6, h: 3.2, color: 0xe2e8f0, sign: 'БАНКОМАТ', signColor: 0xa3e635 });
-
-  // декоративные дома
-  [
-    [38.5, 20, 7, 10, 9, 0xfde68a], [17, 38, 10, 7, 7, 0xd9f99d],
-    [-38.5, 20, 7, 12, 10, 0xfed7aa], [-15, 38, 10, 7, 8, 0xe9d5ff],
-    [38.5, -16, 7, 9, 9, 0xfecaca], [17, -38, 10, 7, 10, 0xbfdbfe],
-    [-37, -37, 7, 7, 8, 0xbbf7d0], [38, 38, 7, 7, 11, 0xfbcfe8]
-  ].forEach(([x, z, w, d, h, c]) => addBuilding({ x, z, w, d, h, color: c }));
 
   addVan(-28, -24);
   addJailZone(26, -20);
@@ -818,38 +918,10 @@ function buildCity() {
   addLootPoint({ id: 'shop2', x: -31, z: -15.4, amount: 450, time: 2.2, name: 'КАССА ЛАВКИ' });
   addLootPoint({ id: 'atm', x: 24, z: -10.6, amount: 200, time: 1.4, name: 'БАНКОМАТ' });
 
-  // деревья и фонари вдоль улиц
-  for (let i = -50; i <= 50; i += 12) {
-    if (Math.abs(i) < 14) continue;
-    if (Math.abs(i) < 41) { addTree(14.5, i); addTree(-14.5, i); }
-    if (Math.abs(i + 6) < 41) { addLamp(11, i + 6); addLamp(-11, i + 6); }
-  }
-  addLamp(14, 0); addLamp(-14, 0);
-
-  // припаркованные машины
-  addCar(39.5, 4, 0xef4444, 0);
-  addCar(-39.5, -6, 0x3b82f6, 0);
-  addCar(6, -39.5, 0xf59e0b, Math.PI / 2);
-  addCar(-6, 39.5, 0xf8fafc, Math.PI / 2);
-  addCar(30, -4, 0x22c55e, 0);
-
-  // у полиции — патрульная машина, у банка — конусы и ограждение
-  const pc = placeModel('police', 37, -21, 4.4, 0);
-  if (pc) solids.push({ x: 37, z: -21, w: 2.5, d: 4.7 });
-  [[19, 17], [33, 17], [21, 15.5], [31, 15.5]].forEach(([x, z]) => placeModel('cone', x, z, 0.9, 0, true));
-  [[-36, -26], [-35, -28.5], [-20, -27]].forEach(([x, z]) => placeModel('crate', x, z, 1.2, rand(0, 3), true));
-  [[-22, 36], [-30, 36]].forEach(([x, z]) => placeModel('parasol', x, z, 3.2, 0, true));
-
+  buildStreetProps();
+  buildNeighborhood();
   addSkyline();
   addTraffic();
-
-  // заборы по краю карты (без выхода за границы)
-  for (let i = -MAP; i <= MAP; i += 8) {
-    [[MAP, i], [-MAP, i], [i, MAP], [i, -MAP]].forEach(([x, z]) => {
-      const post = box(0.3, 1.6, 0.3, 0x6b7280);
-      post.position.set(x, 0.8, z); scene.add(post);
-    });
-  }
 }
 
 /* ---------- Инициализация ---------- */
@@ -858,7 +930,7 @@ function initThree() {
   scene.background = new THREE.Color(0x8ec9ff);
   scene.fog = new THREE.Fog(0x8ec9ff, 55, 130);
 
-  camera = new THREE.PerspectiveCamera(52, innerWidth / innerHeight, 0.1, 320);
+  camera = new THREE.PerspectiveCamera(innerWidth < innerHeight ? 70 : 60, innerWidth / innerHeight, 0.1, 320);
   camera.position.set(0, 26, 22);
   camera.lookAt(0, 0, 0);
 
@@ -896,7 +968,7 @@ function initThree() {
   addEventListener('resize', () => {
     const aspect = innerWidth / innerHeight;
     camera.aspect = aspect;
-    camera.fov = aspect < 1 ? 64 : 52;
+    camera.fov = aspect < 1 ? 70 : 60;
     camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight);
     const ov = $('rotate');
@@ -955,6 +1027,7 @@ function spawnPlayer() {
   playerParts.ring = obj.parts.ring;
   playerParts.phase = 0;
   playerParts.label = label;
+  label.visible = false;                         // свой ник не мешает обзору от 3-го лица
   localRig = obj;
   player.position.set(spawn.x, 0, spawn.z);
   player.role = S.role;
@@ -1030,6 +1103,50 @@ function setupStick() {
   stick.addEventListener('mousedown', start);
   addEventListener('mousemove', (e) => { if (stickActive) move(e); });
   addEventListener('mouseup', end);
+}
+
+/* ---------- Камера от третьего лица: свайп по экрану — поворот ---------- */
+const CAM = { yaw: 0, pitch: 0.42, dist: 7.2, dragId: null, lx: 0, ly: 0, lastDrag: 0 };
+function setupCameraDrag() {
+  const el = renderer.domElement;
+  el.style.touchAction = 'none';
+  const startDrag = (id, x, y) => { CAM.dragId = id; CAM.lx = x; CAM.ly = y; };
+  const moveDrag = (x, y) => {
+    CAM.yaw -= (x - CAM.lx) * 0.0085;
+    CAM.pitch = clamp(CAM.pitch + (y - CAM.ly) * 0.005, 0.12, 1.1);
+    CAM.lx = x; CAM.ly = y; CAM.lastDrag = now();
+  };
+  el.addEventListener('touchstart', (e) => {
+    if (CAM.dragId !== null) return;
+    const t = e.changedTouches[0];
+    startDrag(t.identifier, t.clientX, t.clientY);
+  }, { passive: true });
+  el.addEventListener('touchmove', (e) => {
+    for (const t of e.changedTouches) if (t.identifier === CAM.dragId) moveDrag(t.clientX, t.clientY);
+  }, { passive: true });
+  const endT = (e) => { for (const t of e.changedTouches) if (t.identifier === CAM.dragId) CAM.dragId = null; };
+  el.addEventListener('touchend', endT); el.addEventListener('touchcancel', endT);
+  el.addEventListener('mousedown', (e) => startDrag('m', e.clientX, e.clientY));
+  addEventListener('mousemove', (e) => { if (CAM.dragId === 'm') moveDrag(e.clientX, e.clientY); });
+  addEventListener('mouseup', () => { if (CAM.dragId === 'm') CAM.dragId = null; });
+}
+// ввод джойстика → мировые координаты относительно камеры
+function camRelative(v) {
+  const sy = Math.sin(CAM.yaw), cy = Math.cos(CAM.yaw);
+  return { x: v.x * cy + v.y * sy, z: -v.x * sy + v.y * cy };
+}
+// не даём камере уходить внутрь зданий
+function cameraClear(px, pz, dx, dz, dist) {
+  let d = dist;
+  for (let t = 1; t <= dist; t += 0.5) {
+    const x = px + dx * t, z = pz + dz * t;
+    for (let i = 0; i < solids.length; i++) {
+      const s = solids[i];
+      if (s.w < 3 && s.d < 3) continue;              // мелкие объекты не мешают
+      if (x > s.x - s.w / 2 - 0.3 && x < s.x + s.w / 2 + 0.3 && z > s.z - s.d / 2 - 0.3 && z < s.z + s.d / 2 + 0.3) return Math.max(2.2, t - 0.6);
+    }
+  }
+  return d;
 }
 
 function setupButtons() {
@@ -1778,10 +1895,18 @@ function updateLocalPlayer(dt) {
   else S.stamina = Math.min(100, S.stamina + 16 * dt);
 
   if (v.len > 0.05) {
-    const dx = v.x * speed * dt, dz = v.y * speed * dt;
+    const w = camRelative(v);
+    const dx = w.x * speed * dt, dz = w.z * speed * dt;
     movePlayer(dx, dz);
     player.position.y = 0;
-    player.rotation.y = Math.atan2(v.x, v.y);
+    const want = Math.atan2(w.x, w.z);
+    let dr = want - player.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr));
+    player.rotation.y += dr * Math.min(1, dt * 14);
+    // камера плавно заходит за спину, когда бежишь вперёд и не крутишь экран
+    if (now() - CAM.lastDrag > 1200 && v.y < -0.3) {
+      let dy = (want + Math.PI) - CAM.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      CAM.yaw += dy * Math.min(1, dt * 1.6) * Math.abs(v.y);
+    }
     updateLocalAnimation(dt, true, speed);
   } else {
     updateLocalAnimation(dt, false, 0);
@@ -1885,12 +2010,17 @@ function endRound() {
 
 function updateCamera(dt) {
   const px = player.position.x, pz = player.position.z;
-  const portrait = innerHeight > innerWidth;
-  const tx = px, ty = portrait ? 21 : 20, tz = pz + (portrait ? 18 : 15);
-  camera.position.x += (tx - camera.position.x) * Math.min(1, dt * 4);
-  camera.position.y += (ty - camera.position.y) * Math.min(1, dt * 4);
-  camera.position.z += (tz - camera.position.z) * Math.min(1, dt * 4);
-  camera.lookAt(px, 1.5, pz - (portrait ? 4 : 2));
+  const dx = Math.sin(CAM.yaw) * Math.cos(CAM.pitch), dz = Math.cos(CAM.yaw) * Math.cos(CAM.pitch);
+  const hor = Math.hypot(dx, dz) || 1;
+  const want = cameraClear(px, pz, dx / hor, dz / hor, CAM.dist * Math.cos(CAM.pitch));
+  const k = want / (CAM.dist * Math.cos(CAM.pitch));
+  const tx = px + dx * CAM.dist * k, tz = pz + dz * CAM.dist * k;
+  const ty = 1.7 + Math.sin(CAM.pitch) * CAM.dist * Math.max(0.6, k);
+  const f = dt >= 1 ? 1 : Math.min(1, dt * 10);
+  camera.position.x += (tx - camera.position.x) * f;
+  camera.position.y += (ty - camera.position.y) * f;
+  camera.position.z += (tz - camera.position.z) * f;
+  camera.lookAt(px, 1.7, pz);
 }
 
 function updateLoot(dt) {
@@ -1994,7 +2124,8 @@ function resetGame() {
   else { bots.forEach((b) => scene.remove(b.group)); bots.length = 0; }
 
   // точки спавна камеры/игрока
-  camera.position.set(player.position.x, 27, player.position.z + 21);
+  CAM.yaw = 0; CAM.pitch = 0.42;
+  camera.position.set(player.position.x, 5, player.position.z + 7);
 
   updateHUD();
   renderPlayers();
@@ -2056,7 +2187,7 @@ function togglePause() {
 //    плагином @capgo/capacitor-updater и включается при следующем запуске
 //    (или сразу — по кнопке «🔥 Обновление»). Переустанавливать APK/IPA не нужно.
 //  • Браузер / PWA: service worker + version.json.
-const APP_VERSION = '5.1.0';
+const APP_VERSION = '5.2.0';
 const GH_REPO = 'tyronik2x2v2-stack/Rob-Run_Mobile';
 const RELEASES_URL = 'https://github.com/' + GH_REPO + '/releases/latest';
 const RELEASES_API = 'https://api.github.com/repos/' + GH_REPO + '/releases?per_page=15';
@@ -2374,6 +2505,7 @@ function setupOrientation() {
 
 /* ---------- Запуск ---------- */
 initThree();
+setupCameraDrag();
 setupStick();
 setupButtons();
 setupMenu();

@@ -1,6 +1,6 @@
 {
   "name": "rob-run-mobile",
-  "version": "5.1.0",
+  "version": "5.2.0",
   "description": "Loot Dash — мобильная 3D-игра про копов и грабителей (Android + iPhone), автообновление",
   "main": "server.js",
   "scripts": {
