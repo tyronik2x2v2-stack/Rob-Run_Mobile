@@ -1,4 +1,4 @@
-// Rob Run Mobile — сервер: статика + WebSocket (роли, позиции, ограбления, чат)
+// Loot Dash — сервер: статика + WebSocket (роли, позиции, ограбления, чат)
 // Запуск:  npm install && node server.js      →  http://localhost:3000
 const http = require('http');
 const fs = require('fs');
@@ -137,7 +137,7 @@ wss.on('connection', (ws) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log('\n🚔 ROB RUN MOBILE — полицейские и грабители');
+  console.log('\n🚔 LOOT DASH — копы и грабители');
   console.log(`   Игра:  http://localhost:${PORT}`);
   console.log(`   Сеть:  ws://localhost:${PORT}/ws  (роли, позиции, чат)`);
   console.log('   Одиночный режим с ботами работает и без сервера.\n');

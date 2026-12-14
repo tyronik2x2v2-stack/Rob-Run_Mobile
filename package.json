@@ -1,24 +1,29 @@
 {
   "name": "rob-run-mobile",
-  "version": "2.1.0",
-  "description": "Rob Run Mobile — 3D-игра про полицейских и грабителей: ограбления, погони, чат и сетевой режим",
+  "version": "5.0.0",
+  "description": "Loot Dash — мобильная 3D-игра про копов и грабителей (Android + iPhone), автообновление",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "build:web": "node scripts/build-web.js",
     "ios:add": "npm run build:web && npx cap add ios",
     "ios:sync": "npm run build:web && npx cap sync ios",
-    "ios:open": "npx cap open ios"
+    "ios:open": "npx cap open ios",
+    "android:add": "npm run build:web && npx cap add android",
+    "android:sync": "npm run build:web && npx cap sync android",
+    "bundle": "node scripts/make-bundle.js"
   },
   "dependencies": {
+    "@capgo/capacitor-updater": "6.53.0",
     "ws": "^8.17.0"
   },
   "engines": {
     "node": ">=18"
   },
   "devDependencies": {
-    "@capacitor/cli": "^6.2.0",
-    "@capacitor/core": "^6.2.0",
-    "@capacitor/ios": "^6.2.0"
+    "@capacitor/android": "^6.2.4",
+    "@capacitor/cli": "^6.2.4",
+    "@capacitor/core": "^6.2.4",
+    "@capacitor/ios": "^6.2.4"
   }
 }

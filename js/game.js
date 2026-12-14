@@ -1,6 +1,6 @@
 "use strict";
 /* ============================================================================
-   ROB RUN MOBILE — полицейские и грабители
+   LOOT DASH — копы и грабители (Android + iPhone)
    Грабители чистят банк и магазины и уносят деньги в фургон.
    Копы догоняют и арестовывают. Раунд 2:30, побеждает банда с большим кушем.
    Всё 3D генерируется кодом (Three.js), сеть — WebSocket (server.js).
@@ -101,10 +101,27 @@ const MODEL_LIST = {
   'pavement-fountain': 'city/pavement-fountain.glb',
   'police': 'cars/police.glb', 'van': 'cars/van.glb', 'sedan': 'cars/sedan.glb',
   'taxi': 'cars/taxi.glb', 'suv': 'cars/suv.glb',
-  'pistol': 'weapons/pistol.glb', 'knife': 'weapons/knife.glb'
+  'pistol': 'weapons/pistol.glb', 'knife': 'weapons/knife.glb',
+  // центр города: офисы и небоскрёбы (Kenney City Kit Commercial, CC0)
+  'dt-a': 'downtown/building-a.glb', 'dt-b': 'downtown/building-b.glb', 'dt-c': 'downtown/building-c.glb',
+  'dt-d': 'downtown/building-d.glb', 'dt-e': 'downtown/building-e.glb', 'dt-f': 'downtown/building-f.glb',
+  'dt-g': 'downtown/building-g.glb', 'dt-h': 'downtown/building-h.glb',
+  'sky-a': 'downtown/building-skyscraper-a.glb', 'sky-b': 'downtown/building-skyscraper-b.glb',
+  'sky-c': 'downtown/building-skyscraper-c.glb', 'sky-d': 'downtown/building-skyscraper-d.glb',
+  'sky-e': 'downtown/building-skyscraper-e.glb',
+  'awning': 'downtown/detail-awning.glb', 'parasol': 'downtown/detail-parasol-a.glb',
+  // транспорт (Kenney Car Kit, CC0)
+  'ambulance': 'cars/ambulance.glb', 'firetruck': 'cars/firetruck.glb', 'truck': 'cars/truck.glb',
+  'delivery': 'cars/delivery.glb', 'garbage-truck': 'cars/garbage-truck.glb',
+  'sedan-sports': 'cars/sedan-sports.glb', 'hatchback-sports': 'cars/hatchback-sports.glb',
+  'cone': 'cars/cone.glb', 'crate': 'cars/box.glb'
 };
-const BUILDING_KEYS = ['building-small-a', 'building-small-b', 'building-small-c', 'building-small-d', 'building-garage'];
-const CAR_KEYS = ['sedan', 'taxi', 'suv', 'police'];
+const BUILDING_KEYS = ['building-small-a', 'building-small-b', 'building-small-c', 'building-small-d', 'building-garage',
+  'dt-a', 'dt-b', 'dt-c', 'dt-d', 'dt-e', 'dt-f', 'dt-g', 'dt-h'];
+const SKY_KEYS = ['sky-a', 'sky-b', 'sky-c', 'sky-d', 'sky-e'];
+const CAR_KEYS = ['sedan', 'taxi', 'suv', 'police', 'sedan-sports', 'hatchback-sports'];
+const TRAFFIC_KEYS = ['taxi', 'sedan', 'suv', 'sedan-sports', 'hatchback-sports', 'delivery', 'truck',
+  'ambulance', 'firetruck', 'garbage-truck', 'van'];
 
 function modelReady(key) { return !!(MODEL[key] && MODEL[key].isObject3D); }
 
@@ -558,6 +575,105 @@ function addCar(x, z, color, rotY = 0) {
   return g;
 }
 
+/* ---------- Готовая модель с заданной длиной ---------- */
+function placeModel(key, x, z, size, rotY = 0, byHeight = false) {
+  if (!modelReady(key)) return null;
+  const m = MODEL[key].clone(true);
+  m.updateMatrixWorld(true);
+  const bb = new THREE.Box3().setFromObject(m);
+  const sz = new THREE.Vector3(); bb.getSize(sz);
+  const k = size / Math.max(0.001, byHeight ? sz.y : Math.max(sz.x, sz.z));
+  m.scale.setScalar(k);
+  m.position.set(-((bb.min.x + bb.max.x) / 2) * k, -bb.min.y * k, -((bb.min.z + bb.max.z) / 2) * k);
+  const holder = new THREE.Group();
+  holder.add(m);
+  holder.position.set(x, 0, z); holder.rotation.y = rotY;
+  scene.add(holder);
+  return holder;
+}
+
+/* ---------- Небоскрёбы на горизонте (за забором, не мешают бегать) ---------- */
+function addSkyline() {
+  const keys = SKY_KEYS.filter(modelReady);
+  if (!keys.length) return;
+  let i = 0;
+  for (let a = -78; a <= 78; a += 13) {
+    [[a, -72], [a, 72], [-72, a], [72, a]].forEach(([x, z]) => {
+      const h = 26 + ((i * 7) % 5) * 6;
+      placeModel(keys[i++ % keys.length], x + rand(-2, 2), z + rand(-2, 2), h, Math.floor(rand(0, 4)) * Math.PI / 2, true);
+    });
+  }
+}
+
+/* ---------- Живой трафик по кольцевой дороге ---------- */
+const traffic = [];
+const RING = 46;                          // кольцевая дорога ±46
+const RING_LEN = RING * 8;
+function ringPoint(s, lane) {
+  // обход квадрата по часовой: (−R,−R)→(R,−R)→(R,R)→(−R,R)
+  s = ((s % RING_LEN) + RING_LEN) % RING_LEN;
+  const side = Math.floor(s / (RING * 2)), t = s % (RING * 2) - RING, r = RING - lane;
+  if (side === 0) return { x: t, z: -r, h: Math.PI / 2 };
+  if (side === 1) return { x: r, z: t, h: 0 };
+  if (side === 2) return { x: -t, z: r, h: -Math.PI / 2 };
+  return { x: -r, z: -t, h: Math.PI };
+}
+function addTraffic() {
+  const keys = TRAFFIC_KEYS.filter(modelReady);
+  if (!keys.length) return;
+  const n = 9;
+  for (let i = 0; i < n; i++) {
+    const key = keys[i % keys.length];
+    const big = /truck|firetruck|garbage|delivery|ambulance/.test(key);
+    const car = placeModel(key, 0, 0, big ? 5.6 : 4.4);
+    if (!car) continue;
+    const forward = i % 2 === 0;
+    traffic.push({
+      group: car, key, s: (RING_LEN / n) * i, forward,
+      lane: forward ? 2.1 : -2.1,
+      speed: big ? 7.5 : rand(9, 12), honk: 0,
+      siren: key === 'ambulance' || key === 'firetruck' || key === 'police'
+    });
+  }
+}
+function updateTraffic(dt) {
+  for (const c of traffic) {
+    // притормаживаем, если впереди игрок или бот
+    let slow = 1;
+    const p = ringPoint(c.s, c.lane);
+    const ahead = ringPoint(c.s + (c.forward ? 4 : -4), c.lane);
+    const near = (e) => e && Math.hypot(e.position.x - ahead.x, e.position.z - ahead.z) < 2.6;
+    if (player && near(player)) slow = 0.15;
+    c.s += (c.forward ? 1 : -1) * c.speed * slow * dt;
+    const q = ringPoint(c.s, c.lane);
+    c.group.position.x += (q.x - c.group.position.x) * Math.min(1, dt * 10);
+    c.group.position.z += (q.z - c.group.position.z) * Math.min(1, dt * 10);
+    let target = q.h + (c.forward ? 0 : Math.PI);
+    let d = target - c.group.rotation.y;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    c.group.rotation.y += d * Math.min(1, dt * 6);
+    // сбивает зазевавшегося игрока
+    c.honk = Math.max(0, c.honk - dt);
+    if (S.running && !S.paused && player && now() > S.jailUntil) {
+      const dx = player.position.x - c.group.position.x, dz = player.position.z - c.group.position.z;
+      const dd = Math.hypot(dx, dz);
+      if (dd < 2.2 && c.honk <= 0) {
+        c.honk = 1.5;
+        const k = 3.5 / Math.max(0.3, dd);
+        movePlayer(dx * k, dz * k);
+        S.stamina = Math.max(0, S.stamina - 40);
+        beep(330, 0.25, 'sawtooth', 0.12, -120);
+        floatText(player.position.x, player.position.z, 'БИП-БИП! 🚗', '#fbbf24');
+        if (S.role === 'robber' && S.carried > 0) {
+          const lost = Math.round(S.carried * 0.25);
+          S.carried -= lost;
+          floatText(player.position.x, player.position.z + 1, '-' + money(lost), '#f87171');
+        }
+      }
+    }
+  }
+}
+
 function buildCity() {
   addGround();
 
@@ -583,18 +699,18 @@ function buildCity() {
   }
 
   // ---------- Здания-локации ----------
-  addBuilding({ x: 26, z: 27, w: 18, d: 13, h: 11, color: 0xf5e6c8, sign: 'БАНК', signColor: 0xffd23f });
+  addBuilding({ x: 26, z: 27, w: 18, d: 13, h: 11, color: 0xf5e6c8, sign: 'БАНК', signColor: 0xffd23f, model: 'dt-h' });
   addBuilding({ x: -26, z: 30, w: 13, d: 9, h: 7, color: 0xbfdbfe, sign: 'МАГАЗИН', signColor: 0x60a5fa });
   addBuilding({ x: -31, z: -22, w: 11, d: 9, h: 6.5, color: 0xfecaca, sign: 'ЛАВКА', signColor: 0xf87171 });
-  addBuilding({ x: 27, z: -30, w: 18, d: 12, h: 9, color: 0xcbd5e1, sign: 'ПОЛИЦИЯ', signColor: 0x3b82f6 });
+  addBuilding({ x: 27, z: -30, w: 18, d: 12, h: 9, color: 0xcbd5e1, sign: 'ПОЛИЦИЯ', signColor: 0x3b82f6, model: 'dt-c' });
   addBuilding({ x: 24, z: -15, w: 3.6, d: 3.6, h: 3.2, color: 0xe2e8f0, sign: 'БАНКОМАТ', signColor: 0xa3e635 });
 
   // декоративные дома
   [
-    [40, 20, 8, 10, 9, 0xfde68a], [17, 42, 10, 8, 7, 0xd9f99d],
-    [-40, 20, 8, 12, 10, 0xfed7aa], [-15, 43, 10, 8, 8, 0xe9d5ff],
-    [40, -18, 8, 10, 9, 0xfecaca], [17, -43, 10, 8, 10, 0xbfdbfe],
-    [-38, -41, 9, 9, 8, 0xbbf7d0], [42, 42, 9, 9, 11, 0xfbcfe8]
+    [38.5, 20, 7, 10, 9, 0xfde68a], [17, 38, 10, 7, 7, 0xd9f99d],
+    [-38.5, 20, 7, 12, 10, 0xfed7aa], [-15, 38, 10, 7, 8, 0xe9d5ff],
+    [38.5, -16, 7, 9, 9, 0xfecaca], [17, -38, 10, 7, 10, 0xbfdbfe],
+    [-37, -37, 7, 7, 8, 0xbbf7d0], [38, 38, 7, 7, 11, 0xfbcfe8]
   ].forEach(([x, z, w, d, h, c]) => addBuilding({ x, z, w, d, h, color: c }));
 
   addVan(-28, -24);
@@ -609,17 +725,27 @@ function buildCity() {
   // деревья и фонари вдоль улиц
   for (let i = -50; i <= 50; i += 12) {
     if (Math.abs(i) < 14) continue;
-    addTree(14.5, i); addTree(-14.5, i);
-    addLamp(11, i + 6); addLamp(-11, i + 6);
+    if (Math.abs(i) < 41) { addTree(14.5, i); addTree(-14.5, i); }
+    if (Math.abs(i + 6) < 41) { addLamp(11, i + 6); addLamp(-11, i + 6); }
   }
   addLamp(14, 0); addLamp(-14, 0);
 
   // припаркованные машины
-  addCar(42, 0, 0xef4444, 0);
-  addCar(-42, -6, 0x3b82f6, 0);
-  addCar(6, -42, 0xf59e0b, Math.PI / 2);
-  addCar(-6, 42, 0xf8fafc, Math.PI / 2);
+  addCar(39.5, 4, 0xef4444, 0);
+  addCar(-39.5, -6, 0x3b82f6, 0);
+  addCar(6, -39.5, 0xf59e0b, Math.PI / 2);
+  addCar(-6, 39.5, 0xf8fafc, Math.PI / 2);
   addCar(30, -4, 0x22c55e, 0);
+
+  // у полиции — патрульная машина, у банка — конусы и ограждение
+  const pc = placeModel('police', 37, -21, 4.4, 0);
+  if (pc) solids.push({ x: 37, z: -21, w: 2.5, d: 4.7 });
+  [[19, 17], [33, 17], [21, 15.5], [31, 15.5]].forEach(([x, z]) => placeModel('cone', x, z, 0.9, 0, true));
+  [[-36, -26], [-35, -28.5], [-20, -27]].forEach(([x, z]) => placeModel('crate', x, z, 1.2, rand(0, 3), true));
+  [[-22, 36], [-30, 36]].forEach(([x, z]) => placeModel('parasol', x, z, 3.2, 0, true));
+
+  addSkyline();
+  addTraffic();
 
   // заборы по краю карты (без выхода за границы)
   for (let i = -MAP; i <= MAP; i += 8) {
@@ -1494,6 +1620,7 @@ function animate() {
     updatePeers(dt);
   }
 
+  if (!S.paused) updateTraffic(dt);
   // лёгкая анимация декора
   decor.forEach((c) => { c.position.x += dt * 0.3; if (c.position.x > 90) c.position.x = -90; });
 
@@ -1570,12 +1697,22 @@ function togglePause() {
 }
 
 /* ---------- Автообновление ---------- */
-const APP_VERSION = '2.1.0';
-const RELEASES_URL = 'https://github.com/tyronik2x2v2-stack/Rob-Run_Mobile/releases/latest';
+// Источник обновлений — GitHub Releases этого репозитория.
+// В каждом релизе лежат: loot-dash-update-X.Y.Z.zip (игра для обновления «по воздуху»),
+// LootDash-X.Y.Z.apk (Android), LootDash-unsigned-X.Y.Z.ipa (iPhone) и version.json.
+//  • Android / iPhone (нативное приложение): новая версия игры скачивается в фоне
+//    плагином @capgo/capacitor-updater и включается при следующем запуске
+//    (или сразу — по кнопке «🔥 Обновление»). Переустанавливать APK/IPA не нужно.
+//  • Браузер / PWA: service worker + version.json.
+const APP_VERSION = '5.0.0';
+const GH_REPO = 'tyronik2x2v2-stack/Rob-Run_Mobile';
+const RELEASES_URL = 'https://github.com/' + GH_REPO + '/releases/latest';
+const RELEASES_API = 'https://api.github.com/repos/' + GH_REPO + '/releases?per_page=15';
+const UPD = { busy: false, ready: null, lastCheck: 0, nativeUrl: '' };
 
 function cmpVer(a, b) {
-  const pa = String(a || '0').split('.').map((n) => parseInt(n, 10) || 0);
-  const pb = String(b || '0').split('.').map((n) => parseInt(n, 10) || 0);
+  const pa = String(a || '0').replace(/^v/, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = String(b || '0').replace(/^v/, '').split('.').map((n) => parseInt(n, 10) || 0);
   for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
     const d = (pa[i] || 0) - (pb[i] || 0);
     if (d) return d;
@@ -1583,24 +1720,95 @@ function cmpVer(a, b) {
   return 0;
 }
 
-function updateSourceUrl() {
-  if (/^https?:$/.test(location.protocol)) return 'version.json';
-  const host = netHost();                       // нативная сборка: версия с сервера
-  return host ? 'https://' + host + '/version.json' : '';
+function isNativeApp() {
+  return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+}
+function nativePlatform() {
+  return window.Capacitor && window.Capacitor.getPlatform ? window.Capacitor.getPlatform() : 'web';
+}
+function updaterPlugin() {
+  const C = window.Capacitor;
+  if (!C) return null;
+  if (C.Plugins && C.Plugins.CapacitorUpdater) return C.Plugins.CapacitorUpdater;
+  try { return C.registerPlugin ? C.registerPlugin('CapacitorUpdater') : null; } catch (e) { return null; }
 }
 
-async function checkUpdate(manual) {
-  const src = updateSourceUrl();
-  if (!src) { if (manual) toast('Сервер обновлений не настроен'); return; }
+function showUpdateBar(text) {
+  const bar = $('updateBar');
+  bar.textContent = text;
+  bar.classList.remove('hidden');
+}
+
+// Самый свежий релиз этой игры (в репозитории могут быть и чужие релизы — ищем наш zip)
+async function fetchLatestRelease() {
+  const res = await fetch(RELEASES_API, { cache: 'no-store', headers: { Accept: 'application/vnd.github+json' } });
+  if (!res.ok) throw new Error('github ' + res.status);
+  const list = await res.json();
+  let best = null;
+  for (const r of list) {
+    if (r.draft || r.prerelease) continue;
+    const zip = (r.assets || []).find((a) => /^loot-dash-update-.*\.zip$/.test(a.name));
+    if (!zip) continue;
+    const ver = String(r.tag_name || '').replace(/^v/, '');
+    if (!best || cmpVer(ver, best.version) > 0) {
+      const apk = (r.assets || []).find((a) => /\.apk$/.test(a.name));
+      const ipa = (r.assets || []).find((a) => /\.ipa$/.test(a.name));
+      const manifest = (r.assets || []).find((a) => a.name === 'version.json');
+      best = {
+        version: ver, zip: zip.browser_download_url, page: r.html_url,
+        apk: apk && apk.browser_download_url, ipa: ipa && ipa.browser_download_url,
+        manifest: manifest && manifest.browser_download_url, notes: r.name || ''
+      };
+    }
+  }
+  return best;
+}
+
+// Нативное приложение: скачать новую версию игры и поставить её на следующий запуск
+async function nativeCheckUpdate(manual) {
+  const U = updaterPlugin();
+  if (!U) { if (manual) toast('Модуль обновлений недоступен'); return; }
+  if (UPD.busy) { if (manual) toast('Обновление уже скачивается…'); return; }
+  if (UPD.ready) { showUpdateBar('🔥 Обновление v' + UPD.ready.version + ' готово — нажми, чтобы перезапустить'); return; }
+  UPD.busy = true;
   try {
-    const res = await fetch(src + (src.includes('?') ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store' });
+    const rel = await fetchLatestRelease();
+    if (!rel || cmpVer(rel.version, APP_VERSION) <= 0) {
+      if (manual) toast('У тебя последняя версия v' + APP_VERSION);
+      return;
+    }
+    UPD.nativeUrl = (nativePlatform() === 'android' && rel.apk) ? rel.apk : rel.page;
+    // уже скачан ранее?
+    let bundle = null;
+    try {
+      const list = await U.list();
+      bundle = (list.bundles || []).find((b) => b.version === rel.version && b.status !== 'error');
+    } catch (e) {}
+    if (!bundle) {
+      if (manual) toast('⬇️ Скачиваю v' + rel.version + '…');
+      bundle = await U.download({ url: rel.zip, version: rel.version });
+    }
+    await U.next({ id: bundle.id });                     // включится при следующем запуске
+    UPD.ready = { id: bundle.id, version: rel.version };
+    showUpdateBar('🔥 Обновление v' + rel.version + ' готово — нажми, чтобы перезапустить');
+    toast('Обновление v' + rel.version + ' скачано');
+  } catch (e) {
+    console.warn('update', e);
+    if (manual) toast('Не удалось обновиться: ' + (e && e.message ? e.message : 'нет сети'));
+  } finally {
+    UPD.busy = false;
+  }
+}
+
+// Браузер / PWA: сравниваем с version.json рядом с игрой
+async function webCheckUpdate(manual) {
+  try {
+    const res = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
     if (!res.ok) throw new Error('bad status');
     const info = await res.json();
     if (cmpVer(info.version, APP_VERSION) > 0) {
-      $('updateBar').textContent = '🔥 Обновление v' + info.version + ' — нажми, чтобы обновить';
-      $('updateBar').classList.remove('hidden');
+      showUpdateBar('🔥 Обновление v' + info.version + ' — нажми, чтобы обновить');
       toast('Доступно обновление v' + info.version);
-      if (info.notes) console.log('Что нового:', info.notes);
     } else if (manual) {
       toast('У тебя последняя версия v' + APP_VERSION);
     }
@@ -1609,7 +1817,23 @@ async function checkUpdate(manual) {
   }
 }
 
+function checkUpdate(manual) {
+  UPD.lastCheck = Date.now();
+  if (isNativeApp()) return nativeCheckUpdate(manual);
+  if (/^https?:$/.test(location.protocol)) return webCheckUpdate(manual);
+  if (manual) toast('Открой игру через приложение или сайт, чтобы обновляться');
+}
+
 async function applyUpdate() {
+  if (isNativeApp()) {
+    const U = updaterPlugin();
+    if (U && UPD.ready) {
+      toast('Перезапуск…');
+      try { await U.set({ id: UPD.ready.id }); return; } catch (e) { toast('Ошибка обновления'); }
+    }
+    if (UPD.nativeUrl) location.href = UPD.nativeUrl;
+    return;
+  }
   try {
     if ('serviceWorker' in navigator) {
       const regs = await navigator.serviceWorker.getRegistrations();
@@ -1618,33 +1842,34 @@ async function applyUpdate() {
       await Promise.all(keys.map((k) => caches.delete(k)));
     }
   } catch (e) { /* игнорируем */ }
-  if (!/^https?:$/.test(location.protocol)) {
-    // нативная сборка: качаем новый .ipa со страницы релизов
-    try { window.open(RELEASES_URL, '_blank'); } catch (e) {}
-    return;
-  }
   location.reload();
 }
 
 function setupAutoUpdate() {
   const verLabel = $('verLabel');
-  if (verLabel) verLabel.textContent = 'v' + APP_VERSION;
+  if (verLabel) verLabel.textContent = 'v' + APP_VERSION + (isNativeApp() ? ' · ' + nativePlatform() : '');
   $('updateBar').onclick = () => { sfx.click(); applyUpdate(); };
   $('updateCheck').onclick = () => { sfx.click(); checkUpdate(true); };
 
-  setTimeout(() => checkUpdate(false), 6000);
-  setInterval(() => checkUpdate(false), 5 * 60 * 1000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(false); });
+  // нативное приложение: сообщаем, что текущая версия запустилась нормально
+  // (иначе плагин откатит неудачное обновление на предыдущую версию)
+  if (isNativeApp()) {
+    const U = updaterPlugin();
+    if (U) U.notifyAppReady().catch(() => {});
+  }
+
+  setTimeout(() => checkUpdate(false), 4000);
+  setInterval(() => checkUpdate(false), 20 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && Date.now() - UPD.lastCheck > 2 * 60 * 1000) checkUpdate(false);
+  });
 
   // service worker: замечаем новую версию и предлагаем обновиться
-  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  if (!isNativeApp() && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     addEventListener('load', async () => {
       try {
         const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
-        const notify = () => {
-          $('updateBar').textContent = '🔥 Новая версия скачана — нажми, чтобы обновить';
-          $('updateBar').classList.remove('hidden');
-        };
+        const notify = () => showUpdateBar('🔥 Новая версия скачана — нажми, чтобы обновить');
         if (reg.waiting && navigator.serviceWorker.controller) notify();
         reg.addEventListener('updatefound', () => {
           const nw = reg.installing;

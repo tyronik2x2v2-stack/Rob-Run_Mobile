@@ -1,5 +1,5 @@
-// Rob Run Mobile — service worker: офлайн-кэш игры
-const VERSION = 'rrm-v2.1.0';
+// Loot Dash — service worker: офлайн-кэш игры
+const VERSION = 'ld-v5.0.0';
 const CORE = [
   './',
   './index.html',
@@ -15,7 +15,8 @@ const CORE = [
   './assets/models/characters/char-a.glb',
   './assets/models/characters/char-b.glb',
   './assets/models/cars/police.glb',
-  './assets/models/cars/van.glb'
+  './assets/models/cars/van.glb',
+  './assets/models/downtown/building-h.glb'
 ];
 
 self.addEventListener('install', (e) => {
