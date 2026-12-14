@@ -2,6 +2,10 @@
 
 ## v5.0.0 — 2026-12-14 · «Loot Dash: Android + iPhone»
 
+- 🌐 Онлайн: аккаунты (регистрация / вход, scrypt + подписанные токены), комнаты до 16 игроков,
+  баланс ролей, серверные раунды и проверка ограблений/арестов, рейтинг, PostgreSQL или файл.
+- 👑 Одиночный режим — только для владельца `Qweeky` (ник защищён `OWNER_PASSWORD`).
+- ☁️ `render.yaml` — сервер в один клик на Render; адрес сервера раздаётся через `server.json`.
 - 🤖 Сборка **Android APK** в GitHub Actions (Capacitor Android), портрет, иконка, заставка.
 - 🍏 iPhone IPA собирается тем же workflow `.github/workflows/release.yml`.
 - 🔄 **Автообновление по воздуху** (`@capgo/capacitor-updater`, без внешних серверов):

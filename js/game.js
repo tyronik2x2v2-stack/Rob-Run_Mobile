@@ -844,10 +844,10 @@ function moveEntity(e, dx, dz, r = 0.7) {
 function spawnPlayer() {
   const isCop = S.role === 'cop';
   const obj = makeCharacter(S.role, S.color);
-  const spawn = findFree(isCop ? 31 : -23, isCop ? -20 : -15);
+  const spawn = findFree((isCop ? 31 : -23) + rand(-4, 4), (isCop ? -20 : -15) + rand(-3, 3));
   obj.group.position.set(spawn.x, 0, spawn.z);
   scene.add(obj.group);
-  const label = makeLabel(S.name, '#ffffff');
+  const label = makeLabel((ACC.owner ? '👑 ' : '') + S.name, '#ffffff');
   label.position.y = 2.55;
   obj.group.add(label);
   player = obj.group;
@@ -1299,85 +1299,290 @@ function speed(b) { return b.role === 'cop' ? 7.4 : 7; }
 /* ---------- Сеть ---------- */
 const netPlayers = new Map();
 
+/* ---------- Онлайн-сервер ---------- */
+// Адрес сервера: ?server=… → настройка в меню → server.json в репозитории → встроенный
+const DEFAULT_SERVER = '';
+const REMOTE_SERVER_CFG = 'https://raw.githubusercontent.com/' + 'tyronik2x2v2-stack/Rob-Run_Mobile' + '/main/server.json';
+function cleanHost(v) { return String(v || '').trim().replace(/^[a-z]+:\/\//i, '').replace(/\/+$/, ''); }
 function netHost() {
   try {
     const q = new URLSearchParams(location.search).get('server');
-    if (q) return q.replace(/^[a-z]+:\/\//i, '').replace(/\/$/, '');
+    if (q) return cleanHost(q);
   } catch (e) {}
   const saved = localStorage.getItem('rrm_server');
   if (saved) return saved;
-  if (/^https?:$/.test(location.protocol) && !/app\.robrun\.mobile/.test(location.host)) return location.host;
+  const remote = localStorage.getItem('ld_remote_server');
+  if (remote) return remote;
+  if (DEFAULT_SERVER) return DEFAULT_SERVER;
+  if (/^https?:$/.test(location.protocol) && !/app\.robrun\.mobile/.test(location.host) && location.host) return location.host;
   return '';
 }
+function isLocalHost(h) { return /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h); }
+function apiBase() {
+  const h = netHost();
+  if (!h) return '';
+  const secure = !(isLocalHost(h) && location.protocol === 'http:') && !(location.protocol === 'http:' && h === location.host);
+  return (secure ? 'https://' : 'http://') + h;
+}
+async function loadRemoteServer() {
+  try {
+    const r = await fetch(REMOTE_SERVER_CFG + '?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    const j = await r.json();
+    const h = cleanHost(j.server);
+    if (h) localStorage.setItem('ld_remote_server', h); else localStorage.removeItem('ld_remote_server');
+  } catch (e) {}
+}
+async function api(pathname, body) {
+  const base = apiBase();
+  if (!base) throw new Error('Сервер ещё не настроен');
+  const opt = { method: body ? 'POST' : 'GET', headers: {}, cache: 'no-store' };
+  if (body) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
+  if (ACC.token) opt.headers.Authorization = 'Bearer ' + ACC.token;
+  let r;
+  try { r = await fetch(base + pathname, opt); }
+  catch (e) { throw new Error('Сервер недоступен — проверь интернет'); }
+  let j = {};
+  try { j = await r.json(); } catch (e) {}
+  if (!r.ok) { const err = new Error(j.error || ('Ошибка ' + r.status)); err.status = r.status; throw err; }
+  return j;
+}
+
+/* ---------- Аккаунт ---------- */
+const OWNER_NICK = 'Qweeky';
+const ACC = { token: '', nick: '', owner: false, stats: null };
+function loadAccount() {
+  try { Object.assign(ACC, JSON.parse(localStorage.getItem('ld_account') || '{}')); } catch (e) {}
+}
+function saveAccount(token, account) {
+  ACC.token = token || ACC.token;
+  ACC.nick = account.nick; ACC.owner = !!account.owner; ACC.stats = account.stats || null;
+  localStorage.setItem('ld_account', JSON.stringify(ACC));
+  applyAccount();
+}
+function logout() {
+  ACC.token = ''; ACC.nick = ''; ACC.owner = false; ACC.stats = null;
+  localStorage.removeItem('ld_account');
+  showAuth();
+}
+function applyAccount() {
+  S.name = ACC.nick || 'Игрок';
+  $('accNick').textContent = (ACC.owner ? '👑 ' : '') + S.name;
+  const st = ACC.stats;
+  $('accStats').textContent = st ? ('💰 ' + money(st.cash) + ' · 🚔 ' + st.arrests + ' · 🏆 ' + st.wins + ' побед') : 'онлайн-аккаунт';
+  $('btnSolo').classList.toggle('hidden', !ACC.owner);
+}
+function showAuth() {
+  $('menu').classList.add('hidden');
+  $('auth').classList.remove('hidden');
+  $('authErr').textContent = netHost() ? '' : '⚙️ Сервер ещё не настроен — нажми «адрес сервера»';
+}
+function showMenuAfterAuth() {
+  $('auth').classList.add('hidden');
+  $('menu').classList.remove('hidden');
+  applyAccount();
+}
+function setupAuth() {
+  let reg = false;
+  const setTab = (r) => {
+    reg = r;
+    $('tabLogin').classList.toggle('sel', !r); $('tabReg').classList.toggle('sel', r);
+    $('authPass2').classList.toggle('hidden', !r);
+    $('authGoTxt').textContent = r ? 'СОЗДАТЬ АККАУНТ' : 'ВОЙТИ';
+    $('authPass').autocomplete = r ? 'new-password' : 'current-password';
+    $('authErr').textContent = '';
+  };
+  $('tabLogin').onclick = () => { sfx.click(); setTab(false); };
+  $('tabReg').onclick = () => { sfx.click(); setTab(true); };
+  $('authVer').textContent = 'LOOT DASH v' + APP_VERSION;
+  $('authSrv').onclick = () => {
+    const v = prompt('Адрес онлайн-сервера (например loot-dash.onrender.com):', netHost());
+    if (v === null) return;
+    const h = cleanHost(v);
+    if (h) localStorage.setItem('rrm_server', h); else localStorage.removeItem('rrm_server');
+    $('authErr').textContent = h ? '✅ Сервер: ' + h : '';
+  };
+  const go = async () => {
+    const nick = $('authNick').value.trim(), pass = $('authPass').value;
+    if (nick.length < 3) { $('authErr').textContent = 'Введи ник (минимум 3 символа)'; return; }
+    if (pass.length < (reg ? 6 : 1)) { $('authErr').textContent = reg ? 'Пароль — минимум 6 символов' : 'Введи пароль'; return; }
+    if (reg && pass !== $('authPass2').value) { $('authErr').textContent = 'Пароли не совпадают'; return; }
+    $('authErr').textContent = '⏳ ' + (reg ? 'Создаю аккаунт…' : 'Вхожу…') + ' (сервер может просыпаться до 1 минуты)';
+    $('authGo').disabled = true;
+    try {
+      const r = await api(reg ? '/api/register' : '/api/login', { nick, password: pass });
+      $('authPass').value = ''; $('authPass2').value = '';
+      saveAccount(r.token, r.account);
+      sfx.cash();
+      showMenuAfterAuth();
+      toast((reg ? 'Добро пожаловать, ' : 'С возвращением, ') + ACC.nick + (ACC.owner ? ' 👑' : '') + '!');
+    } catch (e) {
+      $('authErr').textContent = '❌ ' + e.message;
+    } finally { $('authGo').disabled = false; }
+  };
+  $('authGo').onclick = () => { sfx.click(); go(); };
+  $('authPass2').onkeydown = $('authPass').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+  $('btnLogout').onclick = () => { sfx.click(); logout(); };
+  $('btnTop').onclick = async () => {
+    const box = $('topList');
+    if (!box.classList.contains('hidden')) { box.classList.add('hidden'); return; }
+    box.classList.remove('hidden'); box.textContent = '⏳ загрузка…';
+    try {
+      const r = await api('/api/top');
+      box.innerHTML = '';
+      r.top.slice(0, 10).forEach((t, i) => {
+        const el = document.createElement('div');
+        el.className = 'row' + (t.nick === ACC.nick ? ' me' : '');
+        el.innerHTML = '<span class="pos">' + (i + 1) + '</span><span class="nm"></span><span class="sc"></span>';
+        el.querySelector('.nm').textContent = (t.owner ? '👑 ' : '') + t.nick + ' · 🚔' + t.arrests;
+        el.querySelector('.sc').textContent = money(t.cash);
+        box.appendChild(el);
+      });
+      if (!r.top.length) box.textContent = 'Пока пусто — будь первым!';
+    } catch (e) { box.textContent = '❌ ' + e.message; }
+  };
+
+  loadAccount();
+  if (ACC.token && ACC.nick) {
+    showMenuAfterAuth();
+    // проверяем токен и обновляем статистику в фоне
+    api('/api/me').then((r) => saveAccount(null, r.account)).catch((e) => { if (e.status === 401) logout(); });
+  } else {
+    showAuth();
+  }
+  loadRemoteServer().then(() => { if (!$('auth').classList.contains('hidden') && netHost()) $('authErr').textContent = ''; });
+}
+
 function wsSend(o) { if (S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringify(o)); }
+
+function showNetResults(m) {
+  const rows = (m.players || []).map((p) => ({
+    name: p.name, role: p.role, owner: p.owner, me: p.id === S.myId,
+    score: p.role === 'cop' ? (p.arrests || 0) * 300 : (p.money || 0)
+  }));
+  rows.sort((a, b) => b.score - a.score);
+  S.over = true;
+  $('controls').classList.add('hidden');
+  $('gameover').classList.remove('hidden');
+  hideHint();
+  const board = $('board'); board.innerHTML = '';
+  rows.slice(0, 10).forEach((r, i) => {
+    const el = document.createElement('div');
+    el.className = 'row' + (r.me ? ' me' : '');
+    el.innerHTML = '<span class="pos">' + (i + 1) + '</span><span>' + (r.role === 'cop' ? '👮' : '🦹') +
+      '</span><span class="nm"></span><span class="sc">' + money(r.score) + '</span>';
+    el.querySelector('.nm').textContent = (r.owner ? '👑 ' : '') + r.name;
+    board.appendChild(el);
+  });
+  const mine = rows.find((r) => r.me);
+  $('finalScore').textContent = money(mine ? mine.score : 0);
+  const won = m.winner === S.role;
+  $('resultIcon').textContent = m.winner === 'cop' ? '🚔' : '💰';
+  $('finalCaption').textContent = (m.winner === 'cop' ? 'ПОБЕДИЛА ПОЛИЦИЯ' : 'ПОБЕДИЛИ ГРАБИТЕЛИ') + (won ? ' — ТВОЯ КОМАНДА! 🏆' : '');
+  $('btnRestart').textContent = '⏳ следующий раунд…';
+  $('btnRestart').disabled = true;
+  sfx.win();
+}
 
 function connectNet() {
   return new Promise((resolve) => {
-    const host = netHost();
-    if (!host) {
-      $('netStatus').textContent = '⚙️ Укажи адрес сервера (?server=… или в меню)';
+    const base = apiBase();
+    if (!base || !ACC.token) {
+      $('netStatus').textContent = !base ? '⚙️ Сервер не настроен' : '🔑 Войди в аккаунт';
       resolve(false);
       return;
     }
-    const secure = /^https:$/.test(location.protocol) || !/^https?:$/.test(location.protocol) || /[?&]server=/.test(location.search);
-    const url = (secure ? 'wss:' : 'ws:') + '//' + host + '/ws';
-    $('netStatus').textContent = '🔌 Подключение к серверу…';
+    const url = base.replace(/^http/, 'ws') + '/ws';
+    $('netStatus').textContent = '🔌 Подключение к серверу… (до 1 минуты, если сервер спал)';
     let done = false;
     try {
       S.ws = new WebSocket(url);
       S.ws.onopen = () => {
-        S.wsOk = true; done = true;
-        $('netStatus').textContent = '✅ Сервер найден! Заходим…';
-        wsSend({ type: 'join', name: S.name, color: S.color, role: S.role });
-        resolve(true);
+        S.wsOk = true;
+        wsSend({ type: 'join', token: ACC.token, color: S.color, role: S.role });
       };
       S.ws.onmessage = (ev) => {
         let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
         if (m.type === 'welcome') {
+          done = true;
           S.myId = m.id;
           if (m.role) S.role = m.role;
-          m.players.filter((p) => p.id !== S.myId).forEach((p) => addPeer(p));
-          renderPlayers();
-          if (m.roundEndsAt) S.roundEnds = Math.min(S.roundEnds, m.roundEndsAt - (m.serverNow - Date.now()) || S.roundEnds);
-          addChat('__sys__', 'Вы в сети! Игроков: ' + m.players.length);
+          if (m.account) saveAccount(null, m.account);
+          resolve(true);
+          setTimeout(() => {
+            m.players.filter((p) => p.id !== S.myId).forEach((p) => addPeer(p));
+            (m.loot || []).forEach((id) => {
+              const lp = lootPoints.find((l) => l.id === id);
+              if (lp) { lp.ready = false; lp.cooldown = 14; lp.icon.visible = false; lp.glow.visible = false; }
+            });
+            if (m.roundEndsAt) S.roundEnds = now() + (m.roundEndsAt - m.serverNow);
+            renderPlayers();
+            addChat('__sys__', '🌐 Комната #' + m.room + ' · игроков: ' + m.players.length + ' · ты ' + (S.role === 'cop' ? '👮 коп' : '🦹 грабитель'));
+          }, 50);
+        } else if (m.type === 'auth_error') {
+          done = true; $('netStatus').textContent = '🔑 ' + m.error; resolve(false); logout();
+        } else if (m.type === 'kicked') {
+          addChat('__sys__', '⚠️ ' + m.reason); toast('⚠️ ' + m.reason);
         } else if (m.type === 'player_join') {
           addPeer(m.player);
-          addChat('__sys__', '🟢 ' + m.player.name + ' зашёл в игру');
+          addChat('__sys__', '🟢 ' + (m.player.owner ? '👑 ' : '') + m.player.name + ' зашёл в игру');
           renderPlayers();
         } else if (m.type === 'player_leave') {
           removePeer(m.id);
           addChat('__sys__', '🔴 ' + m.name + ' вышел');
           renderPlayers();
         } else if (m.type === 'players') {
-          m.players.forEach((p) => { if (p.id !== S.myId) addPeer(p); });
+          m.players.forEach((p) => {
+            if (p.id === S.myId) { S.arrests = p.arrests || 0; if (S.role === 'robber') S.money = p.money || 0; return; }
+            const rec = addPeer(p); rec.money = p.money || 0; rec.arrests = p.arrests || 0;
+          });
           renderPlayers();
         } else if (m.type === 'chat') {
-          addChat(m.from, m.text, m.color);
+          addChat(m.from, m.text, m.color, m.owner);
         } else if (m.type === 'pos') {
-          const p = addPeer({ id: m.id, name: m.name, color: m.color, role: m.role });
-          p.tx = m.x; p.tz = m.z; p.role = m.role; p.money = m.money || 0; p.arrests = m.arrests || 0;
+          const p = addPeer({ id: m.id, name: m.name, color: m.color, role: m.role, owner: m.owner });
+          p.tx = m.x; p.tz = m.z; p.money = m.money || 0; p.arrests = m.arrests || 0;
           p.jailed = !!m.jail;
-          if (p.parts) p.parts.bag.visible = !!m.carry;
+          if (p.parts && p.parts.bag) p.parts.bag.visible = !!m.carry;
         } else if (m.type === 'act') {
           if (m.kind === 'rob') {
             const lp = lootPoints.find((l) => l.id === m.loot);
             if (lp) { lp.ready = false; lp.cooldown = 14; lp.icon.visible = false; lp.glow.visible = false; }
             floatText(m.x || 0, m.z || 0, '+' + money(m.amount || 0), '#fde047');
-          } else if (m.kind === 'arrest') {
-            sfx.arrest();
           }
+        } else if (m.type === 'rob_denied') {
+          const lp = lootPoints.find((l) => l.id === m.loot);
+          if (lp) S.carried = Math.max(0, S.carried - lp.amount);
+          toast('Кто-то успел раньше тебя!');
         } else if (m.type === 'jailed') {
-          if (m.id === S.myId) jailPlayer(6);
-          else { const p = netPlayers.get(m.id); if (p) { p.jailed = true; p.jailUntil = now() + 6000; } }
+          if (m.id === S.myId) { jailPlayer(6); addChat('__sys__', '🚔 Тебя арестовал ' + m.by); }
+          else {
+            const p = peerMap.get(m.id);
+            if (p) { p.jailed = true; p.jailUntil = now() + 6000; addChat('__sys__', '🚔 ' + m.by + ' арестовал ' + p.name); }
+          }
+        } else if (m.type === 'round_end') {
+          showNetResults(m);
+        } else if (m.type === 'round_start') {
+          $('gameover').classList.add('hidden');
+          $('controls').classList.remove('hidden');
+          $('btnRestart').textContent = '↻ ЕЩЁ РАУНД'; $('btnRestart').disabled = false;
+          S.over = false; S.money = 0; S.carried = 0; S.arrests = 0; S.jailUntil = 0;
+          S.roundEnds = now() + (m.roundEndsAt - m.serverNow);
+          lootPoints.forEach((p) => { p.ready = true; p.cooldown = 0; p.icon.visible = true; p.glow.visible = true; });
+          addChat('__sys__', '🔔 Новый раунд!');
         }
       };
       S.ws.onerror = () => {
-        if (!done) { done = true; $('netStatus').textContent = '❌ Сервер не найден. Запусти node server.js или играй офлайн.'; resolve(false); }
+        if (!done) { done = true; $('netStatus').textContent = '❌ Сервер недоступен. Попробуй ещё раз через минуту.'; resolve(false); }
       };
-      S.ws.onclose = () => { S.wsOk = false; if (S.running) addChat('__sys__', '⚠️ Соединение потеряно'); };
+      S.ws.onclose = () => {
+        S.wsOk = false;
+        if (!done) { done = true; resolve(false); }
+        if (S.running && S.mode === 'net') { addChat('__sys__', '⚠️ Соединение потеряно'); toast('⚠️ Соединение с сервером потеряно'); }
+      };
       setTimeout(() => {
-        if (!done) { done = true; try { S.ws.close(); } catch (e) {} $('netStatus').textContent = '⏱ Сервер не отвечает.'; resolve(false); }
-      }, 4000);
+        if (!done) { done = true; try { S.ws.close(); } catch (e) {} $('netStatus').textContent = '⏱ Сервер не отвечает — попробуй ещё раз.'; resolve(false); }
+      }, 60000);
     } catch (e) { resolve(false); }
   });
 }
@@ -1392,7 +1597,7 @@ function addPeer(p) {
   const role = p.role || 'robber';
   const ch = makeCharacter(role, role === 'cop' ? '#60a5fa' : '#f87171');
   ch.group.position.set(0, 0, 0);
-  const label = makeLabel(p.name || 'Игрок', role === 'cop' ? '#bfdbfe' : '#fecaca');
+  const label = makeLabel((p.owner ? '👑 ' : '') + (p.name || 'Игрок'), role === 'cop' ? '#bfdbfe' : '#fecaca');
   label.position.y = 2.55;
   ch.group.add(label);
   scene.add(ch.group);
@@ -1419,13 +1624,13 @@ function updatePeers(dt) {
 
 /* ---------- Чат ---------- */
 function timeNow() { return new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }); }
-function addChat(who, text, color) {
+function addChat(who, text, color, owner) {
   const box = $('chatMsgs');
   const d = document.createElement('div');
   if (who === '__sys__') { d.className = 'msg sys'; d.textContent = text; }
   else {
     d.className = 'msg';
-    const crown = /^(владелец|owner|admin|админ)$/i.test(who) ? '👑 ' : '';
+    const crown = (owner || (who === S.name && ACC.owner)) ? '👑 ' : '';
     d.innerHTML = '<span class="who" style="color:' + (color || '#7dd3fc') + '"></span><span class="txt"></span><span class="time">' + timeNow() + '</span>';
     d.querySelector('.who').textContent = crown + who;
     d.querySelector('.txt').textContent = text;
@@ -1545,6 +1750,7 @@ function updateLocalPlayer(dt) {
 }
 
 function updateRound(dt) {
+  if (S.mode === 'net') return;               // в онлайне раунд завершает сервер
   if (now() >= S.roundEnds && !S.over) endRound();
 }
 
@@ -1653,7 +1859,7 @@ function startGame() {
   $('hud').classList.remove('hidden');
   $('controls').classList.remove('hidden');
   $('chatBtn').classList.remove('hidden');
-  $('chatModeLbl').textContent = S.mode === 'net' ? '🌐 по сети' : '🏃 одиночный (для владельца)';
+  $('chatModeLbl').textContent = S.mode === 'net' ? '🌐 по сети' : '👑 одиночный (владелец)';
 
   resetGame();
   S.running = true; S.paused = false;
@@ -1908,12 +2114,10 @@ function setupMenu() {
     };
   });
 
-  const readNick = () => {
-    let n = $('nickInput').value.trim() || 'Игрок';
-    S.name = n.slice(0, 14);
-  };
+  const readNick = () => { S.name = ACC.nick || 'Игрок'; };
 
   $('btnSolo').onclick = () => {
+    if (!ACC.owner) { toast('Одиночный режим — только для владельца'); return; }
     readNick();
     S.mode = 'solo';
     S.role = S.role === 'random' ? pick(['robber', 'cop']) : S.role;
@@ -1926,13 +2130,11 @@ function setupMenu() {
     S.mode = 'net';
     S.role = S.role === 'random' ? pick(['robber', 'cop']) : S.role;
     sfx.click();
+    $('btnNet').disabled = true;
     const ok = await connectNet();
-    if (!ok) {
-      $('netStatus').textContent = 'ℹ️ Играем офлайн с ботами.';
-      S.mode = 'solo';
-      setTimeout(startGame, 900);
-      return;
-    }
+    $('btnNet').disabled = false;
+    if (!ok) { S.mode = 'menu'; return; }
+    $('netStatus').textContent = '';
     startGame();
   };
 
@@ -1949,6 +2151,7 @@ function setupMenu() {
   };
 
   $('btnRestart').onclick = () => {
+    if (S.mode === 'net') return;               // в онлайне новый раунд запускает сервер
     $('gameover').classList.add('hidden');
     S.role = S.role === 'random' ? pick(['robber', 'cop']) : S.role;
     startGame();
@@ -2017,6 +2220,7 @@ initThree();
 setupStick();
 setupButtons();
 setupMenu();
+setupAuth();
 setupAutoUpdate();
 setupOrientation();
 

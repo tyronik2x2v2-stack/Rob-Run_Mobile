@@ -1,0 +1,27 @@
+# Render Blueprint: онлайн-сервер Loot Dash (бесплатный тариф).
+# Render → New → Blueprint → выбери этот репозиторий — всё создастся само.
+services:
+  - type: web
+    name: loot-dash
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: OWNER_PASSWORD        # пароль для ника Qweeky — впиши свой при создании
+        sync: false
+      - key: DATABASE_URL          # аккаунты хранятся в базе (иначе пропадут при перезапуске)
+        fromDatabase:
+          name: loot-dash-db
+          property: connectionString
+
+databases:
+  - name: loot-dash-db
+    plan: free
+    region: frankfurt
