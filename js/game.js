@@ -33,7 +33,7 @@ function toast(text, ms) {
 }
 
 /* ---------- Настройки ---------- */
-const SET = Object.assign({ sens: 1, vol: 0.8, hq: false, leftFire: true },
+const SET = Object.assign({ sens: 1, vol: 0.8, hq: false, leftFire: true, finish: 'ember' },
   (() => { try { return JSON.parse(localStorage.getItem('bp_settings') || '{}'); } catch (e) { return {}; } })());
 function saveSettings() { localStorage.setItem('bp_settings', JSON.stringify(SET)); }
 
@@ -75,7 +75,15 @@ function volAt(x, z) {
 }
 const sfx = {
   click: () => tone(700, 0.04, 'square', 0.04),
-  shot: (wid, x, z) => { const w = WEAPONS[wid]; if (!w || !w.snd) return; const v = x == null ? 1 : volAt(x, z); noise(w.snd[0], w.snd[1], 0.5 * v); tone(w.snd[2], 0.06, 'sawtooth', 0.07 * v, -70); },
+  shot: (wid, x, z) => {
+    const w = WEAPONS[wid];
+    if (!w?.snd) return;
+    const v = x == null ? 1 : volAt(x, z);
+    const [tail, cutoff, pitch] = w.snd;
+    noise(tail * 1.35, cutoff * (0.32 + v * 0.68), 0.46 * v);
+    tone(pitch * rand(0.96, 1.04), 0.064, 'triangle', 0.18 * v, -pitch * 0.65);
+    tone(wid === 'pulse' ? 950 : 100, tail, 'sine', 0.18 * v, wid === 'pulse' ? -810 : -65);
+  },
   knife: () => noise(0.09, 3500, 0.12),
   empty: () => tone(1400, 0.03, 'square', 0.04),
   reload: () => { tone(520, 0.05, 'square', 0.05); setTimeout(() => tone(820, 0.05, 'square', 0.05), 300); },
@@ -96,7 +104,7 @@ const sfx = {
 
 /* ======================= 3D-сцена ======================= */
 let scene, camera, renderer, sun;
-const MODEL = {}, CLIPS = {}, TEX = {};
+const MODEL = {}, CLIPS = {};
 const MODEL_LIST = {
   // люди (Quaternius «Ultimate Modular Men», CC0)
   swat: 'assets/fps/people/swat.glb', casual: 'assets/fps/people/casual.glb',
@@ -114,13 +122,12 @@ const MODEL_LIST = {
   'ind-g': 'assets/fps/ind/building-g.glb', 'ind-k': 'assets/fps/ind/building-k.glb',
   chimney: 'assets/fps/ind/chimney-large.glb', tank: 'assets/fps/ind/detail-tank.glb'
 };
-const TEX_LIST = ['concrete', 'wall', 'wall_lines', 'tiles', 'asphalt', 'metal_wall', 'planks'];
 const modelReady = (k) => !!(MODEL[k] && MODEL[k].isObject3D);
 
 function loadAll() {
   return new Promise((resolve) => {
     const keys = Object.keys(MODEL_LIST);
-    const total = keys.length + TEX_LIST.length;
+    const total = keys.length + 1;
     let done = 0, finished = false;
     const tick = () => {
       done++;
@@ -128,28 +135,16 @@ function loadAll() {
       $('loadText').textContent = 'Загрузка моделей и карты… ' + done + '/' + total;
       if (done >= total && !finished) { finished = true; resolve(); }
     };
-    const tl = new THREE.TextureLoader();
-    TEX_LIST.forEach((n) => {
-      TEX[n] = tl.load('assets/fps/tex/' + n + '.png', tick, undefined, tick);
-      TEX[n].wrapS = TEX[n].wrapT = THREE.RepeatWrapping;
-      TEX[n].magFilter = THREE.NearestFilter;
-    });
+    district.load().then(tick);
     if (typeof THREE.GLTFLoader !== 'function') { keys.forEach(tick); return; }
     const loader = new THREE.GLTFLoader();
     keys.forEach((k) => loader.load(MODEL_LIST[k], (g) => {
       MODEL[k] = g.scene; CLIPS[k] = g.animations || [];
-      g.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      g.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.geometry.userData.shared = o.material.userData.shared = true; } });
       tick();
     }, undefined, () => tick()));
     setTimeout(() => { if (!finished) { finished = true; resolve(); } }, 40000);
   });
-}
-
-function texMat(name, rx, ry, color) {
-  const src = TEX[name];
-  const t = src.clone(); t.needsUpdate = true;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry);
-  return new THREE.MeshLambertMaterial({ map: t, color: color || 0xffffff });
 }
 
 function initThree() {
@@ -163,12 +158,15 @@ function initThree() {
   renderer.setSize(innerWidth, innerHeight);
   renderer.outputEncoding = THREE.sRGBEncoding;
   $('game').appendChild(renderer.domElement);
-  scene.add(new THREE.HemisphereLight(0xeaf2ff, 0x9a7a52, 0.95));
+  scene.add(new THREE.HemisphereLight(0xc0dbff, 0xada39b, 1.06));
   sun = new THREE.DirectionalLight(0xfff0d6, 1.05);
   sun.position.set(45, 80, 30);
   sun.shadow.mapSize.set(2048, 2048);
-  const c = sun.shadow.camera; c.left = -62; c.right = 62; c.top = 46; c.bottom = -46; c.near = 1; c.far = 220;
-  sun.shadow.bias = -0.0008;
+  const c = sun.shadow.camera; c.left = -59; c.right = 59; c.top = 50; c.bottom = -50; c.near = 1; c.far = 220;
+  sun.shadow.bias = -0.00018;
+  sun.shadow.normalBias = 0.038;
+  renderer.shadowMap.enabled = sun.castShadow = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   scene.add(sun);
   applyQuality();
   addEventListener('resize', onResize);
@@ -181,8 +179,11 @@ function onResize() {
 function applyQuality() {
   if (!renderer) return;
   renderer.setPixelRatio(Math.min(devicePixelRatio, SET.hq ? 2 : 1.3));
-  renderer.shadowMap.enabled = !!SET.hq;
-  sun.castShadow = !!SET.hq;
+  renderer.shadowMap.autoUpdate = !!SET.hq;
+  renderer.shadowMap.needsUpdate = true;
+  district.quality();
+  for (const actor of actors.values()) actor.body.setDynamicShadow?.(SET.hq);
+  showcase.body?.setDynamicShadow?.(SET.hq);
   scene.traverse((o) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.needsUpdate = true; }); });
 }
 function checkOrientation() {
@@ -238,13 +239,15 @@ function wallText(text, x, y, z, rotY, size, color) {
   mapRoot.add(m);
 }
 function flatPad(x, z, w, d, tex, tint, y) {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), texMat(tex, Math.max(1, w / 3), Math.max(1, d / 3), tint));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), district.surface(tex === 'planks' ? (MAP.id === 'sand' ? 'asphalt' : 'timber') : tex, tint));
+  district.tile(m, tex === 'asphalt' ? 5 : 3.6);
   m.rotation.x = -Math.PI / 2; m.position.set(x, y || 0.012, z); m.receiveShadow = true;
   mapRoot.add(m);
 }
 function boxMesh(w, h, d, mat, x, y, z) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
   m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true;
+  if (mat.map) district.tile(m, mat.name === 'corrugated' ? 2.6 : mat.name === 'timber' ? 1.65 : 4);
   mapRoot.add(m);
   return m;
 }
@@ -255,39 +258,47 @@ function buildMap(id) {
   curMapId = MAP.id;
   if (mapRoot) {
     scene.remove(mapRoot);
-    mapRoot.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.map) o.material.map.dispose(); });
+    mapRoot.traverse((o) => {
+      if (o.isInstancedMesh) o.dispose();
+      if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
+      if (o.material?.map?.image instanceof HTMLCanvasElement) o.material.map.dispose();
+      if (o.material && !o.material.userData.shared) o.material.dispose();
+    });
   }
   mapRoot = new THREE.Group();
   scene.add(mapRoot);
   mm.bg = null;
   const T = MAP.theme;
-  scene.background = new THREE.Color(T.sky);
-  scene.fog = new THREE.Fog(T.fog, 70, 210);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 200), texMat(T.ground[0], 90, 70, T.ground[1]));
-  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; mapRoot.add(ground);
+  district.light(T);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 200),
+    district.surface(T.deco === 'port' ? 'asphalt' : 'paving', T.deco === 'industry' ? 0xe0d1ba : T.ground[1]));
+  district.tile(ground, T.deco === 'town' ? 3.2 : 5);
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
+  mapRoot.add(ground);
   (T.pads || []).forEach(([x, z, w, d, tex, tint], i) => flatPad(x, z, w, d, tex, tint, 0.01 + i * 0.002));
 
-  const trimMat = new THREE.MeshLambertMaterial({ color: T.deco === 'town' ? 0xb08d5e : 0x8b7a5e });
+  const trimMat = new THREE.MeshLambertMaterial({ color: T.deco === 'town' ? 0x98633e : 0x34414b });
   MAP.walls.forEach(([x0, x1, z0, z1, h, kind, color]) => {
     const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     if (kind === 'container') {
-      // морской контейнер: металл + цвет, рёбра и двери
-      const mat = texMat('metal_wall', Math.max(1, Math.max(w, d) / 2.6), 1, color);
-      boxMesh(w, h, d, mat, cx, h / 2, cz);
-      const frame = new THREE.MeshLambertMaterial({ color: 0x2b2b2b });
-      for (let y = 2.6; y <= h + 0.01; y += 2.6) boxMesh(w + 0.06, 0.12, d + 0.06, frame, cx, y - 0.06, cz);
+      boxMesh(w, h, d, district.surface('corrugated', color), cx, h / 2, cz);
+      for (let y = 2.6; y <= h + 0.01; y += 2.6) boxMesh(w + 0.06, 0.12, d + 0.06, trimMat, cx, y - 0.06, cz);
       return;
     }
-    const tint = kind === 'metal_wall' ? 0xc9d1d9 : (T.wall || 0xf0dcb4);
-    const tex = (T.wallTex && kind !== 'metal_wall') ? T.wallTex : kind;
-    const mat = texMat(tex, Math.max(1, Math.max(w, d) / 3), Math.max(1, h / 3), kind === 'wall_lines' && T.wallTex ? 0xe6c08a : tint);
-    boxMesh(w, h, d, mat, cx, h / 2, cz);
-    boxMesh(w + 0.25, 0.28, d + 0.25, trimMat, cx, h + 0.14, cz);
-    // окна и двери на домах городка
-    if (T.deco === 'town' && h >= 6 && Math.min(w, d) >= 4) townDetails(x0, x1, z0, z1, h);
+    const finish = kind === 'metal_wall' ? 'corrugated' : kind === 'wall_lines' ? 'brick' :
+      T.deco === 'town' ? 'plaster' : 'stone';
+    const tint = kind === 'metal_wall' ? 0x8db5c0 : T.wall;
+    boxMesh(w, h, d, district.surface(finish, tint), cx, h / 2, cz);
+    boxMesh(w + 0.25, 0.2, d + 0.25, trimMat, cx, h + 0.10, cz);
   });
+  district.addDetails(MAP, mapRoot);
   MAP.props.forEach(([key, x, z, w, d, h]) => {
     let g;
+    if (key !== 'barrel') {
+      boxMesh(w, h, d, district.surface('timber', T.deco === 'port' ? 0xb9c7d5 : 0xd5b587), x, h / 2, z);
+      return;
+    }
     if (modelReady(key)) g = fitModel(key, w, h, d);
     else { g = new THREE.Group(); const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: 0x9a7b4f })); b.position.y = h / 2; g.add(b); }
     g.position.set(x, 0, z);
@@ -319,39 +330,12 @@ function buildMap(id) {
   });
   buildSkyline(T.deco);
 }
-// окна, ставни и двери на глухих стенах «Базара»
-function townDetails(x0, x1, z0, z1, h) {
-  const win = new THREE.MeshLambertMaterial({ color: 0x3b2a1a });
-  const shutter = new THREE.MeshLambertMaterial({ color: pick([0x2f6f8f, 0x8f3b2f, 0x3f7f4f]) });
-  const faces = [[x0, x1, z0 - 0.02, 0], [x0, x1, z1 + 0.02, Math.PI], [z0, z1, x0 - 0.02, -Math.PI / 2], [z0, z1, x1 + 0.02, Math.PI / 2]];
-  faces.forEach(([a, b, c, rot], fi) => {
-    const len = b - a;
-    for (let t = a + 2; t < b - 1.5; t += 4.5) {
-      const g = new THREE.Group();
-      const w = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.4), win); g.add(w);
-      const s1 = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 1.4), shutter); s1.position.set(-0.85, 0, 0.01); g.add(s1);
-      const s2 = s1.clone(); s2.position.x = 0.85; g.add(s2);
-      if (fi < 2) g.position.set(t, h - 2, c); else g.position.set(c, h - 2, t);
-      g.rotation.y = rot + (fi === 0 ? Math.PI : fi === 1 ? -Math.PI : 0);
-      if (fi === 0) g.rotation.y = Math.PI; if (fi === 1) g.rotation.y = 0;
-      if (fi === 2) g.rotation.y = -Math.PI / 2; if (fi === 3) g.rotation.y = Math.PI / 2;
-      mapRoot.add(g);
-    }
-    if (len > 8) {
-      const door = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 2.3), new THREE.MeshLambertMaterial({ color: 0x5a3a22 }));
-      const t = (a + b) / 2;
-      if (fi < 2) door.position.set(t, 1.15, c); else door.position.set(c, 1.15, t);
-      door.rotation.y = fi === 0 ? Math.PI : fi === 1 ? 0 : fi === 2 ? -Math.PI / 2 : Math.PI / 2;
-      mapRoot.add(door);
-    }
-  });
-}
 // горизонт за стенами карты
 function buildSkyline(kind) {
   const W = MAP.w, D = MAP.d;
   if (kind === 'town') {
     // плоские крыши и купола восточного города
-    const mat = texMat('concrete', 4, 4, 0xe8c99a);
+    const mat = district.surface('plaster', 0xe8c99a);
     let seed = 7; const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
     for (let i = 0; i < 46; i++) {
       const ang = i / 46 * Math.PI * 2;
@@ -391,7 +375,7 @@ function buildSkyline(kind) {
       const x = side === 0 ? -W - 8 - rnd() * 14 : side === 1 ? W + 8 + rnd() * 14 : -W + rnd() * W * 2;
       const z = side === 2 ? D + 8 + rnd() * 12 : -D + rnd() * D * 2;
       const n = 1 + Math.floor(rnd() * 3);
-      for (let k = 0; k < n; k++) boxMesh(6, 2.6, 2.5, texMat('metal_wall', 2, 1, cols[Math.floor(rnd() * cols.length)]), x, 1.3 + k * 2.6, z);
+      for (let k = 0; k < n; k++) boxMesh(6, 2.6, 2.5, district.surface('corrugated', cols[Math.floor(rnd() * cols.length)]), x, 1.3 + k * 2.6, z);
     }
     [[-60, 30], [62, 34]].forEach(([x, z]) => placeDeco('tank', x, z, 12));
     placeDeco('ind-g', 70, -10, 30, Math.PI / 2);
@@ -414,15 +398,27 @@ const SKINS = {
     { key: 'swat', name: 'Штурмовик «Пустыня»', recolor: { Swat: 0x7a6a4a } }
   ],
   t: [
-    { key: 'punk', name: 'Налётчик', rot: { hy: Math.PI / 2 } },
-    { key: 'hoodie', name: 'Тень', rot: { hy: Math.PI / 2 }, recolor: { Purple: 0x3f3f46, LightBlue: 0x27272a } },
-    { key: 'hoodie', name: 'Рыжий', rot: { hy: Math.PI / 2 }, recolor: { Purple: 0xc2410c, LightBlue: 0x292524 } }
+    { key: 'punk', name: 'Налётчик' },
+    { key: 'hoodie', name: 'Тень', recolor: { Purple: 0x3f3f46, LightBlue: 0x27272a } },
+    { key: 'hoodie', name: 'Рыжий', recolor: { Purple: 0xc2410c, LightBlue: 0x292524 } }
   ]
 };
-// все позы — с оружием в вытянутой руке (по ним выставлен GUN_ROT)
-const CLIP_ALIAS = { idle: 'Idle_Gun_Pointing', rest: 'Idle_Gun', aim: 'Idle_Gun_Pointing', shoot: 'Idle_Gun_Shoot', run: 'Run_Shoot', walk: 'Run_Shoot', back: 'Run_Shoot', left: 'Run_Shoot', right: 'Run_Shoot', death: 'Death', hit: 'HitRecieve', wave: 'Wave', knife: 'Sword_Slash', idleKnife: 'Idle_Sword' };
+const CLIP_ALIAS = { idle: 'Idle_Gun_Pointing', rest: 'Idle_Gun', shoot: 'Idle_Gun_Shoot',
+  run: 'Run_Shoot', walk: 'Walk', back: 'Run_Back', left: 'Run_Left', right: 'Run_Right',
+  death: 'Death', hit: 'HitRecieve', knife: 'Sword_Slash', idleKnife: 'Idle_Sword' };
+const motionClips = new WeakMap();
+function combineMotion(legs, arms) {
+  if (!legs || !arms) return arms || legs;
+  if (!motionClips.has(legs)) {
+    const lower = track => /^(Body|Hips|UpperLeg|LowerLeg|Foot|Toe)/.test(track.name);
+    const tracks = legs.tracks.filter(lower).concat(arms.tracks.filter(track => !lower(track))
+      .map(track => track.clone().scale(legs.duration / arms.duration)));
+    motionClips.set(legs, new THREE.AnimationClip(legs.name + '_held', legs.duration, tracks));
+  }
+  return motionClips.get(legs);
+}
 
-function makeGun(wid, len) {
+function makeGun(wid, len, detailed = false) {
   const w = WEAPONS[wid];
   if (!w || !w.model || !modelReady(w.model)) return null;
   const m = MODEL[w.model].clone(true);
@@ -431,16 +427,22 @@ function makeGun(wid, len) {
   const sz = new THREE.Vector3(); bb.getSize(sz);
   const k = len / Math.max(sz.x, 0.001);
   m.scale.setScalar(k);
-  m.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.material = o.material.clone(); if (o.material.metalness != null) { o.material.metalness = 0.3; o.material.roughness = 0.6; } } });
+  m.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = !!SET.hq;
+    o.material = o.material.clone();
+    o.material.userData.shared = false;
+    o.material.metalness = 0.3;
+    o.material.roughness = 0.52;
+    if (detailed || wid === 'pulse') equipment.finish(o, bb, wid);
+  });
   const g = new THREE.Group();
   m.position.set(-bb.max.x * k, -((bb.min.y + bb.max.y) / 2) * k, -((bb.min.z + bb.max.z) / 2) * k);  // дуло в начале координат
   g.add(m);
   g.userData.len = len;
   return g;
 }
-const GUN_ROT = { hx: 0, hy: -Math.PI / 2, hz: 0, gx: 0, gy: 0, gz: 0, px: 0, py: 0, pz: 0 };   // для поз с вытянутой рукой
-const GUN_ROT_MENU = { hx: 0, hy: 0, hz: 0, gx: 0, gy: 0, gz: 0, px: 0, py: 0, pz: 0 };       // для позы «оружие у пояса»
-const GUN_LEN = { p9: 0.24, grom: 0.25, magnum: 0.3, hornet: 0.52, ram: 0.85, storm: 0.82, falcon: 0.84, hawk: 1.05 };
+const GUN_LEN = { p9: 0.24, grom: 0.25, magnum: 0.3, hornet: 0.52, pulse: 0.58, ram: 0.85, storm: 0.82, falcon: 0.84, hawk: 1.05 };
 
 function makeKnife() {
   const g = new THREE.Group();
@@ -463,14 +465,16 @@ function makeBody(team, variant, pose) {
     return { group, play: () => {}, update: () => {}, setWeapon: () => {}, hand: null, name: 'Боец' };
   }
   const v = list[(variant | 0) % list.length];
-  const R = Object.assign({}, pose === 'menu' ? GUN_ROT_MENU : GUN_ROT, v.rot || {}, (pose === 'menu' && v.rotMenu) || {});
   const rig = THREE.SkeletonUtils.clone(MODEL[v.key]);
   rig.traverse((o) => {
     if (!o.isMesh || !o.material) return;
-    o.castShadow = true; o.frustumCulled = false;
+    o.castShadow = !!SET.hq; o.frustumCulled = false;
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     const cl = mats.map((m) => {
+      if (m.name === 'Visor') return equipment.visor();
       const c = m.clone();
+      c.userData.shared = false;
+      if (c.name === 'Skin' && v.key === 'swat') c.color.setHex(0x191d22).convertSRGBToLinear();
       if (v.recolor && v.recolor[m.name] != null && c.color) c.color.setHex(v.recolor[m.name]).convertSRGBToLinear();
       if (c.metalness != null) { c.metalness = 0; c.roughness = 0.85; }
       return c;
@@ -485,34 +489,34 @@ function makeBody(team, variant, pose) {
   rig.position.y = -bb.min.y * k;
   group.add(rig);
 
-  const hand = rig.getObjectByName('WristR') || rig.getObjectByName('Wrist.R');
-  const hs = new THREE.Vector3();
-  if (hand) { rig.updateMatrixWorld(true); hand.getWorldScale(hs); }
+  const hand = rig.getObjectByName('WristR');
+  const contact = actorPose.shadow();
+  group.add(contact);
+  const setDynamicShadow = enabled => group.traverse(o => {
+    if (o.isMesh && o !== contact) o.castShadow = !!enabled;
+  });
+  const held = new THREE.Group();
+  group.add(held);
+  const follow = actorPose.bind(rig, group, held, pose === 'menu');
   let gun = null, gunId = '';
   const setWeapon = (wid) => {
     if (!hand || wid === gunId) return;
     gunId = wid;
-    if (gun) { hand.remove(gun); gun = null; }
-    gun = wid === 'knife' ? makeKnife() : makeGun(wid, GUN_LEN[wid] || 0.5);
+    equipment.remove(gun);
+    gun = wid === 'knife' ? makeKnife() : makeGun(wid, GUN_LEN[wid] || 0.5, pose === 'menu');
     if (!gun) return;
-    const holder = new THREE.Group();
-    holder.add(gun);
-    gun.rotation.set(R.gx, R.gy, R.gz);
-    // рукоять в кулаке: дуло на 62% длины впереди руки
-    gun.position.set(R.px + (wid === 'knife' ? 0 : 0.62 * (gun.userData.len || 0.5)), R.py, R.pz);
-    if (window.DEBUG_MUZZLE && wid !== 'knife') { const mk = new THREE.Mesh(new THREE.SphereGeometry(0.05), new THREE.MeshBasicMaterial({ color: 0xff0000 })); mk.position.x = 0; gun.add(mk); }
-    holder.scale.setScalar(1 / Math.max(0.0001, hs.x));
-    holder.rotation.set(R.hx, R.hy, R.hz);
-    hand.add(holder);
-    gun = holder;
+    held.add(gun);
+    gun.rotation.y = wid === 'knife' ? Math.PI : -Math.PI / 2;
+    gun.position.set(0, 0.025, wid === 'knife' ? 0.05 : gun.userData.len * (WEAPONS[wid].slot === 2 ? 0.78 : 0.66));
+    setDynamicShadow(SET.hq);
   };
-
   const mixer = new THREE.AnimationMixer(rig);
   const raw = {};
   (CLIPS[v.key] || []).forEach((clip) => { raw[clip.name.split('|').pop()] = clip; });
   const actions = {};
   Object.keys(CLIP_ALIAS).forEach((n) => {
-    const c = raw[CLIP_ALIAS[n]];
+    const source = raw[CLIP_ALIAS[n]];
+    const c = ['walk', 'back', 'left', 'right'].includes(n) ? combineMotion(source, raw.Run_Shoot) : source;
     if (!c) return;
     const a = mixer.clipAction(c);
     if (n === 'death' || n === 'hit' || n === 'shoot' || n === 'knife') { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = n === 'death'; }
@@ -530,7 +534,14 @@ function makeBody(team, variant, pose) {
   };
   play('idle');
   mixer.update(Math.random());
-  return { group, rig, play, update: (dt) => mixer.update(dt), setWeapon, hand, name: v.name, cur: () => cur };
+  function update(dt, pitch = 0, speed = 0) {
+    if (actions[cur] && ['run', 'back', 'left', 'right', 'walk'].includes(cur)) {
+      actions[cur].timeScale = clamp(speed / (cur === 'walk' ? 2 : 5), 0.62, 1.28);
+    }
+    mixer.update(dt);
+    if (gun) follow(gunId, cur, pitch);
+  }
+  return { group, rig, play, update, contact, setDynamicShadow, setWeapon, hand, name: v.name, cur: () => cur };
 }
 
 /* ---------- Бомба (заряд) ---------- */
@@ -557,7 +568,7 @@ function makeBombMesh() {
 //    плагином @capgo/capacitor-updater и включается при следующем запуске
 //    (или сразу — по кнопке «🔥 Обновление»). Переустанавливать APK/IPA не нужно.
 //  • Браузер / PWA: service worker + version.json.
-const APP_VERSION = '6.1.3';
+const APP_VERSION = '6.2.0';
 const GH_REPO = 'tyronik2x2v2-stack/Rob-Run_Mobile';
 const RELEASES_URL = 'https://github.com/' + GH_REPO + '/releases/latest';
 const RELEASES_API = 'https://api.github.com/repos/' + GH_REPO + '/releases?per_page=15';
@@ -655,6 +666,10 @@ async function nativeCheckUpdate(manual) {
 
 // Браузер / PWA: сравниваем с version.json рядом с игрой
 async function webCheckUpdate(manual) {
+  if (!navigator.onLine) {
+    if (manual) toast('Для проверки обновлений нужен интернет');
+    return;
+  }
   try {
     const res = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
     if (!res.ok) throw new Error('bad status');
@@ -719,7 +734,7 @@ function setupAutoUpdate() {
 
   // service worker: замечаем новую версию и предлагаем обновиться
   if (!isNativeApp() && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
-    addEventListener('load', async () => {
+    const registerCache = async () => {
       try {
         const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
         const notify = () => showUpdateBar('🔥 Новая версия скачана — нажми, чтобы обновить');
@@ -733,7 +748,9 @@ function setupAutoUpdate() {
         });
         setInterval(() => reg.update().catch(() => {}), 10 * 60 * 1000);
       } catch (e) { /* офлайн */ }
-    });
+    };
+    if (document.readyState === 'complete') registerCache();
+    else addEventListener('load', registerCache, { once: true });
   }
 }
 
@@ -896,7 +913,7 @@ function setupAuth() {
   };
   $('tabLogin').onclick = () => { sfx.click(); setTab(false); };
   $('tabReg').onclick = () => { sfx.click(); setTab(true); };
-  $('authVer').textContent = 'BREACH POINT v' + APP_VERSION;
+  $('authVer').textContent = 'v' + APP_VERSION;
   const go = async () => {
     if ($('authGo').disabled) return;
     const nick = $('authNick').value.trim(), pass = $('authPass').value;
@@ -928,7 +945,7 @@ function setupAuth() {
     sfx.click(); audio();
     ACC.token = ''; ACC.nick = 'Гость'; ACC.owner = false; ACC.stats = null;
     showMenu();
-    toast('Гостевой режим: играй офлайн без аккаунта');
+
   };
   $('btnLogout').onclick = () => { sfx.click(); if (ACC.token) logout(); else showAuth(); };
   loadAccount();
@@ -973,7 +990,7 @@ let bombMesh = null;
 /* ---------- Актёры ---------- */
 function getActor(id, team) {
   let a = actors.get(id);
-  if (a && a.team !== team) { scene.remove(a.body.group); actors.delete(id); a = null; }
+  if (a && a.team !== team) { removeActor(id); a = null; }
   if (!a) {
     const body = makeBody(team, id);
     scene.add(body.group);
@@ -985,9 +1002,16 @@ function getActor(id, team) {
 function removeActor(id) {
   const a = actors.get(id);
   if (!a) return;
-  scene.remove(a.body.group);
-  if (a.tag) scene.remove(a.tag);
+  equipment.remove(a.body.group);
+  removeTag(a);
   actors.delete(id);
+}
+function removeTag(a) {
+  if (!a.tag) return;
+  scene.remove(a.tag);
+  a.tag.material.map.dispose();
+  a.tag.material.dispose();
+  a.tag = null;
 }
 function makeNameTag(text, color) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 48;
@@ -1016,7 +1040,7 @@ function applySnapshot(s, me) {
     const alive = !!(fl & 1);
     if (a.rs !== rs) {   // новый раунд: телепорт
       a.rs = rs; a.x = a.tx = a.fx = x; a.y = a.ty = a.fy = y; a.z = a.tz = a.fz = z; a.yaw = a.tyaw = yaw; a.t = 1;
-      a.dead = false; a.body.group.rotation.x = 0;
+      a.dead = false; a.shotT = 0; a.body.group.rotation.x = 0;
     } else {
       a.fx = a.x; a.fy = a.y; a.fz = a.z; a.tx = x; a.ty = y; a.tz = z; a.tyaw = yaw; a.t = 0;
     }
@@ -1033,22 +1057,38 @@ function applySnapshot(s, me) {
   if (prevPhase !== G.phase) onPhase(prevPhase, G.phase);
 }
 function applyMe(me) {
+  const previousMoney = G.me?.m;
   G.me = me;
   G.team = me.team;
   const wasAlive = L.alive;
-  if (me.rs !== G.lastRs) {
+  const spawn = me.rs !== G.lastRs;
+  if (spawn) {
     // (вос)рождение: ставим игрока на точку, заряжаем оружие
     G.lastRs = me.rs;
     L.x = me.x; L.y = me.y; L.z = me.z; L.vy = 0; L.yaw = me.ya; L.pitch = 0; L.crouch = false; L.aim = false;
-    L.ammo = {}; L.reloadT = 0; L.recoil = 0;
+    L.ammo = {}; L.reloadT = 0; L.recoil = 0; L.kick = 0; L.drawT = 0; L.nextShot = 0;
     G.spectate = 0;
+    $('crouchBtn').classList.remove('sel');
     $('deathCam').classList.add('hidden');
   }
   L.alive = me.al;
+  const changedSlot = me.inv.findIndex((id, i) => id && id !== L.inv[i]);
   L.inv = me.inv;
   [me.inv[0], me.inv[1], 'knife'].forEach((w) => { if (w && !L.ammo[w]) { const W = WEAPONS[w]; L.ammo[w] = { mag: W.mag || 0, res: W.reserve || 0 }; } });
-  if (!L.inv[L.slot - 1] && L.slot !== 3) setSlot(L.inv[0] ? 1 : L.inv[1] ? 2 : 3, true);
-  if (me.sl && me.sl !== L.slot && !G.slotSent) { /* сервер знает наш слот из ввода */ }
+  // The snapshot is authoritative even when a purchase event and the new
+  // inventory arrive in different WebSocket messages, or a slot is reused.
+  if (spawn) L.slot = L.inv[0] ? 1 : L.inv[1] ? 2 : 3;
+  else if (changedSlot >= 0) {
+    L.slot = changedSlot + 1;
+    const bought = WEAPONS[L.inv[changedSlot]];
+    L.ammo[bought.id] = { mag: bought.mag, res: bought.reserve };
+    L.reloadT = 0; L.drawT = 0.45; L.aim = false;
+  } else if (L.slot !== 3 && !L.inv[L.slot - 1]) L.slot = L.inv[0] ? 1 : L.inv[1] ? 2 : 3;
+  if (G.running && (spawn || vm?.userData.wid !== curWeapon())) {
+    buildViewmodel();
+    updateSlotsUI();
+  }
+  if ((changedSlot >= 0 || previousMoney !== me.m) && !$('buyMenu').classList.contains('hidden')) renderBuy();
   if (wasAlive && !L.alive) onMyDeath();
 }
 function curWeapon() { return L.slot === 3 ? 'knife' : (L.inv[L.slot - 1] || 'knife'); }
@@ -1062,43 +1102,47 @@ function setSlot(sl, silent) {
 }
 
 /* ======================= Вид от первого лица ======================= */
-let vm = null;               // модель оружия в руках
-const vmBase = new THREE.Vector3(0.17, -0.185, -0.2);
-let flash = null, flashT = 0;
+// A separate depth buffer keeps the first-person model clear of nearby walls.
+const handsScene = new THREE.Scene();
+const handsCamera = new THREE.PerspectiveCamera(72, 1, 0.015, 3);
+const keyLight = new THREE.DirectionalLight(0xffedd8, 1.58);
+keyLight.position.set(-2, 4, 2);
+const edgeLight = new THREE.DirectionalLight(0xaccfff, 2.1);
+edgeLight.position.set(1, 2, -3);
+handsScene.add(new THREE.HemisphereLight(0xd3e6ff, 0xb9a68d, 1.1), keyLight, edgeLight);
+let vm = null, flash = null, flashT = 0;
 function buildViewmodel() {
-  if (vm) { camera.remove(vm); vm = null; }
+  equipment.remove(vm);
   const wid = curWeapon();
   vm = new THREE.Group();
-  const len = { p9: 0.18, grom: 0.19, magnum: 0.23, hornet: 0.48, ram: 0.72, storm: 0.7, falcon: 0.72, hawk: 0.85 }[wid] || 0.3;
-  const gun = wid === 'knife' ? makeKnife() : makeGun(wid, len);
+  const len = { p9: 0.21, grom: 0.22, magnum: 0.26, hornet: 0.48, pulse: 0.53, ram: 0.72, storm: 0.7, falcon: 0.72, hawk: 0.85 }[wid] || 0.3;
+  const gun = wid === 'knife' ? makeKnife() : makeGun(wid, len, true);
   if (gun) {
     if (wid === 'knife') { gun.scale.setScalar(1.5); gun.rotation.set(0.25, 0.3, 0.5); gun.position.set(0.02, 0.0, -0.12); }
-    else { gun.rotation.y = Math.PI / 2; gun.position.set(0, 0, -len * 0.92); }   // дуло вперёд, рукоять у камеры
+    else { gun.rotation.y = Math.PI / 2; gun.position.set(0, 0, -len * 0.92); }
     gun.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
     vm.add(gun);
   }
-  // руки: рукава команды и перчатки
-  const glove = new THREE.MeshLambertMaterial({ color: 0x1c1917 });
-  const sleeve = new THREE.MeshLambertMaterial({ color: G.team === 't' ? 0x57534e : 0x334155 });
-  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.075, 0.42), sleeve);
-  arm.position.set(0.03, -0.075, 0.17); arm.rotation.x = 0.18; vm.add(arm);
-  const hand = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.075, 0.09), glove);
-  hand.position.set(0.0, -0.045, -0.06); vm.add(hand);
-  if (wid !== 'knife') {
-    const fz = -Math.min(0.42, len * 0.55);
-    const arm2 = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.5), sleeve);
-    arm2.position.set(-0.16, -0.11, fz + 0.27); arm2.rotation.set(0.15, -0.55, 0); vm.add(arm2);
-    const hand2 = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.06, 0.09), glove);
-    hand2.position.set(-0.025, -0.05, fz); vm.add(hand2);
+  equipment.pose(vm, wid, len);
+  flash = new THREE.Mesh(new THREE.PlaneGeometry(0.19, 0.19), new THREE.MeshBasicMaterial({
+    map: flashTex(), color: wid === 'pulse' ? 0x4effff : 0xffffff,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
+  }));
+  flash.position.set(0, 0.041, -len * 0.92 - 0.02);
+  flashT = 0; flash.visible = false; vm.add(flash);
+  handsScene.add(vm);
+  vm.visible = L.alive;
+}
+function renderHands() {
+  if (!G.running || !vm?.visible) return;
+  if (handsCamera.aspect !== camera.aspect) {
+    handsCamera.aspect = camera.aspect;
+    handsCamera.updateProjectionMatrix();
   }
-  // вспышка выстрела
-  flash = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.22), new THREE.MeshBasicMaterial({ map: flashTex(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-  flash.position.set(0, 0.01, -len - 0.02);
-  flash.visible = false; vm.add(flash);
-  vm.userData.len = len;
-  vm.position.copy(vmBase);
-  camera.add(vm);
-  vm.visible = L.alive && !L.aim;
+  renderer.autoClear = false;
+  renderer.clearDepth();
+  renderer.render(handsScene, handsCamera);
+  renderer.autoClear = true;
 }
 let _flashTex = null;
 function flashTex() {
@@ -1108,6 +1152,12 @@ function flashTex() {
   const gr = g.createRadialGradient(32, 32, 2, 32, 32, 30);
   gr.addColorStop(0, 'rgba(255,255,220,1)'); gr.addColorStop(0.3, 'rgba(255,200,80,.9)'); gr.addColorStop(1, 'rgba(255,120,0,0)');
   g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  g.translate(32, 32);
+  g.fillStyle = '#ffffbedd';
+  for (let i = 0; i < 10; i++) {
+    g.rotate(Math.PI / 5);
+    g.beginPath(); g.moveTo(0, -3); g.lineTo(i % 2 ? 17 : 30, 0); g.lineTo(0, 3); g.fill();
+  }
   _flashTex = new THREE.CanvasTexture(c);
   return _flashTex;
 }
@@ -1115,18 +1165,43 @@ function flashTex() {
 /* ---------- Эффекты: трассеры, попадания, взрыв ---------- */
 const fx = [];
 const tracerMat = new THREE.LineBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0.9 });
-function addTracer(x1, y1, z1, x2, y2, z2) {
+function addTracer(x1, y1, z1, x2, y2, z2, wid) {
   const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x1, y1, z1), new THREE.Vector3(x2, y2, z2)]);
   const line = new THREE.Line(geo, tracerMat.clone());
+  if (wid === 'pulse') line.material.color.setHex(0x29edff);
   scene.add(line);
   fx.push({ o: line, t: 0.07, max: 0.07, kind: 'line' });
 }
-const sparkGeo = new THREE.SphereGeometry(0.05, 6, 4);
+// One shared soft mask for dust and smoke, with a different scale, rotation
+// and drift per particle. Sprites use Three's shared quad geometry.
+let smokeMap;
+function smokeTex() {
+  if (smokeMap) return smokeMap;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  for (let i = 0; i < 145; i++) {
+    const radius = Math.random() * 40, angle = Math.random() * Math.PI * 2;
+    const x = 64 + Math.sin(angle) * radius, y = 64 + Math.cos(angle) * radius;
+    const ramp = g.createRadialGradient(x, y, 0, x, y, rand(7, 24));
+    ramp.addColorStop(0, '#ffffff58'); ramp.addColorStop(1, '#ffffff00');
+    g.fillStyle = ramp; g.fillRect(x - 24, y - 24, 48, 48);
+  }
+  smokeMap = new THREE.CanvasTexture(c);
+  return smokeMap;
+}
+function puff(x, y, z, color, size, duration, glow = false) {
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: glow ? flashTex() : smokeTex(), color, rotation: rand(0, 6), transparent: true, depthWrite: false,
+    blending: glow ? THREE.AdditiveBlending : THREE.NormalBlending
+  }));
+  sprite.position.set(x, y, z); sprite.scale.setScalar(size);
+  scene.add(sprite);
+  fx.push({ o: sprite, t: duration, max: duration, kind: 'puff', size, glow, drift: rand(-0.2, 0.2) });
+}
 function addImpact(x, y, z, blood) {
-  const m = new THREE.Mesh(sparkGeo, new THREE.MeshBasicMaterial({ color: blood ? 0xb91c1c : 0xd6c7a1, transparent: true }));
-  m.position.set(x, y, z); m.scale.setScalar(blood ? 2.2 : 1.4);
-  scene.add(m);
-  fx.push({ o: m, t: 0.35, max: 0.35, kind: 'puff', grow: blood ? 2 : 3 });
+  puff(x, y, z, blood ? 0x93262b : 0xb39672, blood ? 0.15 : 0.21, blood ? 0.24 : 0.46);
+  if (!blood && SET.hq) puff(x, y, z, 0xffc383, 0.22, 0.12, true);
   if (!blood) {
     const d = new THREE.Mesh(new THREE.CircleGeometry(0.05, 6), new THREE.MeshBasicMaterial({ color: 0x222222, transparent: true, opacity: 0.7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
     d.position.set(x, y, z); d.lookAt(camera.position);
@@ -1135,13 +1210,23 @@ function addImpact(x, y, z, blood) {
   }
 }
 function addExplosion(x, z) {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffa31a, transparent: true, opacity: 0.95 }));
-  m.position.set(x, 1, z); scene.add(m);
-  fx.push({ o: m, t: 1.2, max: 1.2, kind: 'boom' });
+  for (let i = 0; i < (SET.hq ? 18 : 10); i++) {
+    const a = i * 2.4, r = Math.sqrt(i) * 0.92;
+    const px = x + r * Math.cos(a), pz = z + r * Math.sin(a);
+    puff(px, rand(1.2, 3.5), pz, 0x413b35, rand(3, 5), rand(1.4, 2.4));
+    puff(px, rand(0.7, 2.4), pz, 0xff8622, rand(4, 7), rand(0.35, 0.75), true);
+  }
   const light = new THREE.PointLight(0xff8a00, 6, 60);
   light.position.set(x, 4, z); scene.add(light);
   fx.push({ o: light, t: 1, max: 1, kind: 'light' });
   G.shake = 1.2;
+}
+function removeFx(i) {
+  const o = fx[i].o;
+  scene.remove(o);
+  if (!o.isSprite) o.geometry?.dispose();
+  o.material?.dispose();
+  fx.splice(i, 1);
 }
 function updateFx(dt) {
   for (let i = fx.length - 1; i >= 0; i--) {
@@ -1149,21 +1234,18 @@ function updateFx(dt) {
     f.t -= dt;
     const k = Math.max(0, f.t / f.max);
     if (f.kind === 'line') f.o.material.opacity = k;
-    else if (f.kind === 'puff') { f.o.material.opacity = k; f.o.scale.multiplyScalar(1 + dt * f.grow); }
-    else if (f.kind === 'boom') { f.o.material.opacity = k; f.o.scale.setScalar(1 + (1 - k) * 16); }
+    else if (f.kind === 'puff') {
+      f.o.material.opacity = k * (f.glow ? 1 : 0.78);
+      f.o.material.rotation += f.drift * dt;
+      f.o.position.x += f.size * f.drift * dt;
+      f.o.position.y += f.size * dt * 0.52;
+      f.o.scale.setScalar(f.size * (1 + (1 - k) * 2.2));
+    }
     else if (f.kind === 'light') f.o.intensity = 6 * k;
     else if (f.kind === 'decal' && f.t < 1) f.o.material.opacity = 0.7 * k;
-    if (f.t <= 0) {
-      scene.remove(f.o);
-      if (f.o.geometry && f.o.geometry !== sparkGeo) f.o.geometry.dispose();
-      if (f.o.material) f.o.material.dispose();
-      fx.splice(i, 1);
-    }
+    if (f.t <= 0) removeFx(i);
   }
-  while (fx.filter((f) => f.kind === 'decal').length > 60) {
-    const i = fx.findIndex((f) => f.kind === 'decal');
-    scene.remove(fx[i].o); fx.splice(i, 1);
-  }
+  while (fx.filter(f => f.kind === 'decal').length > 60) removeFx(fx.findIndex(f => f.kind === 'decal'));
 }
 
 /* ======================= Стрельба ======================= */
@@ -1226,15 +1308,18 @@ function tryFire() {
   L.yaw += w.recoil * rand(-0.45, 0.45);
   L.kick = 1;
   sfx.shot(wid);
-  if (flash) { flash.visible = true; flash.rotation.z = rand(0, 6); flashT = 0.05; }
+  if (flash) { flash.visible = true; flash.rotation.z = rand(0, 6); flashT = 0.05; flash.scale.setScalar(rand(0.68, 1.14)); }
   const mz = muzzleWorld();
-  addTracer(mz.x, mz.y, mz.z, endP.x, endP.y, endP.z);
+  addTracer(mz.x, mz.y, mz.z, endP.x, endP.y, endP.z, wid);
   if (w.scope && L.aim) setTimeout(() => { L.aim = false; }, 120);
   if (am.mag <= 0 && am.res > 0) setTimeout(startReload, 250);
 }
 function muzzleWorld() {
-  const v = new THREE.Vector3(0, 0.01, -((vm && vm.userData.len) || 0.3));
-  if (vm) vm.localToWorld(v); else v.copy(camera.position);
+  const v = new THREE.Vector3();
+  if (vm) {
+    vm.updateMatrixWorld(true);
+    camera.localToWorld(vm.localToWorld(v.copy(flash.position)));
+  } else v.copy(camera.position);
   return v;
 }
 function meleeAttack(w) {
@@ -1295,7 +1380,9 @@ function setupControls() {
       input.stickCX = r.left + r.width / 2; input.stickCY = r.top + r.height / 2;
       // джойстик «плавающий»: центр там, где коснулся
       if (Math.hypot(t.clientX - input.stickCX, t.clientY - input.stickCY) > 70) {
-        stick.style.left = (t.clientX - 60) + 'px'; stick.style.top = (t.clientY - 60) + 'px'; stick.style.bottom = 'auto';
+        const bounds = zone.getBoundingClientRect();
+        stick.style.left = (t.clientX - bounds.left - r.width / 2) + 'px';
+        stick.style.top = (t.clientY - bounds.top - r.height / 2) + 'px'; stick.style.bottom = 'auto';
         input.stickCX = t.clientX; input.stickCY = t.clientY;
       }
       moveStick(t.clientX, t.clientY);
@@ -1373,6 +1460,7 @@ function setupControls() {
     if (k === 'c' || k === 'control') L.crouch = true;
     if (k === '1') setSlot(1); if (k === '2') setSlot(2); if (k === '3') setSlot(3);
     if (k === 'b') openBuy();
+    if (k === 'f' && !e.repeat) equipment.inspect();
     if (k === 'tab') { e.preventDefault(); showBoard(true); }
     if (k === 'enter') { e.preventDefault(); toggleChat(); }
     if (k === 'escape') openPause();
@@ -1475,13 +1563,13 @@ function handleEvents(list) {
       const a = actors.get(e.id);
       let sx = e.x, sy = e.y, sz = e.z;
       if (a) { a.shotT = 0.25; a.body.play('shoot', 0.05); a.lastSeen = now(); }
-      addTracer(sx, sy, sz, e.tx, e.ty, e.tz);
+      addTracer(sx, sy, sz, e.tx, e.ty, e.tz, e.w);
       sfx.shot(e.w, e.x, e.z);
       const d = Math.hypot(e.tx - e.x, e.tz - e.z);
       if (d > 0.5) addImpact(e.tx, e.ty, e.tz, false);
     } else if (e.e === 'slash') {
       const a = actors.get(e.id);
-      if (a) { a.body.play('knife', 0.05); if (Math.hypot(a.x - L.x, a.z - L.z) < 12) sfx.knife(); }
+      if (a) { a.shotT = 0.4; a.body.play('knife', 0.05); if (Math.hypot(a.x - L.x, a.z - L.z) < 12) sfx.knife(); }
     } else if (e.e === 'hit') {
       if (e.id === G.myId) {
         sfx.hurt();
@@ -1495,7 +1583,7 @@ function handleEvents(list) {
         G.shake = Math.max(G.shake || 0, 0.25);
       } else {
         const a = actors.get(e.id);
-        if (a && a.alive && e.hp > 0) a.body.play('hit', 0.05);
+        if (a && a.alive && e.hp > 0) { a.shotT = 0.18; a.body.play('hit', 0.05); }
       }
     } else if (e.e === 'kill') {
       killFeed(e);
@@ -1529,12 +1617,7 @@ function handleEvents(list) {
     } else if (e.e === 'pick') {
       if (e.id === G.myId) toast('💣 У тебя заряд — неси его на точку A или B', 2600);
     } else if (e.e === 'buy') {
-      if (e.id === G.myId) {
-        sfx.buy();
-        const w = WEAPONS[e.it];
-        if (w) { L.ammo[e.it] = { mag: w.mag || 0, res: w.reserve || 0 }; setTimeout(() => { setSlot(w.slot, true); buildViewmodel(); updateSlotsUI(); }, 0); }
-        renderBuy();
-      }
+      if (e.id === G.myId) sfx.buy();
     } else if (e.e === 'round') {
       if (G.mode === 'solo') G.board = G.match.board();
     } else if (e.e === 'left') {
@@ -1642,7 +1725,8 @@ function updateSlotsUI() {
     const b = document.createElement('button');
     b.textContent = sl + ' · ' + WEAPONS[wid].name;
     if (sl === L.slot) b.className = 'sel';
-    b.onclick = () => setSlot(sl);
+    b.title = sl === L.slot ? 'Осмотреть' : 'Выбрать';
+    b.onclick = () => sl === L.slot ? equipment.inspect() : setSlot(sl);
     box.appendChild(b);
   });
 }
@@ -1720,7 +1804,7 @@ function buyItem(id) {
   if (G.mode === 'solo' && G.match) {
     const err = G.match.buy(G.myId, id);
     if (err) toast(err);
-    G.me = G.match.meState(G.myId);
+    applyMe(G.match.meState(G.myId));
     flushSoloEvents();
     renderBuy();
   } else if (G.mode === 'net') wsSend({ type: 'buy', it: id });
@@ -1803,7 +1887,8 @@ function updateActors(dt) {
     const g = a.body.group;
     g.position.set(a.x, a.y, a.z);
     g.rotation.y = a.yaw + Math.PI;
-    g.scale.y = a.crouch && a.alive ? 0.78 : 1;
+    g.scale.y = lerp(g.scale.y, a.crouch && a.alive ? 0.76 : 1, 1 - Math.exp(-dt * 16));
+    if (a.body.contact) a.body.contact.visible = a.y < 0.05;
     if (a.alive) {
       a.shotT -= dt;
       if (a.shotT <= 0) {
@@ -1811,7 +1896,11 @@ function updateActors(dt) {
           // направление бега относительно взгляда
           const fwd = (-Math.sin(a.yaw) * mvx - Math.cos(a.yaw) * mvz);
           const side = (Math.cos(a.yaw) * mvx - Math.sin(a.yaw) * mvz);
-          a.body.play('run');
+          if (Math.abs(fwd) + Math.abs(side) > 0.0001) {
+            a.motion = Math.abs(side) > Math.abs(fwd) ? (side > 0 ? 'right' : 'left')
+              : fwd < 0 ? 'back' : a.speed < 2.85 ? 'walk' : 'run';
+          }
+          a.body.play(a.motion || 'run');
         } else a.body.play(a.wid === 'knife' ? 'idleKnife' : 'idle');
       }
       // видимость врага для мини-карты
@@ -1821,14 +1910,14 @@ function updateActors(dt) {
       // шаги врагов рядом
       if (a.speed > 3 && Math.random() < dt * 2.6) sfx.step(clamp(1 - Math.hypot(a.x - L.x, a.z - L.z) / 18, 0, 1));
     }
-    a.body.update(dt);
+    a.body.update(dt, a.pitch, a.speed);
     // имена союзников
     const mate = a.team === G.team && a.alive;
     if (mate && !a.tag) { a.tag = makeNameTag((a.bot ? 'BOT ' : '') + (nameOf(a.id) || ''), TEAM_COLOR[a.team]); scene.add(a.tag); a.tagName = nameOf(a.id); }
     if (a.tag) {
       a.tag.visible = mate;
       a.tag.position.set(a.x, a.y + 2.15, a.z);
-      if (mate && nameOf(a.id) && a.tagName !== nameOf(a.id)) { scene.remove(a.tag); a.tag = null; }
+      if (mate && nameOf(a.id) && a.tagName !== nameOf(a.id)) { removeTag(a); }
     }
   }
   // заряд
@@ -1857,19 +1946,10 @@ function updateCamera(dt) {
     const fov = L.aim ? (w.scope ? 20 : 56) : 72;
     if (Math.abs(camera.fov - fov) > 0.1) { camera.fov = lerp(camera.fov, fov, Math.min(1, dt * 18)); camera.updateProjectionMatrix(); }
     if (vm) {
-      vm.visible = !(L.aim && w.scope);
-      L.kick = Math.max(0, L.kick - dt * 9);
-      const bobA = Math.min(1, L.moving / RULES.walk) * (L.ground ? 1 : 0);
-      const reloadDip = L.reloadT > 0 ? Math.sin(Math.min(1, (w.reload - L.reloadT) / w.reload) * Math.PI) * 0.12 : 0;
-      const draw = L.drawT > 0 ? L.drawT * 0.4 : 0;
-      vm.position.set(
-        (L.aim ? 0.0 : vmBase.x) + Math.sin(L.bob) * 0.012 * bobA,
-        (L.aim ? -0.13 : vmBase.y) - Math.abs(Math.cos(L.bob)) * 0.01 * bobA - reloadDip - draw,
-        vmBase.z + L.kick * 0.05
-      );
-      vm.rotation.set(L.kick * 0.09 + reloadDip * 1.2, 0, reloadDip * 0.6);
+      vm.visible = L.alive && !(L.aim && w.scope);
+      equipment.animate(vm, Math.max(0.001, dt), w);
     }
-    if (flash) { flashT -= dt; flash.visible = flashT > 0; }
+    if (flash) { flash.visible = flashT > 0; flashT -= dt; }
     return;
   }
   // наблюдение за союзником
@@ -2009,7 +2089,10 @@ function enterGame() {
   if (!isTouch) { $('stickZone').classList.add('hidden'); ['fireBtn', 'aimBtn', 'jumpBtn', 'crouchBtn', 'reloadBtn'].forEach((id) => $(id).classList.add('hidden')); }
   showcase.group && (showcase.group.visible = false);
   for (const a of actors.values()) a.body.group.visible = true;
-  L.slot = 2; L.aim = false; L.fireHeld = false; L.use = false;
+  if (G.mode === 'net') {
+    L.slot = 2; L.inv = [null, SIM.defaultPistol(G.team)];
+  }
+  L.aim = false; L.fireHeld = false; L.use = false;
   buildViewmodel(); updateSlotsUI();
   try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) {}
   try { if (isTouch && document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); } catch (e) {}
@@ -2020,7 +2103,8 @@ function leaveGame() {
   if (G.ws) { const w = G.ws; G.ws = null; try { w.close(); } catch (e) {} }
   G.mode = ''; G.match = null; G.me = null; G.snap = null;
   for (const id of [...actors.keys()]) removeActor(id);
-  if (vm) { camera.remove(vm); vm = null; }
+  equipment.remove(vm); vm = null; flash = null;
+  while (fx.length) removeFx(fx.length - 1);
   if (bombMesh) bombMesh.visible = false;
   if (document.pointerLockElement) document.exitPointerLock();
   ['hud', 'controls', 'matchEnd', 'pauseOv', 'board', 'buyMenu', 'chatPanel', 'roundMsg'].forEach((id) => $(id).classList.add('hidden'));
@@ -2035,7 +2119,7 @@ const showcase = { group: null, body: null, idx: 0, t: 0 };
 const SHOW_LIST = [['ct', 0], ['t', 0], ['ct', 1], ['t', 1], ['ct', 2], ['t', 2]];
 function scRot(x, z) { const a = MAP.showcase.a; return [x * Math.cos(a) + z * Math.sin(a), -x * Math.sin(a) + z * Math.cos(a)]; }
 function buildShowcase() {
-  if (showcase.group) scene.remove(showcase.group);
+  equipment.remove(showcase.group);
   const [team, v] = SHOW_LIST[showcase.idx % SHOW_LIST.length];
   const body = makeBody(team, v, 'menu');
   body.setWeapon(team === 't' ? 'storm' : 'falcon');
@@ -2053,13 +2137,13 @@ function menuCamera(dt) {
   showcase.t += dt;
   const S0 = MAP.showcase, sx = S0.x, sz = S0.z;
   // камера чуть левее, чтобы боец был справа от меню
-  const c = scRot(-3.1, 0.9), l = scRot(-0.3, -1.25);
-  camera.position.set(sx + c[0], 1.5 + Math.sin(showcase.t * 0.4) * 0.04, sz + c[1]);
-  camera.lookAt(sx + l[0], 1.05, sz + l[1]);
+  const c = scRot(-1.44, 0.71), l = scRot(-0.22, -1.03);
+  camera.position.set(sx + c[0], 1.26 + Math.sin(showcase.t * 0.4) * 0.04, sz + c[1]);
+  camera.lookAt(sx + l[0], 1.18, sz + l[1]);
   if (showcase.body) {
-    showcase.body.update(dt);
     showcase.group.position.set(sx, 0, sz);
-    showcase.group.rotation.y = -Math.PI / 2 + 0.55 + S0.a + Math.sin(showcase.t * 0.35) * 0.25;
+    showcase.group.rotation.y = -Math.PI / 2 + 0.72 + S0.a + Math.sin(showcase.t * 0.35) * 0.16;
+    showcase.body.update(dt);
   }
 }
 function levelOf(st) {
@@ -2074,7 +2158,7 @@ function updateMenuHeader() {
   $('lvlNum').textContent = lv.lvl;
   $('xpBar').style.width = Math.round(lv.frac * 100) + '%';
   const kd = st.deaths ? (st.kills / st.deaths).toFixed(2) : (st.kills || 0).toFixed(2);
-  $('accStats').textContent = '⚔ ' + (st.kills || 0) + ' · K/D ' + kd + ' · 🏆 ' + (st.wins || 0) + ' побед · ' + (st.matches || 0) + ' матчей';
+  $('accStats').textContent = 'K/D ' + kd + '  ·  Побед ' + (st.wins || 0) + '  ·  Матчей ' + (st.matches || 0);
 }
 function showMenu() {
   $('auth').classList.add('hidden');
@@ -2091,15 +2175,15 @@ const HELP = '<b>Цель.</b> Две команды по 5 бойцов. <span 
   '<span style="color:var(--ct)">спецназ</span> защищает точки и обезвреживает заряд. Побеждает команда, первой выигравшая 8 раундов.<br>' +
   '<b>Раунд.</b> 6 секунд закупки (на базе можно докупаться ещё 25 секунд), затем 1:55 на бой. Заряд взрывается через 40 секунд.<br>' +
   '<b>Деньги.</b> $800 на старте, $300 за убийство (ПП — $600, дробовик — $900, нож — $1500), $3250+ за победу, $1400–$3400 за поражение.<br>' +
-  '<b>Управление.</b> Левый джойстик — ходьба, свайп справа — обзор, 🔫 — огонь (можно водить пальцем прямо по кнопке), ◎ — прицел, ⤒ — прыжок, ⤓ — присесть, ↻ — перезарядка, ЗАРЯД — установить/обезвредить (держать).<br>' +
-  '<b>Совет.</b> Стреляй стоя — на бегу пули летят мимо. Присядь для точности. В голову урон в 3–4 раза больше.<br>' +
+  '<b>Управление.</b> Левый джойстик — ходьба, свайп справа — обзор, кнопка с перекрестием — огонь (можно водить пальцем прямо по кнопке), ◎ — прицел, ⤒ — прыжок, ⤓ — присесть, ↻ — перезарядка, ЗАРЯД — установить/обезвредить (держать).<br>' +
+  '<b>Осмотр.</b> Нажми ещё раз на выбранный слот или клавишу F. Оформление оружия меняется в настройках.<br>' +
   '<b>Компьютер.</b> WASD, мышь, ЛКМ — огонь, ПКМ — прицел, R, Пробел, C, E, B — закупка, Tab — счёт.';
 
 function selectMap(id, quiet) {
   G.prefMap = id;
   localStorage.setItem('bp_map', id);
   document.querySelectorAll('#mapPick button').forEach((b) => b.classList.toggle('sel', b.dataset.map === id));
-  $('mapSub').textContent = 'ТАКТИЧЕСКИЙ ШУТЕР 5×5 · КАРТА «' + SIM.MAPS[id].name.toUpperCase() + '»';
+  $('mapSub').textContent = '5 × 5   /   ' + SIM.MAPS[id].name.toUpperCase();
   if (!G.running) { buildMap(id); buildShowcase(); }
 }
 function setupMenu() {
@@ -2140,13 +2224,19 @@ function setupMenu() {
     } catch (e) { $('infoBody').textContent = '❌ ' + e.message; }
   };
   const openSettings = () => {
-    $('setSens').value = SET.sens; $('setVol').value = SET.vol; $('setHQ').checked = SET.hq; $('setLeftFire').checked = SET.leftFire;
+    $('setFinish').value = SET.finish; $('setSens').value = SET.sens; $('setVol').value = SET.vol; $('setHQ').checked = SET.hq; $('setLeftFire').checked = SET.leftFire;
     $('settings').classList.remove('hidden');
   };
   $('btnSettings').onclick = () => { sfx.click(); openSettings(); };
   $('btnSettings2').onclick = () => { sfx.click(); openSettings(); };
   $('setSens').oninput = () => { SET.sens = +$('setSens').value; saveSettings(); };
   $('setVol').oninput = () => { SET.vol = +$('setVol').value; saveSettings(); };
+  $('setFinish').onchange = () => {
+    SET.finish = $('setFinish').value;
+    saveSettings();
+    if (G.running) buildViewmodel();
+    else buildShowcase();
+  };
   $('setHQ').onchange = () => { SET.hq = $('setHQ').checked; saveSettings(); applyQuality(); };
   $('setLeftFire').onchange = () => { SET.leftFire = $('setLeftFire').checked; saveSettings(); if (G.running) $('fireBtnL').classList.toggle('hidden', !SET.leftFire || !isTouch); };
   $('setClose').onclick = () => { sfx.click(); $('settings').classList.add('hidden'); };
@@ -2167,6 +2257,7 @@ function frame() {
   const t = performance.now();
   const dt = Math.min(0.1, (t - lastT) / 1000);
   lastT = t;
+  if (!$('auth').classList.contains('hidden')) return;
   if (G.running) {
     if (!(G.mode === 'solo' && G.paused)) updateLocal(dt);
     if (G.mode === 'solo' && !G.paused) soloStep(dt);
@@ -2190,6 +2281,7 @@ function frame() {
     updateFx(dt);
   }
   renderer.render(scene, camera);
+  renderHands();
 }
 
 /* ======================= Запуск ======================= */
@@ -2203,7 +2295,6 @@ async function boot() {
   setupChat();
   setupAuth();
   setupAutoUpdate();
-  buildShowcase();
   $('loader').classList.add('hidden');
   frame();
 }

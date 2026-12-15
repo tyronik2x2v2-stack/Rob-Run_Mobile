@@ -25,7 +25,8 @@
     ram:    { id: 'ram', name: 'Таран', model: 'Shotgun_1', slot: 1, price: 1100, dmg: 21, pellets: 8, head: 2, rate: 0.85, mag: 7, reserve: 28, reload: 3, spread: 0.055, moveSpread: 0.02, recoil: 0.05, range: 24, speed: 0.92, team: 'any', killReward: 900, snd: [0.3, 1200, 120] },
     storm:  { id: 'storm', name: 'Буря-47', model: 'AssaultRifle_1', slot: 1, price: 2700, dmg: 36, head: 4, rate: 0.1, mag: 30, reserve: 90, reload: 2.5, spread: 0.005, moveSpread: 0.07, recoil: 0.016, range: 90, speed: 0.9, auto: true, team: 't', snd: [0.16, 1900, 200] },
     falcon: { id: 'falcon', name: 'Сокол-4', model: 'AssaultRifle2_1', slot: 1, price: 3000, dmg: 33, head: 4, rate: 0.092, mag: 30, reserve: 90, reload: 3, spread: 0.004, moveSpread: 0.065, recoil: 0.013, range: 90, speed: 0.92, auto: true, team: 'ct', snd: [0.14, 2100, 220] },
-    hawk:   { id: 'hawk', name: 'Ястреб', model: 'SniperRifle_1', slot: 1, price: 4750, dmg: 115, head: 2.5, rate: 1.45, mag: 5, reserve: 30, reload: 3.6, spread: 0.001, moveSpread: 0.12, noScopeSpread: 0.07, recoil: 0.07, range: 160, speed: 0.82, scope: true, team: 'any', killReward: 100, snd: [0.4, 1300, 110] }
+    hawk:   { id: 'hawk', name: 'Ястреб', model: 'SniperRifle_1', slot: 1, price: 4750, dmg: 115, head: 2.5, rate: 1.45, mag: 5, reserve: 30, reload: 3.6, spread: 0.001, moveSpread: 0.12, noScopeSpread: 0.07, recoil: 0.07, range: 160, speed: 0.82, scope: true, team: 'any', killReward: 100, snd: [0.4, 1300, 110] },
+    pulse:  { id: 'pulse', name: 'Импульс', model: 'SubmachineGun_2', slot: 1, price: 1800, dmg: 42, head: 2.4, rate: 0.19, mag: 16, reserve: 64, reload: 1.8, spread: 0.006, moveSpread: 0.04, recoil: 0.021, range: 70, speed: 0.97, team: 'any', snd: [0.17, 3200, 560] }
   };
   const GEAR = {
     vest:   { id: 'vest', name: 'Бронежилет', price: 650, desc: 'Броня 100' },
@@ -34,7 +35,7 @@
   };
   const BUY_ORDER = [
     ['ПИСТОЛЕТЫ', ['p9', 'grom', 'magnum']],
-    ['ПП И ДРОБОВИКИ', ['hornet', 'ram']],
+    ['ПП И ДРОБОВИКИ', ['hornet', 'pulse', 'ram']],
     ['ВИНТОВКИ', ['storm', 'falcon', 'hawk']],
     ['СНАРЯЖЕНИЕ', ['vest', 'helmet', 'kit']]
   ];

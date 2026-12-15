@@ -12,6 +12,7 @@
 <meta name="format-detection" content="telephone=no">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="description" content="Breach Point — тактический шутер 5 на 5 для телефона: закупка, установка и разминирование заряда, раунды, онлайн и боты.">
+<link rel="icon" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
 <link rel="apple-touch-icon" sizes="512x512" href="icons/icon-512.png">
@@ -20,7 +21,7 @@
 <script>window.THREE||document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"><\/script>')</script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-html,body{width:100%;height:100%;overflow:hidden;background:#07090d;font-family:'Segoe UI',system-ui,-apple-system,Roboto,Arial,sans-serif;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none}
+html,body{width:100%;height:100%;overflow:hidden;background:#07090d;font-family:'Segoe UI',system-ui,-apple-system,Roboto,Arial,sans-serif;color:#fff;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 #game{position:fixed;inset:0}
 #game canvas{display:block;touch-action:none}
 .hidden{display:none!important}
@@ -202,6 +203,7 @@ input.field:focus{border-color:#f59e0b}
 .serverLink{background:none;border:0;color:#a6d8ff;padding:6px 0;text-align:left;font-size:12px}
 .serverActions{display:flex;gap:8px;margin-top:8px}
 </style>
+<link rel="stylesheet" href="assets/fps/interface.css">
 </head>
 <body>
 <div id="game"></div>
@@ -215,7 +217,7 @@ input.field:focus{border-color:#f59e0b}
     <div class="tm ct"><div class="alive" id="aliveCT"></div><span id="scoreCT">0</span></div>
   </div>
   <div id="killfeed"></div>
-  <div id="bombIcon" class="hidden">💣 ЗАРЯД</div>
+  <div id="bombIcon" class="hidden">ЗАРЯД</div>
   <div id="crosshair"><i class="h l"></i><i class="h r"></i><i class="v u"></i><i class="v d"></i><i class="dot"></i></div>
   <div id="hitmark"></div>
   <div id="scope"></div>
@@ -226,39 +228,38 @@ input.field:focus{border-color:#f59e0b}
   <div id="deathCam" class="hidden"></div>
   <div id="bottomLeft">
     <div class="stat" id="hpBox">✚ <span id="hpVal">100</span></div>
-    <div class="stat" id="armorBox">🛡 <span id="armorVal">0</span></div>
+    <div class="stat" id="armorBox"><i class="shield"></i><span id="armorVal">0</span></div>
   </div>
   <div id="ammoBox"><div id="wName">Пистолет</div><div class="stat"><span id="ammoVal">12</span><small>/ <span id="reserveVal">24</span></small></div></div>
 </div>
 
 <div id="controls" class="hidden">
   <div id="stickZone"><div id="stick"><div id="knob"></div></div></div>
-  <button class="cbtn" id="fireBtnL">🔫</button>
-  <button class="cbtn" id="fireBtn">🔫</button>
+  <button class="cbtn" id="fireBtnL" aria-label="Огонь"><i class="reticle"></i></button>
+  <button class="cbtn" id="fireBtn" aria-label="Огонь"><i class="reticle"></i></button>
   <button class="cbtn" id="aimBtn">◎</button>
   <button class="cbtn" id="jumpBtn">⤒</button>
   <button class="cbtn" id="crouchBtn">⤓</button>
   <button class="cbtn" id="reloadBtn">↻</button>
   <button class="cbtn hidden" id="useBtn">ЗАРЯД</button>
-  <button id="buyBtn" class="hidden">🛒 ЗАКУПКА</button>
+  <button id="buyBtn" class="hidden">ЗАКУПКА</button>
   <div id="slots"></div>
-  <div id="topBtns"><button id="boardBtn">☰</button><button id="chatBtn">💬</button><button id="pauseBtn">⏸</button></div>
+  <div id="topBtns"><button id="boardBtn" aria-label="Счёт">☰</button><button id="chatBtn" aria-label="Чат"><i class="chat"></i></button><button id="pauseBtn" aria-label="Пауза"><i class="pause"></i></button></div>
 </div>
 
 <!-- Вход / регистрация -->
-<div class="overlay hidden" id="auth" style="background:radial-gradient(ellipse at 70% 40%,rgba(234,88,12,.25),rgba(5,7,11,.95) 60%)">
-  <div class="panel" style="width:min(380px,92vw)">
-    <div class="title" style="font-size:30px">BREACH <b>POINT</b></div>
-    <div style="color:#94a3b8;font-weight:800;font-size:11px;letter-spacing:3px;margin-top:2px">ТАКТИЧЕСКИЙ ШУТЕР 5×5</div>
+<div class="overlay hidden" id="auth">
+  <div class="panel">
+    <div class="title">BREACH <b>POINT</b></div>
+    <div class="tagline">ТАКТИЧЕСКИЙ ШУТЕР <b>5 × 5</b></div>
     <div class="tabs"><button id="tabLogin" class="sel">ВХОД</button><button id="tabReg">РЕГИСТРАЦИЯ</button></div>
     <input class="field" id="authNick" maxlength="16" placeholder="Ник" autocomplete="username" autocapitalize="off" spellcheck="false">
     <input class="field" id="authPass" type="password" maxlength="64" placeholder="Пароль" autocomplete="current-password">
     <input class="field hidden" id="authPass2" type="password" maxlength="64" placeholder="Повтори пароль" autocomplete="new-password">
     <div id="authErr" role="status"></div>
     <button class="btn gr" id="authGo"><span id="authGoTxt">ВОЙТИ</span></button>
-    <button class="serverLink" id="authServer">Адрес игрового сервера</button>
-    <button class="btn bl" id="btnOffline" style="margin-top:8px">ИГРАТЬ БЕЗ АККАУНТА<small>Офлайн-тренировка с ботами · подключение не нужно</small></button>
-    <div style="margin-top:6px;font-size:10px;color:#64748b;font-weight:700" id="authVer"></div>
+    <button class="btn bl" id="btnOffline">ТРЕНИРОВКА БЕЗ АККАУНТА</button>
+    <div class="service"><button class="serverLink" id="authServer">Игровой сервер</button><span id="authVer"></span></div>
   </div>
 </div>
 
@@ -278,21 +279,23 @@ input.field:focus{border-color:#f59e0b}
       <button data-team="auto" class="sel">АВТО</button>
       <button data-team="ct">СПЕЦНАЗ</button>
     </div>
-    <button class="btn or" id="btnNet">▶ ИГРАТЬ ОНЛАЙН<small>Матч 5×5 с живыми игроками · до 8 побед</small></button>
-    <button class="btn bl" id="btnSolo">🤖 ТРЕНИРОВКА С БОТАМИ<small>Офлайн · без аккаунта · 5×5</small></button>
+    <button class="btn or" id="btnNet">ИГРАТЬ ОНЛАЙН</button>
+    <button class="btn bl" id="btnSolo">ТРЕНИРОВКА С БОТАМИ</button>
     <div id="netStatus" role="status"></div>
-    <button class="serverLink" id="menuServer">Адрес игрового сервера</button>
     <div style="display:flex;gap:6px">
-      <button class="btn dk" id="btnTop" style="flex:1">🏆 Рейтинг</button>
-      <button class="btn dk" id="btnSettings" style="flex:1">⚙️ Настройки</button>
-      <button class="btn dk" id="btnHelp" style="flex:1">❓ Как играть</button>
+      <button class="btn dk" id="btnTop" style="flex:1">Рейтинг</button>
+      <button class="btn dk" id="btnSettings" style="flex:1">Настройки</button>
+      <button class="btn dk" id="btnHelp" style="flex:1">Как играть</button>
     </div>
-    <button class="link" id="updateCheck">🔄 проверить обновления · <span id="verLabel">v6.1.2</span></button>
+    <div class="service">
+      <button class="serverLink" id="menuServer">Игровой сервер</button>
+      <button class="link" id="updateCheck">Обновления · <span id="verLabel">v6.2.0</span></button>
+    </div>
   </div>
   <div id="menuRight">
     <div class="opName" id="opName">Оперативник</div>
     <div class="opTeam" id="opTeam">СПЕЦНАЗ</div>
-    <button id="opNext">⟳ сменить облик</button>
+    <button id="opNext">Сменить облик</button>
   </div>
 </div>
 
@@ -333,7 +336,10 @@ input.field:focus{border-color:#f59e0b}
     <div class="title" style="font-size:18px">НАСТРОЙКИ</div>
     <div class="row">Чувствительность <input type="range" id="setSens" min="0.3" max="2.5" step="0.05"></div>
     <div class="row">Звук <input type="range" id="setVol" min="0" max="1" step="0.05"></div>
-    <div class="row">Тени и качество <input type="checkbox" id="setHQ"></div>
+    <label class="row">Оформление оружия <select id="setFinish">
+      <option value="ember">Янтарь</option><option value="ice">Лёд</option><option value="graphite">Графит</option>
+    </select></label>
+    <div class="row">Детальные материалы и тени <input type="checkbox" id="setHQ"></div>
     <div class="row">Левая кнопка огня <input type="checkbox" id="setLeftFire"></div>
     <button class="btn dk" id="setClose">ГОТОВО</button>
   </div>
@@ -357,7 +363,7 @@ input.field:focus{border-color:#f59e0b}
 
 <button id="updateBar" class="hidden"></button>
 <div id="toast" class="hidden"></div>
-<div id="loader"><div class="title" style="font-size:30px">BREACH <b>POINT</b></div><b id="loadText" style="font-size:13px;color:#94a3b8">Загрузка…</b><div class="bar"><i id="loadBar"></i></div></div>
+<div id="loader"><div class="title">BREACH <b>POINT</b></div><b id="loadText" style="font-size:13px;color:#94a3b8">Загрузка…</b><div class="bar"><i id="loadBar"></i></div></div>
 <div id="rotate" class="hidden"><div class="ic">📱</div><b>Поверни телефон горизонтально</b><span style="color:#94a3b8;font-size:13px">Шутер работает в альбомной ориентации</span></div>
 
 <script src="vendor/GLTFLoader.js"></script>
@@ -377,6 +383,9 @@ input.field:focus{border-color:#f59e0b}
     </div>
   </form>
 </dialog>
+<script src="vendor/RGBELoader.js"></script>
+<script src="js/environment.js"></script>
+<script src="js/presentation.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>
