@@ -310,6 +310,7 @@ jobs:
             done
           else
             gh release create "$TAG" "$IPA" INSTALL.txt \
+              --target "$GITHUB_SHA" \
               --title "Rob Run Mobile $TAG — копы и грабители" \
               --notes-file docs/RELEASE-NOTES.md \
               --repo "$GITHUB_REPOSITORY"
@@ -364,6 +365,7 @@ jobs:
             done
           else
             gh release create "$TAG" "$IPA" \
+              --target "$GITHUB_SHA" \
               --title "Rob Run Mobile $TAG — копы и грабители" \
               --notes-file docs/RELEASE-NOTES.md \
               --repo "$GITHUB_REPOSITORY"
