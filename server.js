@@ -1,144 +1,410 @@
-// Rob Run Mobile — сервер: статика + WebSocket (роли, позиции, ограбления, чат)
+// Breach Point — онлайн-сервер: аккаунты (регистрация / вход), матчи 5×5, чат, рейтинг
 // Запуск:  npm install && node server.js      →  http://localhost:3000
+//
+// Переменные окружения:
+//   PORT            порт (по умолчанию 3000)
+//   SESSION_SECRET  секрет для подписи токенов входа (обязательно задать на хостинге)
+//   OWNER_PASSWORD  пароль владельца: только с ним можно создать аккаунт «Qweeky»
+//   DATABASE_URL    PostgreSQL (Neon / Render / Supabase). Без него — файл data/accounts.json
+//   DATA_DIR        папка для файла аккаунтов (по умолчанию ./data)
+'use strict';
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 3000;
-const ROUND_MS = 150000;
+const OWNER_NICK = 'qweeky';
+const OWNER_PASSWORD = process.env.OWNER_PASSWORD || '';
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+let SECRET = process.env.SESSION_SECRET || '';
 
-const players = new Map(); // ws -> {id, name, color, role}
-let nextId = 1;
-let roundEndsAt = Date.now() + ROUND_MS;
+/* ======================= Хранилище аккаунтов ======================= */
+// account: { nick, key, salt, hash, created, stats: {kills, deaths, heads, wins, matches, rounds, roundWins, plants, defuses} }
+const store = {
+  pg: null,
+  mem: new Map(),
+  file: path.join(DATA_DIR, 'accounts.json'),
+  dirty: false,
 
-const MIME = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css',
-  '.json': 'application/json',
-  '.webmanifest': 'application/manifest+json',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.svg': 'image/svg+xml',
-  '.ico': 'image/x-icon',
-  '.md': 'text/markdown; charset=utf-8'
+  async init() {
+    if (process.env.DATABASE_URL) {
+      const { Pool } = require('pg');
+      this.pg = new Pool({
+        connectionString: process.env.DATABASE_URL,
+        ssl: /localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL) ? false : { rejectUnauthorized: false },
+        max: 4
+      });
+      await this.pg.query('CREATE TABLE IF NOT EXISTS ld_accounts (key TEXT PRIMARY KEY, data JSONB NOT NULL)');
+      await this.pg.query('CREATE TABLE IF NOT EXISTS ld_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
+      const { rows } = await this.pg.query('SELECT data FROM ld_accounts');
+      rows.forEach((r) => this.mem.set(r.data.key, r.data));
+      if (!SECRET) SECRET = await this.meta('session_secret', () => crypto.randomBytes(32).toString('hex'));
+      console.log(`🗄  PostgreSQL: аккаунтов ${this.mem.size}`);
+    } else {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+      if (fs.existsSync(this.file)) {
+        try { JSON.parse(fs.readFileSync(this.file, 'utf8')).forEach((a) => this.mem.set(a.key, a)); } catch (e) {}
+      }
+      const sf = path.join(DATA_DIR, 'secret.txt');
+      if (!SECRET) {
+        if (!fs.existsSync(sf)) fs.writeFileSync(sf, crypto.randomBytes(32).toString('hex'));
+        SECRET = fs.readFileSync(sf, 'utf8').trim();
+      }
+      setInterval(() => this.flush(), 5000).unref();
+      console.log(`🗄  Файл ${this.file}: аккаунтов ${this.mem.size}`);
+    }
+  },
+  async meta(k, make) {
+    const r = await this.pg.query('SELECT v FROM ld_meta WHERE k=$1', [k]);
+    if (r.rows.length) return r.rows[0].v;
+    const v = make();
+    await this.pg.query('INSERT INTO ld_meta(k,v) VALUES($1,$2) ON CONFLICT (k) DO NOTHING', [k, v]);
+    return v;
+  },
+  get(key) { return this.mem.get(key) || null; },
+  async save(acc) {
+    this.mem.set(acc.key, acc);
+    if (this.pg) {
+      await this.pg.query('INSERT INTO ld_accounts(key,data) VALUES($1,$2) ON CONFLICT (key) DO UPDATE SET data=$2', [acc.key, acc]);
+    } else {
+      this.dirty = true;
+    }
+  },
+  flush() {
+    if (!this.dirty || this.pg) return;
+    this.dirty = false;
+    const tmp = this.file + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify([...this.mem.values()]));
+    fs.renameSync(tmp, this.file);
+  },
+  top(n) {
+    const score = (a) => normStats(a).wins * 100 + a.stats.kills * 10 + a.stats.roundWins * 5;
+    return [...this.mem.values()]
+      .sort((a, b) => score(b) - score(a))
+      .slice(0, n)
+      .map((a) => ({ nick: a.nick, score: score(a), kills: a.stats.kills, deaths: a.stats.deaths, wins: a.stats.wins, matches: a.stats.matches, owner: a.key === OWNER_NICK }));
+  }
 };
 
+// статистика шутера (старые аккаунты получают недостающие поля)
+const STAT_KEYS = ['kills', 'deaths', 'heads', 'wins', 'matches', 'rounds', 'roundWins', 'plants', 'defuses'];
+function normStats(acc) {
+  acc.stats = acc.stats || {};
+  STAT_KEYS.forEach((k) => { if (typeof acc.stats[k] !== 'number') acc.stats[k] = 0; });
+  return acc.stats;
+}
+
+/* ======================= Пароли и токены ======================= */
+const NICK_RE = /^[A-Za-zА-Яа-яЁё0-9_]{3,16}$/;
+const nickKey = (n) => String(n || '').trim().toLowerCase();
+function hashPassword(pw, salt) {
+  return crypto.scryptSync(String(pw), salt, 64).toString('hex');
+}
+function makeToken(key) {
+  const body = Buffer.from(JSON.stringify({ k: key, t: Date.now() })).toString('base64url');
+  const sig = crypto.createHmac('sha256', SECRET).update(body).digest('base64url');
+  return body + '.' + sig;
+}
+function readToken(token) {
+  const [body, sig] = String(token || '').split('.');
+  if (!body || !sig) return null;
+  const good = crypto.createHmac('sha256', SECRET).update(body).digest('base64url');
+  if (sig.length !== good.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(good))) return null;
+  try {
+    const { k } = JSON.parse(Buffer.from(body, 'base64url').toString());
+    return store.get(k);
+  } catch (e) { return null; }
+}
+function publicAccount(a) {
+  normStats(a);
+  return { nick: a.nick, owner: a.key === OWNER_NICK, stats: a.stats, created: a.created };
+}
+
+// защита от перебора паролей: не больше 12 попыток в минуту с одного IP
+const attempts = new Map();
+function tooMany(ip) {
+  const t = Date.now();
+  const list = (attempts.get(ip) || []).filter((x) => t - x < 60000);
+  list.push(t);
+  attempts.set(ip, list);
+  return list.length > 12;
+}
+setInterval(() => attempts.clear(), 10 * 60000).unref();
+
+async function register(nick, password) {
+  nick = String(nick || '').trim();
+  if (!NICK_RE.test(nick)) return { error: 'Ник: 3–16 символов, буквы, цифры или _' };
+  if (String(password || '').length < 6) return { error: 'Пароль — минимум 6 символов' };
+  const key = nickKey(nick);
+  if (key === OWNER_NICK) {
+    if (!OWNER_PASSWORD) return { error: 'Этот ник зарезервирован' };
+    if (String(password) !== OWNER_PASSWORD) return { error: 'Этот ник зарезервирован владельцем' };
+  }
+  if (store.get(key)) return { error: 'Такой ник уже занят' };
+  if (key === OWNER_NICK) nick = 'Qweeky';
+  const salt = crypto.randomBytes(16).toString('hex');
+  const acc = {
+    nick, key, salt, hash: hashPassword(password, salt), created: Date.now(),
+    stats: {}
+  };
+  normStats(acc);
+  await store.save(acc);
+  console.log(`🆕 регистрация: ${nick}`);
+  return { token: makeToken(key), account: publicAccount(acc) };
+}
+
+function login(nick, password) {
+  const acc = store.get(nickKey(nick));
+  if (!acc) return { error: 'Нет такого игрока — зарегистрируйся' };
+  const h = hashPassword(password, acc.salt);
+  if (!crypto.timingSafeEqual(Buffer.from(h, 'hex'), Buffer.from(acc.hash, 'hex'))) return { error: 'Неверный пароль' };
+  return { token: makeToken(acc.key), account: publicAccount(acc) };
+}
+
+/* ======================= HTTP: API + статика ======================= */
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css',
+  '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png',
+  '.woff2': 'font/woff2', '.hdr': 'application/octet-stream', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.glb': 'model/gltf-binary',
+  '.md': 'text/markdown; charset=utf-8'
+};
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization'
+};
+function sendJson(res, code, obj) {
+  res.writeHead(code, Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, CORS));
+  res.end(JSON.stringify(obj));
+}
+function readBody(req) {
+  return new Promise((resolve) => {
+    let data = '';
+    req.on('data', (c) => { data += c; if (data.length > 4096) req.destroy(); });
+    req.on('end', () => { try { resolve(JSON.parse(data || '{}')); } catch (e) { resolve({}); } });
+    req.on('error', () => resolve({}));
+  });
+}
+function clientIp(req) {
+  return String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+}
+
+const sms = require('./sms')(DATA_DIR);
+async function handleApi(req, res, urlPath) {
+  if (req.method === 'OPTIONS') { res.writeHead(204, CORS); res.end(); return; }
+  try {
+    if (urlPath === '/api/sms') return sendJson(res,200,{number:sms?.number || null});
+    if (sms && req.method === 'POST' && urlPath === '/api/sms/inbound') {
+      let raw = '';
+      req.setEncoding('utf8');
+      for await (const chunk of req) {
+        raw += chunk;
+        if (raw.length > 16384) return sendJson(res,413,{});
+      }
+      if (!sms.inbound(raw,req.headers['x-twilio-signature'])) return sendJson(res,403,{});
+      res.writeHead(200,{'Content-Type':'text/xml'});
+      return res.end('<Response/>');
+    }
+    if (urlPath === '/api/health') return sendJson(res, 200, { ok: true, online: players.size, rooms: rooms.size, app: 'breach-point' });
+    if (urlPath === '/api/top') return sendJson(res, 200, { top: store.top(20) });
+    if (urlPath === '/api/me') {
+      const acc = readToken(String(req.headers.authorization || '').replace(/^Bearer /, ''));
+      return acc ? sendJson(res, 200, { account: publicAccount(acc) }) : sendJson(res, 401, { error: 'Войди заново' });
+    }
+    if (req.method === 'POST' && (urlPath === '/api/register' || urlPath === '/api/login')) {
+      if (tooMany(clientIp(req))) return sendJson(res, 429, { error: 'Слишком много попыток, подожди минуту' });
+      const b = await readBody(req);
+      const r = urlPath === '/api/register' ? await register(b.nick, b.password) : login(b.nick, b.password);
+      return sendJson(res, r.error ? 400 : 200, r);
+    }
+    sendJson(res, 404, { error: 'not found' });
+  } catch (e) {
+    console.error(e);
+    sendJson(res, 500, { error: 'Ошибка сервера' });
+  }
+}
+
 const server = http.createServer((req, res) => {
-  let urlPath = decodeURIComponent(req.url.split('?')[0]);
+  let urlPath;
+  try { urlPath = decodeURIComponent(req.url.split('?')[0]); } catch (e) { res.writeHead(400); res.end(); return; }
+  if (urlPath.startsWith('/api/')) { handleApi(req, res, urlPath); return; }
   if (urlPath === '/') urlPath = '/index.html';
 
   const clean = path.normalize(urlPath).replace(/^(\.\.[/\\])+/, '');
   const file = path.join(__dirname, clean);
   const rel = path.relative(__dirname, file);
-
-  const allowed = ['index.html', 'README.md', 'sw.js', 'manifest.webmanifest', 'version.json', 'CHANGELOG.md'];
-  const dirs = ['vendor', 'assets', 'icons', 'docs', 'js'];
-  const blocked = rel.startsWith('..') ||
-    rel.split(path.sep).some((p) => p.startsWith('.')) ||
-    rel.startsWith('node_modules');
-
+  const allowed = ['index.html', 'sw.js', 'manifest.webmanifest', 'version.json', 'server.json'];
+  const dirs = ['vendor', 'assets', 'icons', 'js'];
+  const blocked = rel.startsWith('..') || rel.split(path.sep).some((p) => p.startsWith('.'));
   if (blocked || (!allowed.includes(rel) && !dirs.some((d) => rel.startsWith(d + path.sep))) ||
       !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
     res.writeHead(404); res.end('Not found'); return;
   }
-  res.writeHead(200, {
+  res.writeHead(200, Object.assign({
     'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
-    'Cache-Control': 'no-cache',
-    'Access-Control-Allow-Origin': '*'
-  });
+    'Cache-Control': 'no-cache'
+  }, CORS));
   fs.createReadStream(file).pipe(res);
 });
 
-const wss = new WebSocketServer({ server, path: '/ws' });
+/* ======================= Онлайн-матчи ======================= */
+// Матч считает сервер (js/sim.js — тот же код, что и в игре): раунды, деньги, урон, заряд, боты.
+// Пустые места в командах занимают боты, поэтому играть можно даже вдвоём.
+const SIM = require('./js/sim.js');
+const TICK = 0.05;                 // 20 раз в секунду
+const ROOM_HUMANS = 10;
+const players = new Map();         // ws -> player
+const rooms = new Map();           // id -> room
+let nextId = 1, nextRoom = 1;
 
-function broadcast(obj, except) {
+function send(ws, obj) { if (ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+function roomCast(room, obj) {
   const data = JSON.stringify(obj);
-  wss.clients.forEach((c) => {
-    if (c !== except && c.readyState === 1) c.send(data);
-  });
+  room.sockets.forEach((ws) => { if (ws.readyState === 1) ws.send(data); });
 }
-function playerList() {
-  return [...players.values()].map((p) => ({ id: p.id, name: p.name, color: p.color, role: p.role }));
+function newRoom(map) {
+  map = SIM.MAPS[map] ? map : 'sand';
+  const room = { id: nextRoom++, map, sockets: new Set(), match: new SIM.Match({ firstId: 100000, map }), boardT: 0 };
+  rooms.set(room.id, room);
+  return room;
 }
-function pickRole(role) {
-  if (role === 'cop' || role === 'robber') return role;
-  return Math.random() < 0.5 ? 'cop' : 'robber';
+function findRoom(map) {
+  map = SIM.MAPS[map] ? map : 'sand';
+  let best = null;
+  for (const r of rooms.values()) if (r.map === map && r.sockets.size < ROOM_HUMANS && (!best || r.sockets.size > best.sockets.size)) best = r;
+  return best || newRoom(map);
 }
-function byId(id) {
-  for (const [ws, p] of players) if (p.id === id) return { ws, player: p };
-  return null;
+function bumpStats(key, fn) {
+  const acc = store.get(key);
+  if (!acc) return;
+  normStats(acc);
+  fn(acc.stats);
+  store.save(acc).catch(() => {});
 }
+function handleEvents(room, evs) {
+  const m = room.match;
+  for (const e of evs) {
+    if (e.e === 'kill') {
+      const k = m.players.get(e.k), v = m.players.get(e.v);
+      if (k && k.key && e.k !== e.v && e.kt !== e.vt) bumpStats(k.key, (st) => { st.kills++; if (e.h) st.heads++; });
+      if (v && v.key) bumpStats(v.key, (st) => { st.deaths++; });
+    } else if (e.e === 'end') {
+      for (const p of m.players.values()) if (p.key) bumpStats(p.key, (st) => { st.rounds++; if (p.team === e.win) st.roundWins++; });
+    } else if (e.e === 'match') {
+      for (const p of m.players.values()) if (p.key) bumpStats(p.key, (st) => { st.matches++; if (p.team === e.win) st.wins++; });
+    } else if (e.e === 'plant' || e.e === 'defused') {
+      const p = m.players.get(e.id);
+      if (p && p.key) bumpStats(p.key, (st) => { if (e.e === 'plant') st.plants++; else st.defuses++; });
+    }
+  }
+}
+setInterval(() => {
+  for (const room of rooms.values()) {
+    if (room.sockets.size === 0) { rooms.delete(room.id); continue; }
+    const m = room.match;
+    m.tick(TICK);
+    const evs = m.events.splice(0);
+    if (evs.length) { handleEvents(room, evs); roomCast(room, { type: 'ev', l: evs }); }
+    const snap = m.snapshot();
+    room.sockets.forEach((ws) => {
+      const p = players.get(ws);
+      if (p) send(ws, Object.assign({ type: 's', me: m.meState(p.id) }, snap));
+    });
+    room.boardT -= TICK;
+    if (room.boardT <= 0) { room.boardT = 1; roomCast(room, { type: 'board', l: m.board() }); }
+  }
+}, TICK * 1000).unref();
+
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
 
 wss.on('connection', (ws) => {
   let me = null;
+  ws.isAlive = true;
+  ws.on('pong', () => { ws.isAlive = true; });
 
   ws.on('message', (raw) => {
     let m;
     try { m = JSON.parse(raw); } catch (e) { return; }
 
     if (m.type === 'join') {
-      if (players.size === 0) roundEndsAt = Date.now() + ROUND_MS;
-      me = {
-        id: nextId++,
-        name: String(m.name || 'Игрок').slice(0, 14),
-        color: String(m.color || '#ef4444').slice(0, 20),
-        role: pickRole(m.role)
-      };
+      if (me) return;
+      const acc = readToken(m.token);
+      if (!acc) { send(ws, { type: 'auth_error', error: 'Войди в аккаунт заново' }); ws.close(); return; }
+      // один аккаунт — одно подключение
+      for (const [other, p] of players) if (p.key === acc.key) { send(other, { type: 'kicked', reason: 'Вход с другого устройства' }); other.close(); }
+      let room = findRoom(String(m.map || ''));
+      const id = nextId++;
+      let p = room.match.addHuman(id, acc.nick, m.team, acc.key === OWNER_NICK);
+      if (!p) { room = newRoom(room.map); p = room.match.addHuman(id, acc.nick, m.team, acc.key === OWNER_NICK); }
+      p.key = acc.key;
+      me = { id, key: acc.key, name: acc.nick, room, lastChat: 0 };
       players.set(ws, me);
-      ws.send(JSON.stringify({
-        type: 'welcome', id: me.id, role: me.role,
-        players: playerList(), roundEndsAt, serverNow: Date.now()
-      }));
-      broadcast({ type: 'player_join', player: me }, ws);
-      broadcast({ type: 'players', players: playerList() });
-      console.log(`🟢 ${me.name} (${me.role}) зашёл. Онлайн: ${players.size}`);
-
-    } else if (!me) {
+      room.sockets.add(ws);
+      normStats(acc);
+      send(ws, { type: 'welcome', id, room: room.id, map: room.map, team: p.team, account: publicAccount(acc), board: room.match.board() });
+      roomCast(room, { type: 'chat', sys: true, text: '🟢 ' + acc.nick + ' в игре (' + (p.team === 't' ? 'налётчики' : 'спецназ') + ')' });
+      console.log(`🟢 ${me.name} → комната ${room.id} «${room.map}» (${p.team}). Онлайн: ${players.size}`);
       return;
+    }
+    if (!me) return;
+    const room = me.room, match = room.match;
 
+    if (m.type === 'in') match.setInput(me.id, m);
+    else if (m.type === 'shot') match.shot(me.id, m);
+    else if (m.type === 'buy') {
+      const err = match.buy(me.id, String(m.it || ''));
+      if (err) send(ws, { type: 'buyerr', msg: err });
+    } else if (m.type === 'ping') {
+      const p = match.players.get(me.id);
+      if (p && m.rtt) p.ping = Math.max(0, Math.min(999, m.rtt | 0));
+      send(ws, { type: 'pong', t: m.t });
     } else if (m.type === 'chat') {
-      const text = String(m.text || '').slice(0, 120).trim();
+      const text = String(m.text || '').replace(/\s+/g, ' ').slice(0, 120).trim();
       if (!text) return;
-      broadcast({ type: 'chat', from: me.name, text, color: me.color }, ws);
-      console.log(`💬 ${me.name}: ${text}`);
-
-    } else if (m.type === 'pos') {
-      broadcast({
-        type: 'pos', id: me.id, name: me.name, color: me.color,
-        role: me.role, x: m.x, z: m.z,
-        money: m.money, arrests: m.arrests, carry: m.carry, jail: m.jail
-      }, ws);
-
-    } else if (m.type === 'act') {
-      broadcast({
-        type: 'act', kind: m.kind, id: me.id, name: me.name,
-        loot: m.loot, amount: m.amount
-      }, ws);
-
-    } else if (m.type === 'arrest') {
-      const target = byId(m.targetId);
-      if (!target) return;
-      broadcast({ type: 'jailed', id: target.player.id, by: me.name });
-      console.log(`🚔 ${me.name} арестовал ${target.player.name}`);
+      const t = Date.now();
+      if (t - me.lastChat < 700) return;   // антиспам
+      me.lastChat = t;
+      const p = match.players.get(me.id);
+      const msg = { type: 'chat', from: me.name, text, team: p ? p.team : '', owner: me.key === OWNER_NICK, teamOnly: !!m.teamOnly };
+      if (m.teamOnly && p) {
+        const data = JSON.stringify(msg);
+        room.sockets.forEach((w2) => { const q = players.get(w2); const qp = q && match.players.get(q.id); if (qp && qp.team === p.team && w2.readyState === 1) w2.send(data); });
+      } else roomCast(room, msg);
     }
   });
 
   ws.on('close', () => {
-    if (me) {
-      players.delete(ws);
-      broadcast({ type: 'player_leave', id: me.id, name: me.name });
-      broadcast({ type: 'players', players: playerList() });
-      console.log(`🔴 ${me.name} вышел. Онлайн: ${players.size}`);
-      if (players.size === 0) roundEndsAt = Date.now() + ROUND_MS;
-    }
+    if (!me) return;
+    players.delete(ws);
+    me.room.sockets.delete(ws);
+    me.room.match.removePlayer(me.id);
+    roomCast(me.room, { type: 'chat', sys: true, text: '🔴 ' + me.name + ' вышел' });
+    console.log(`🔴 ${me.name} вышел. Онлайн: ${players.size}`);
   });
 });
 
-server.listen(PORT, '0.0.0.0', () => {
-  console.log('\n🚔 ROB RUN MOBILE — полицейские и грабители');
-  console.log(`   Игра:  http://localhost:${PORT}`);
-  console.log(`   Сеть:  ws://localhost:${PORT}/ws  (роли, позиции, чат)`);
-  console.log('   Одиночный режим с ботами работает и без сервера.\n');
-});
+// отключаем «зависшие» соединения
+setInterval(() => {
+  wss.clients.forEach((ws) => {
+    if (!ws.isAlive) return ws.terminate();
+    ws.isAlive = false;
+    try { ws.ping(); } catch (e) {}
+  });
+}, 30000).unref();
+
+store.init().then(() => {
+  server.listen(PORT, process.env.BP_BIND || '0.0.0.0', () => {
+    if (sms) setInterval(()=>sms.tick().catch(()=>console.error('SMS storage failure')),30000).unref();
+    console.log('\n🎯 BREACH POINT — онлайн-сервер');
+    console.log(`   Игра:  http://localhost:${PORT}`);
+    console.log(`   API:   /api/register  /api/login  /api/me  /api/top  /api/health`);
+    console.log(`   Онлайн: ws://localhost:${PORT}/ws`);
+    if (!OWNER_PASSWORD) console.log('   ⚠ OWNER_PASSWORD не задан — ник Qweeky зарегистрировать нельзя');
+    console.log('');
+  });
+}).catch((e) => { console.error('Не удалось открыть хранилище:', e); process.exit(1); });
+
+process.on('SIGTERM', () => { store.flush(); process.exit(0); });
+process.on('SIGINT', () => { store.flush(); process.exit(0); });

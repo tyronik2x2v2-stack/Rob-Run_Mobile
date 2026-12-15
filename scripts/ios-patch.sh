@@ -10,6 +10,11 @@ SPLASH="$APP_DIR/Assets.xcassets/Splash.imageset"
 
 echo "▶ Правлю iOS-проект в $APP_DIR"
 
+# ---------- iOS 14+ (нужно плагину автообновления) ----------
+sed -i '' -E "s/platform :ios, '[0-9.]+'/platform :ios, '14.0'/" ios/App/Podfile
+sed -i '' -E 's/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;/IPHONEOS_DEPLOYMENT_TARGET = 14.0;/g' ios/App/App.xcodeproj/project.pbxproj
+grep -n "platform :ios" ios/App/Podfile
+
 [ -f "$PLIST" ] || { echo "❌ Info.plist не найден — cap add ios не отработал"; exit 1; }
 
 # ---------- Иконка (1024x1024, без альфы) ----------
@@ -35,23 +40,24 @@ pb_set() { # pb_set KEY TYPE VALUE
 }
 
 # ---------- Название на домашнем экране ----------
-pb_set CFBundleDisplayName string "Rob Run"
-pb_set CFBundleName string "RobRun"
+pb_set CFBundleDisplayName string "Breach Point"
+pb_set CFBundleName string "BreachPoint"
 
 # ---------- Статус-бар и полноэкранный режим ----------
 pb_set UIStatusBarStyle string "UIStatusBarStyleLightContent"
 pb_set UIViewControllerBasedStatusBarAppearance bool "false"
 pb_set UIRequiresFullScreen bool "true"
 
-# ---------- Только портрет ----------
-set_portrait() {
+# ---------- Только альбомная ориентация (шутер) ----------
+set_landscape() {
   local key="$1"
   /usr/libexec/PlistBuddy -c "Delete :$key" "$PLIST" 2>/dev/null || true
   /usr/libexec/PlistBuddy -c "Add :$key array" "$PLIST"
-  /usr/libexec/PlistBuddy -c "Add :$key:0 string UIInterfaceOrientationPortrait" "$PLIST"
+  /usr/libexec/PlistBuddy -c "Add :$key:0 string UIInterfaceOrientationLandscapeRight" "$PLIST"
+  /usr/libexec/PlistBuddy -c "Add :$key:1 string UIInterfaceOrientationLandscapeLeft" "$PLIST"
 }
-set_portrait "UISupportedInterfaceOrientations"
-set_portrait "UISupportedInterfaceOrientations~ipad"
+set_landscape "UISupportedInterfaceOrientations"
+set_landscape "UISupportedInterfaceOrientations~ipad"
 
-echo "✓ Info.plist: имя, портрет, статус-бар"
+echo "✓ Info.plist: имя, альбомная ориентация, статус-бар"
 /usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" "$PLIST"

@@ -1,6 +1,6 @@
 {
   "appId": "com.robrun.mobile",
-  "appName": "Rob Run Mobile",
+  "appName": "Breach Point",
   "webDir": "www",
   "bundledWebRuntime": false,
   "ios": {
@@ -9,8 +9,13 @@
     "preferredContentMode": "mobile",
     "scrollEnabled": false
   },
+  "android": {
+    "backgroundColor": "#050817",
+    "allowMixedContent": true
+  },
   "server": {
     "iosScheme": "https",
+    "androidScheme": "https",
     "hostname": "app.robrun.mobile"
   },
   "plugins": {
@@ -18,6 +23,16 @@
       "launchShowDuration": 1200,
       "backgroundColor": "#050817",
       "showSpinner": false
+    },
+    "CapacitorUpdater": {
+      "autoUpdate": false,
+      "statsUrl": "",
+      "updateUrl": "",
+      "channelUrl": "",
+      "appReadyTimeout": 15000,
+      "resetWhenUpdate": true,
+      "autoDeleteFailed": true,
+      "autoDeletePrevious": true
     }
   }
 }

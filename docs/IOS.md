@@ -1,4 +1,4 @@
-# 📲 Релиз Rob Run Mobile на iPhone
+# 📲 Breach Point на iPhone
 
 Есть три пути. Первый работает **прямо сейчас и бесплатно**, второй — настоящая публикация в App Store.
 
@@ -8,10 +8,10 @@
 
 Игра уже готова к установке: манифест, иконки, сплэш-экраны и офлайн-кэш на месте.
 
-1. Открой игру в **Safari на iPhone** (адрес сервера или https-деплой).
+1. Открой Breach Point в **Safari на iPhone** по HTTPS-адресу игры.
 2. Нажми **«Поделиться» ⤴️**.
 3. Выбери **«На экран „Домой“»** → «Добавить».
-4. На домашнем экране появится иконка 🏃 **Rob Run**. Запуск — на весь экран, без адресной строки, с заставкой.
+4. На домашнем экране появится иконка 🎯 **Breach Point**. Запуск — на весь экран, без адресной строки, с заставкой.
 
 Что это даёт:
 - приложение в доке/на домашнем экране, свой сплэш и иконка;
@@ -24,12 +24,10 @@
 
 ## Вариант B — GitHub Actions: готовый `.ipa` без Mac ⭐⭐
 
-Workflow `.github/workflows/main.yml` уже настроен: на каждый push в `main` или `arena/**` он на macOS-раннере собирает настоящий **`.ipa`**.
+Workflow `.github/workflows/release.yml` собирает Breach Point для Android и iOS при обновлении ветки.
 
-1. Открой вкладку **Actions → iOS Release → последний запуск**.
-2. Внизу в разделе **Artifacts** скачай:
-   - **`RobRun-unsigned-ipa`** — неподписанное приложение (`RobRun-unsigned-1.0.0-bN.ipa` + инструкция);
-   - **`RobRun-signed-ipa`** — если добавил секреты подписи (см. ниже).
+1. Открой вкладку **Actions → Release (Android + iOS) → последний запуск**.
+2. Внизу в разделе **Artifacts** скачай IPA для iPhone; опубликованный релиз содержит `BreachPoint-unsigned-X.Y.Z.ipa` и инструкцию.
 3. Подпиши своим Apple ID и установи:
 
 | Способ | Что делать |
@@ -88,10 +86,10 @@ npx cap open ios
 В Xcode:
 
 1. **App target → Signing & Capabilities**: выбери Team, Bundle Identifier `com.robrun.mobile`, включи *Automatically manage signing*.
-2. **General → Display Name**: `Rob Run`; **Version** `1.0.0`, **Build** `1`.
+2. **General → Display Name**: `Breach Point`; **Version** `6.1.1`; Build задаётся CI.
 3. **App Icons**: перетащи `icons/icon-1024.png` в `AppIcon` (iOS сама сгенерирует размеры).
 4. **Launch Screen**: фон `#050817`; картинку можно взять из `assets/splash-1170x2532.png` (или оставить стандартный).
-5. **Info.plist**: *Status Bar Style* → `UIStatusBarStyleLightContent`, *Requires full screen* → `YES`, ориентация — только **Portrait**.
+5. **Info.plist**: *Status Bar Style* → `UIStatusBarStyleLightContent`, *Requires full screen* → `YES`, включи **Landscape Left/Right**.
 6. **Privacy**: в App Store Connect заполни «App Privacy» — игра не собирает персональные данные, чат передаётся только через твой сервер.
 
 Отправка:
@@ -104,13 +102,9 @@ npx cap sync ios            # после любых изменений в index.
 
 ### Сетевой режим в нативной сборке
 
-В нативном приложении нет `http://localhost`, поэтому укажи адрес своего сервера:
+Адрес сервера выбран заранее: `breach-point-rob-run-mobile.onrender.com`. Вводить его в игре или в ссылке не нужно. После публикации сервера веб-версия и iOS-приложение подключаются автоматически.
 
-- либо в игре: меню → **⚙️ адрес сетевого сервера** → `rob-run.up.railway.app`;
-- либо в коде `index.html` → `const DEFAULT_NET_SERVER = 'rob-run.up.railway.app';` перед сборкой;
-- либо ссылкой `.../index.html?server=rob-run.up.railway.app`.
-
-Сервер (`server.js`) нужно задеплоить на публичный хостинг Node.js. Он обслуживает и саму игру, и WebSocket `/ws`.
+Сам сервер разворачивается из `render.yaml` на Render. Если домен Render при создании сервиса отличается, измени `DEFAULT_SERVER` в `js/game.js` и пересобери приложение.
 
 ---
 
@@ -122,16 +116,11 @@ npx cap sync ios            # после любых изменений в index.
 
 ---
 
-## Чек-лист релиза v2.0.0 ✅
+## Чек-лист Breach Point
 
-- [x] `manifest.webmanifest` (имя, иконки, standalone, portrait)
-- [x] Иконки 180/192/256/384/512 + maskable
-- [x] Сплэш-экраны под все актуальные iPhone
-- [x] `sw.js` — офлайн-режим, network-first для игры
-- [x] Роли коп/грабитель, ограбления, аресты, тюрьма, раунды и таблица результатов
-- [x] `apple-mobile-web-app-capable`, safe-area (чёрная полоса статуса с прозрачностью)
-- [x] Мобильное управление: джойстик + кнопки действия/бега, пауза при сворачивании
-- [x] Чат и сетевой режим, одиночный режим для владельца
-- [x] `capacitor.config.json` + `npm run build:web` для нативной сборки
-- [x] GitHub Actions workflow — собирает `.ipa` на macOS-раннере
-- [ ] Подпись Apple ID / Apple Developer (нужны твои данные)
+- [x] Альбомная ориентация и мобильный FPS-контроль.
+- [x] 5×5, три карты, закупка, оружие, заряд и разминирование.
+- [x] Автоматический выбор общего онлайн-сервера без ввода адреса.
+- [x] `capacitor.config.json` и сборка web/iOS/Android через Capacitor.
+- [x] GitHub Actions собирает Android APK и iOS IPA.
+- [ ] Для публикации в App Store требуется подпись Apple Developer.
