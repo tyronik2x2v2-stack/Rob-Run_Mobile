@@ -511,7 +511,7 @@ function makeBombMesh() {
 }
 
 /* ---------- Автообновление ---------- */
-const APP_VERSION = '6.5.0';
+const APP_VERSION = '6.5.1';
 const GH_REPO = 'tyronik2x2v2-stack/Rob-Run_Mobile';
 const RELEASES_API = 'https://api.github.com/repos/' + GH_REPO + '/releases?per_page=15';
 const UPD = { busy: false, ready: null, lastCheck: 0, version: '', progress: 0, registration: null };
@@ -663,6 +663,7 @@ function setupAutoUpdate() {
   $('verLabel').textContent = 'v' + APP_VERSION;
   $('updateBar').onclick = () => { sfx.click(); applyUpdate(); };
   $('updateCheck').onclick = () => { sfx.click(); checkUpdate(true); };
+  if (location.hostname.endsWith('.githack.com')) return;
   if (isNativeApp()) {
     updaterPlugin()?.notifyAppReady().catch(() => {});
   } else if ('serviceWorker' in navigator) {
@@ -685,7 +686,7 @@ function setupAutoUpdate() {
 
 /* ---------- Онлайн-сервер ---------- */
 const DEFAULT_SERVER = 'https://breach-point-rob-run-mobile.onrender.com';
-const REMOTE_SERVER_CFG = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/Rob-Run_Mobile/release/breach-point-6.5.0/server.json';
+const REMOTE_SERVER_CFG = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/Rob-Run_Mobile/release/breach-point-6.5.1/server.json';
 const SERVER_KEY = 'bp_server';
 const SERVER_QUERY = new URLSearchParams(location.search).get('server');
 
@@ -832,7 +833,7 @@ function logout() {
   showAuth();
 }
 function applyAccount() {
-  $('accNick').textContent = (ACC.owner ? '👑 ' : '') + (ACC.nick || 'Гость');
+  $('accNick').textContent = (ACC.owner ? '👑 ' : '') + (ACC.nick || localStorage.getItem('bp_nickname') || 'Гость');
   $('btnSolo').classList.remove('hidden');
   $('btnLogout').textContent = ACC.token ? 'Выйти' : 'Войти';
   updateMenuHeader();
@@ -897,14 +898,14 @@ function setupAuth() {
     showMenuAfterAuth();
     const token = ACC.token;
     serverReady.then(() => {
-      if (ACC.token !== token) return;
+      if (ACC.token !== token || G.running || !$('rooms').classList.contains('hidden')) return;
       if (!ACC.server) ACC.server = sameOriginServer() || DEFAULT_SERVER;
       if (ACC.server !== apiBase()) { logout(); return; }
       return api('/api/me').then((r) => {
         if (ACC.token === token) saveAccount(null, r.account);
-      }).catch((e) => { if (ACC.token === token && e.status === 401) logout(); });
+      }).catch((e) => { if (!G.running && $('rooms').classList.contains('hidden') && ACC.token === token && e.status === 401) logout(); });
     });
-  } else showAuth();
+  } else showMenu();
 }
 
 
@@ -1585,7 +1586,7 @@ function killFeed(e) {
   const d = document.createElement('div');
   if (e.k === G.myId || e.v === G.myId) d.className = 'me';
   const wn = e.w === 'bomb' ? '💥' : (WEAPONS[e.w] ? WEAPONS[e.w].name : '');
-  d.innerHTML = (e.kn ? '<span class="' + e.kt + '">' + esc(e.kn) + '</span> ' : '') + '<span style="opacity:.8">[' + esc(wn) + (e.h ? ' ⦿' : '') + ']</span> <span class="' + e.vt + '">' + esc(e.vn) + '</span>';
+  d.innerHTML = (e.kn ? '<span class="' + esc(e.kt) + '">' + esc(e.kn) + '</span> ' : '') + '<span style="opacity:.8">[' + esc(wn) + (e.h ? ' ⦿' : '') + ']</span> <span class="' + esc(e.vt) + '">' + esc(e.vn) + '</span>';
   box.prepend(d);
   while (box.children.length > 5) box.lastChild.remove();
   setTimeout(() => d.remove(), 7000);
@@ -1781,7 +1782,7 @@ function showBoard(on) {
   $('bScoreT').textContent = G.score[0]; $('bScoreCT').textContent = G.score[1];
   const rows = [...G.board].sort((a, b) => (a.t === b.t ? b.k - a.k : a.t === 't' ? -1 : 1));
   $('boardBody').innerHTML = rows.map((p) => '<tr class="' + (p.id === G.myId ? 'me ' : '') + (p.a ? '' : 'dead') + '"><td class="' + (p.t === 't' ? 'tt' : 'ctt') + '">' +
-    (p.o ? '👑 ' : '') + (p.b ? 'BOT ' : '') + esc(p.n) + '</td><td>' + p.k + '</td><td>' + (p.assists ?? '–') + '</td><td>' + p.d + '</td><td>' + (p.adr ?? '–') + '</td><td>' + (p.hs ?? '–') + '</td><td>' + (p.stars ?? '–') + '</td><td>' + (p.t === G.team ? money(p.m) : '—') + '</td><td>' + (p.b ? '—' : (p.pg || 0)) + '</td></tr>').join('');
+    (p.o ? '👑 ' : '') + (p.b ? 'BOT ' : '') + esc(p.n) + '</td><td>' + Number(p.k) + '</td><td>' + (p.assists == null ? '–' : Number(p.assists)) + '</td><td>' + Number(p.d) + '</td><td>' + (p.adr == null ? '–' : Number(p.adr)) + '</td><td>' + (p.hs == null ? '–' : Number(p.hs)) + '</td><td>' + (p.stars == null ? '–' : Number(p.stars)) + '</td><td>' + (p.t === G.team ? money(p.m) : '—') + '</td><td>' + (p.b ? '—' : Number(p.pg || 0)) + '</td></tr>').join('');
   $('board').classList.remove('hidden');
 }
 
@@ -1791,7 +1792,7 @@ function showMatchEnd(e) {
   const win = e.win === G.team;
   $('meTitle').textContent = win ? 'ПОБЕДА' : 'ПОРАЖЕНИЕ';
   $('meTitle').style.color = win ? '#4ade80' : '#f87171';
-  const my = e.win === 't' ? e.sc : e.sc;
+  const my = e.sc.map(Number);
   $('meScore').innerHTML = '<span style="color:var(--t)">' + my[0] + '</span> : <span style="color:var(--ct)">' + my[1] + '</span>';
   const b = G.board.find((p) => p.id === G.myId);
   $('meStats').textContent = b ? ('Убийства: ' + b.k + ' · Смерти: ' + b.d) : '';
@@ -1977,6 +1978,15 @@ function startSolo() {
 
 /* ======================= Онлайн ======================= */
 function wsSend(o) { if (G.ws && G.ws.readyState === 1) G.ws.send(JSON.stringify(o)); }
+function acceptMatch(m) {
+  buildMap(m.map || 'sand');
+  lobby.reset(); G.mode = 'net'; G.myId = m.id; G.team = m.team; G.board = m.board || []; G.lastRs = -1;
+  if (m.account) saveAccount(null, m.account);
+  $('netStatus').textContent = '';
+  $('chatMsgs').innerHTML = '';
+  enterGame();
+  addChat('', 'Ты в комнате #' + m.room + ' · карта «' + MAP.name + '» · команда: ' + TEAM_NAME[m.team], '', false, true);
+}
 async function startNet() {
   if (!ACC.token) { showAuth(); return; }
   const button = $('btnNet');
@@ -2022,14 +2032,8 @@ async function startNet() {
     let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
     if (m.type === 'welcome') {
       welcomed = true; clearTimeout(failT);
-      buildMap(m.map || 'sand');
-      lobby.reset(); G.mode = 'net'; G.myId = m.id; G.team = m.team; G.board = m.board || []; G.lastRs = -1;
-      if (m.account) saveAccount(null, m.account);
-      $('netStatus').textContent = '';
       disable(false);
-      $('chatMsgs').innerHTML = '';
-      enterGame();
-      addChat('', 'Ты в комнате #' + m.room + ' · карта «' + MAP.name + '» · команда: ' + TEAM_NAME[m.team], '', false, true);
+      acceptMatch(m);
     } else if (m.type === 's') {
       applySnapshot(m, m.me);
     } else if (m.type === 'ev') handleEvents(m.l);
@@ -2269,7 +2273,7 @@ function setupMenu() {
     mp.appendChild(b);
   });
   selectMap(G.prefMap, true);
-  $('btnNet').onclick = () => { sfx.click(); audio(); startNet(); };
+
   $('btnSolo').onclick = () => { sfx.click(); audio(); startSolo(); };
   $('opNext').onclick = () => { sfx.click(); showcase.idx++; buildShowcase(); };
   $('btnHelp').onclick = () => { sfx.click(); info('КАК ИГРАТЬ', HELP); };
@@ -2354,6 +2358,7 @@ async function boot() {
   setupMenu();
   setupChat();
   setupAuth();
+  directRooms.init();
   setupAutoUpdate();
   $('loader').classList.add('hidden');
   frame();
