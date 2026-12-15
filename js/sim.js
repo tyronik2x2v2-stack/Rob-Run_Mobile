@@ -363,7 +363,7 @@
         id, name, team, bot: !!bot, owner: false, x: 0, y: 0, z: 0, vy: 0, yaw: 0, pitch: 0, crouch: false, use: false,
         hp: 100, armor: 0, helmet: false, kit: false, alive: false, money: RULES.startMoney,
         inv: { 1: null, 2: defaultPistol(team), 3: 'knife' }, slot: 2, kills: 0, deaths: 0, rs: 0, lastShot: 0, ping: 0,
-        moved: 0, lastHurt: -9, hurtBy: 0
+        assists: 0, heads: 0, stars: 0, damageDone: 0, rounds: 0, roundDamage: 0, roundKills: 0, hits: new Map(), moved: 0, lastHurt: -9, hurtBy: 0
       };
       if (bot) {
         p.skill = rand(this.botSkill[0], this.botSkill[1]);
@@ -424,6 +424,7 @@
       this.u();
       this.score = { t: 0, ct: 0 }; this.round = 0; this.lossStreak = { t: 0, ct: 0 };
       for (const p of this.players.values()) {
+        p.assists = p.heads = p.stars = p.rounds = p.damageDone = 0;
         p.money = RULES.startMoney; p.kills = 0; p.deaths = 0; p.armor = 0; p.helmet = false; p.kit = false;
         p.inv = { 1: null, 2: defaultPistol(p.team), 3: 'knife' };
       }
@@ -433,6 +434,10 @@
     startRound() {
       this.fillBots();
       this.round++;
+      for (const p of this.players.values()) {
+        p.roundKills = p.roundDamage = 0;
+        p.hits.clear();
+      }
       this.phase = 'freeze'; this.timer = RULES.freeze; this.elapsed = 0;
       this.bomb = { s: 'none', x: 0, z: 0, c: 0, site: null, t: 0, prog: 0, by: 0 };
       for (const team of ['t', 'ct']) {
@@ -469,7 +474,13 @@
       }
       if (why === 'defuse' || why === 'bomb') { /* бонус за установку уже выдан */ }
       const over = this.score[win] >= RULES.winRounds;
-      this.emit({ e: 'end', win, why, sc: [this.score.t, this.score.ct] });
+      const best = this.list(win).sort((a,b) => b.roundKills-a.roundKills || b.roundDamage-a.roundDamage)[0];
+      const mvp = best && best.roundDamage ? best : null;
+      if (mvp) mvp.stars++;
+      for (const p of this.players.values()) {
+        if (p.rs > 0) { p.rounds++; p.damageDone += p.roundDamage; }
+      }
+      this.emit({ e: 'end', win, why, mvp: mvp ? mvp.name : '', sc: [this.score.t, this.score.ct] });
       if (over) {
         this.phase = 'over'; this.timer = RULES.over;
         this.emit({ e: 'match', win, sc: [this.score.t, this.score.ct] });
@@ -544,12 +555,18 @@
     /* ---------- урон ---------- */
     damage(v, by, dmg, head, wid, noArmor) {
       if (!v.alive) return;
+      if (this.headsOnly && by && !head) return;
       let hpd = dmg;
       if (!noArmor && v.armor > 0 && (!head || v.helmet)) {
         hpd = dmg * 0.55;
         v.armor = Math.max(0, Math.round(v.armor - dmg * 0.45));
       }
       hpd = Math.max(1, Math.round(hpd));
+      hpd = Math.min(hpd, v.hp);
+      if (by && by.team !== v.team) {
+        by.roundDamage += hpd;
+        v.hits.set(by.id, (v.hits.get(by.id) || 0) + hpd);
+      }
       v.hp = Math.max(0, v.hp - hpd);
       v.lastHurt = this.time; v.hurtBy = by ? by.id : 0;
       this.emit({ e: 'hit', id: v.id, by: by ? by.id : 0, d: hpd, h: head ? 1 : 0, hp: v.hp, fx: by ? r2(by.x) : 0, fz: by ? r2(by.z) : 0 });
@@ -563,6 +580,11 @@
       v.inv = { 1: null, 2: null, 3: 'knife' }; v.armor = 0; v.helmet = false; v.kit = false;
       if (by && by !== v && by.team !== v.team) {
         by.kills++;
+        by.roundKills++;
+        if (head) by.heads++;
+        const helper = [...v.hits].filter(([id,d]) => id !== by.id && d >= 40 && this.players.has(id))
+          .sort((a,b) => b[1] - a[1])[0];
+        if (helper) this.players.get(helper[0]).assists++;
         const w = WEAPONS[wid];
         by.money = Math.min(RULES.maxMoney, by.money + ((w && w.killReward) || RULES.killReward));
       }
@@ -874,7 +896,7 @@
       return { id, team: p.team, hp: p.hp, ar: p.armor, hm: p.helmet, kit: p.kit, m: p.money, inv: [p.inv[1], p.inv[2]], sl: p.slot, al: p.alive, rs: p.rs, buy: this.canBuy(p), x: r2(p.x), z: r2(p.z), y: r2(p.y), ya: r2(p.yaw) };
     }
     board() {
-      return this.list().map((p) => ({ id: p.id, n: p.name, t: p.team, k: p.kills, d: p.deaths, m: p.money, b: p.bot ? 1 : 0, o: p.owner ? 1 : 0, pg: p.ping, a: p.alive ? 1 : 0 }));
+      return this.list().map((p) => ({ id: p.id, n: p.name, t: p.team, k: p.kills, assists:p.assists, stars:p.stars, adr:Math.round(p.damageDone/Math.max(1,p.rounds)), hs:Math.round(100*p.heads/Math.max(1,p.kills)), d: p.deaths, m: p.money, b: p.bot ? 1 : 0, o: p.owner ? 1 : 0, pg: p.ping, a: p.alive ? 1 : 0 }));
     }
   }
 

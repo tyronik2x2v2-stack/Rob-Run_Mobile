@@ -191,9 +191,22 @@ function clientIp(req) {
   return String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
 }
 
+const sms = require('./sms')(DATA_DIR);
 async function handleApi(req, res, urlPath) {
   if (req.method === 'OPTIONS') { res.writeHead(204, CORS); res.end(); return; }
   try {
+    if (urlPath === '/api/sms') return sendJson(res,200,{number:sms?.number || null});
+    if (sms && req.method === 'POST' && urlPath === '/api/sms/inbound') {
+      let raw = '';
+      req.setEncoding('utf8');
+      for await (const chunk of req) {
+        raw += chunk;
+        if (raw.length > 16384) return sendJson(res,413,{});
+      }
+      if (!sms.inbound(raw,req.headers['x-twilio-signature'])) return sendJson(res,403,{});
+      res.writeHead(200,{'Content-Type':'text/xml'});
+      return res.end('<Response/>');
+    }
     if (urlPath === '/api/health') return sendJson(res, 200, { ok: true, online: players.size, rooms: rooms.size, app: 'breach-point' });
     if (urlPath === '/api/top') return sendJson(res, 200, { top: store.top(20) });
     if (urlPath === '/api/me') {
@@ -383,6 +396,7 @@ setInterval(() => {
 
 store.init().then(() => {
   server.listen(PORT, process.env.BP_BIND || '0.0.0.0', () => {
+    if (sms) setInterval(()=>sms.tick().catch(()=>console.error('SMS storage failure')),30000).unref();
     console.log('\n🎯 BREACH POINT — онлайн-сервер');
     console.log(`   Игра:  http://localhost:${PORT}`);
     console.log(`   API:   /api/register  /api/login  /api/me  /api/top  /api/health`);

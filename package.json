@@ -1,9 +1,10 @@
 {
   "name": "rob-run-mobile",
-  "version": "6.4.2",
+  "version": "6.5.0",
   "description": "Breach Point — тактический шутер 5×5 для телефонов (Android + iPhone): онлайн, боты, автообновление",
   "main": "server.js",
   "scripts": {
+    "capacitor:sync:after": "node scripts/ios-motion.js",
     "start": "node server.js",
     "build:web": "node scripts/build-web.js",
     "ios:add": "npm run build:web && npx cap add ios",

@@ -3,7 +3,7 @@ services:
   - type: web
     name: breach-point-rob-run-mobile
     runtime: node
-    branch: release/breach-point-6.4.2
+    branch: release/breach-point-6.5.0
     plan: starter
     region: frankfurt
     buildCommand: npm ci --omit=dev

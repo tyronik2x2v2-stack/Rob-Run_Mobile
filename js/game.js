@@ -384,6 +384,39 @@ function makeBody(team, variant, pose) {
   const list = SKINS[team].filter((v) => modelReady(v.key));
   const group = new THREE.Group();
   if (!list.length || !THREE.SkeletonUtils) {
+    if (pose === 'menu') {
+      // Offline portrait if the animation rig is unavailable.
+      const v = variant % 3;
+      const head = wardrobe.helmet(team,v,true);
+      const torso = wardrobe.jacket(team,v,true);
+      torso.position.y = 1.28;
+      head.position.y = 1.52;
+      group.add(torso,head);
+      const point=(...coords)=>new THREE.Vector3(...coords);
+      for (const s of [-1,1]) {
+        const shoulder=point(s*.215,1.33,0), elbow=point(s*.32,1.05,.1);
+        const wrist=point(s*.19,1.01,.245);
+        const upper=wardrobe.limb('upper',team,v,true);
+        const sleeve=wardrobe.sleeve(team,v,true);
+        const glove=wardrobe.glove('right',team,true);
+        glove.position.copy(wrist);
+        glove.rotation.z=s*1.2;
+        wardrobe.span(upper,shoulder,elbow);
+        wardrobe.span(sleeve,wrist,elbow);
+        const leg=wardrobe.limb('thigh',team,v,true);
+        const shin=wardrobe.limb('shin',team,v,true);
+        const boot=wardrobe.limb('boot',team,v,true);
+        const knee=point(s*.16,.49,.04);
+        wardrobe.span(leg,knee,point(s*.11,.91,0),.42);
+        wardrobe.span(shin,point(s*.18,.085,0),knee,.405);
+        boot.position.x=s*.18;
+        group.add(upper,sleeve,glove,leg,shin,boot);
+      }
+      let time=0;
+      return {group,name:['Вектор','Север','Кварц'][v],play(){},setWeapon(){},
+        update(dt){time+=dt;head.rotation.y=.25+Math.sin(time*.65)*.08;
+          torso.position.y=1.28+Math.sin(time*2)*.004;}};
+    }
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.4, 0.35), new THREE.MeshLambertMaterial({ color: team === 't' ? 0xb45309 : 0x1e3a8a }));
     body.position.y = 0.7; group.add(body);
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), new THREE.MeshLambertMaterial({ color: 0xe0b48a }));
@@ -478,7 +511,7 @@ function makeBombMesh() {
 }
 
 /* ---------- Автообновление ---------- */
-const APP_VERSION = '6.4.2';
+const APP_VERSION = '6.5.0';
 const GH_REPO = 'tyronik2x2v2-stack/Rob-Run_Mobile';
 const RELEASES_API = 'https://api.github.com/repos/' + GH_REPO + '/releases?per_page=15';
 const UPD = { busy: false, ready: null, lastCheck: 0, version: '', progress: 0, registration: null };
@@ -652,7 +685,7 @@ function setupAutoUpdate() {
 
 /* ---------- Онлайн-сервер ---------- */
 const DEFAULT_SERVER = 'https://breach-point-rob-run-mobile.onrender.com';
-const REMOTE_SERVER_CFG = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/Rob-Run_Mobile/release/breach-point-6.4.2/server.json';
+const REMOTE_SERVER_CFG = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/Rob-Run_Mobile/release/breach-point-6.5.0/server.json';
 const SERVER_KEY = 'bp_server';
 const SERVER_QUERY = new URLSearchParams(location.search).get('server');
 
@@ -1004,6 +1037,7 @@ function curWeapon() { return L.slot === 3 ? 'knife' : (L.inv[L.slot - 1] || 'kn
 function setSlot(sl, silent) {
   if (sl !== 3 && !L.inv[sl - 1]) return;
   if (sl === L.slot) return;
+  if (!silent) lobby.previous = L.slot;
   L.slot = sl; L.reloadT = 0; L.drawT = 0.45; L.aim = false;
   if (!silent) sfx.draw();
   buildViewmodel();
@@ -1175,7 +1209,7 @@ function tryFire() {
   const am = L.ammo[wid];
   if (L.reloadT > 0) return;
   if (!am || am.mag <= 0) { sfx.empty(); L.nextShot = t + 0.25; startReload(); return; }
-  am.mag--;
+  if (!(G.mode === 'solo' && G.match.infinite)) am.mag--;
   L.nextShot = t + w.rate;
   L.lastShotT = t;
   const moving = Math.min(1, L.moving / RULES.walk);
@@ -1368,6 +1402,7 @@ function setupControls() {
     if (k === 'e') L.use = true;
     if (k === 'c' || k === 'control') L.crouch = true;
     if (k === '1') setSlot(1); if (k === '2') setSlot(2); if (k === '3') setSlot(3);
+    if (k === 'q' && !e.repeat) lobby.swap();
     if (k === 'b') openBuy();
     if (k === 'f' && !e.repeat) equipment.inspect();
     if (k === 'tab') { e.preventDefault(); showBoard(true); }
@@ -1394,6 +1429,7 @@ function setupControls() {
   addEventListener('wheel', (e) => { if (G.running && L.alive) setSlot(L.slot === 1 ? 2 : L.slot === 2 ? 3 : (L.inv[0] ? 1 : 2)); });
 }
 function lookBy(dx, dy) {
+  if (lobby.editing) return;
   if (!G.running || G.paused) return;
   if (!L.alive) { if (Math.abs(dx) > 40) {} return; }
   const zoom = L.aim ? (WEAPONS[curWeapon()].scope ? 0.3 : 0.65) : 1;
@@ -1463,6 +1499,7 @@ function sendInput(dt) {
 function myTeamName() { return TEAM_NAME[G.team]; }
 function onPhase(prev, ph) {
   if (ph === 'freeze') {
+    lobby.newRound(G.round);
     roundMsg('РАУНД ' + G.round, 'ЗАКУПКА · ' + myTeamName(), 3);
     $('killfeed').innerHTML = '';
     G.matchOver = false;
@@ -1475,6 +1512,7 @@ function onPhase(prev, ph) {
 }
 function handleEvents(list) {
   for (const e of list) {
+    lobby.event(e);
     if (e.e === 'shot') {
       if (e.id === G.myId) continue;
       const a = actors.get(e.id);
@@ -1516,7 +1554,7 @@ function handleEvents(list) {
     } else if (e.e === 'end') {
       const win = e.win === G.team;
       const why = { elim: 'Все противники уничтожены', bomb: 'Заряд взорван', defuse: 'Заряд обезврежен', time: 'Время вышло' }[e.why] || '';
-      roundMsg((e.win === 't' ? 'НАЛЁТЧИКИ' : 'СПЕЦНАЗ') + ' ПОБЕДИЛИ', why + ' · +' + collection.reward(win) + ' КР', 4, TEAM_COLOR[e.win]);
+      roundMsg((e.win === 't' ? 'НАЛЁТЧИКИ' : 'СПЕЦНАЗ') + ' ПОБЕДИЛИ', why + (e.mvp ? ' · ★ MVP ' + e.mvp : '') + ' · +' + collection.reward(win) + ' КР', 4, TEAM_COLOR[e.win]);
       win ? sfx.win() : sfx.lose();
     } else if (e.e === 'match') {
       G.matchOver = true;
@@ -1603,7 +1641,7 @@ function updateHud() {
   $('armorVal').textContent = me.ar + (me.hm ? '⛑' : '');
   const wid = curWeapon(), w = WEAPONS[wid], am = L.ammo[wid];
   $('wName').textContent = w.name + (L.reloadT > 0 ? ' · перезарядка…' : '');
-  $('ammoVal').textContent = w.melee ? '—' : (am ? am.mag : 0);
+  $('ammoVal').textContent = w.melee ? '—' : G.mode === 'solo' && G.match.infinite ? '∞' : (am ? am.mag : 0);
   $('reserveVal').textContent = w.melee ? '—' : (am ? am.res : 0);
   // заряд / разминирование
   const iCarry = G.bomb.s === 'carried' && G.bomb.c === G.myId;
@@ -1743,7 +1781,7 @@ function showBoard(on) {
   $('bScoreT').textContent = G.score[0]; $('bScoreCT').textContent = G.score[1];
   const rows = [...G.board].sort((a, b) => (a.t === b.t ? b.k - a.k : a.t === 't' ? -1 : 1));
   $('boardBody').innerHTML = rows.map((p) => '<tr class="' + (p.id === G.myId ? 'me ' : '') + (p.a ? '' : 'dead') + '"><td class="' + (p.t === 't' ? 'tt' : 'ctt') + '">' +
-    (p.o ? '👑 ' : '') + (p.b ? 'BOT ' : '') + esc(p.n) + '</td><td>' + p.k + '</td><td>' + p.d + '</td><td>' + (p.t === G.team ? money(p.m) : '—') + '</td><td>' + (p.b ? '—' : (p.pg || 0)) + '</td></tr>').join('');
+    (p.o ? '👑 ' : '') + (p.b ? 'BOT ' : '') + esc(p.n) + '</td><td>' + p.k + '</td><td>' + (p.assists ?? '–') + '</td><td>' + p.d + '</td><td>' + (p.adr ?? '–') + '</td><td>' + (p.hs ?? '–') + '</td><td>' + (p.stars ?? '–') + '</td><td>' + (p.t === G.team ? money(p.m) : '—') + '</td><td>' + (p.b ? '—' : (p.pg || 0)) + '</td></tr>').join('');
   $('board').classList.remove('hidden');
 }
 
@@ -1920,10 +1958,13 @@ function soloStep(dt) {
   if (boardAcc <= 0) { boardAcc = 0.5; G.board = m.board(); }
 }
 function startSolo() {
+  lobby.reset();
   G.mode = 'solo';
   if (!ACC.nick) ACC.nick = 'Гость';
   buildMap(G.prefMap);
-  G.match = new SIM.Match({ firstId: 100, botSkill: [0.5, 0.82], map: G.prefMap });
+  G.match = new SIM.Match({ firstId: 100, botSkill: lobby.skill(), map: G.prefMap });
+  G.match.infinite = !!SET.infinite;
+  G.match.headsOnly = !!SET.headsOnly;
   G.myId = 1;
   G.lastRs = -1;
   G.match.addHuman(1, ACC.nick, G.prefTeam, ACC.owner);
@@ -1982,7 +2023,7 @@ async function startNet() {
     if (m.type === 'welcome') {
       welcomed = true; clearTimeout(failT);
       buildMap(m.map || 'sand');
-      G.mode = 'net'; G.myId = m.id; G.team = m.team; G.board = m.board || []; G.lastRs = -1;
+      lobby.reset(); G.mode = 'net'; G.myId = m.id; G.team = m.team; G.board = m.board || []; G.lastRs = -1;
       if (m.account) saveAccount(null, m.account);
       $('netStatus').textContent = '';
       disable(false);
@@ -2017,6 +2058,7 @@ function enterGame() {
   G.paused = false; G.matchOver = false;
   ['menu', 'auth', 'matchEnd', 'pauseOv', 'board', 'infoOv', 'settings'].forEach((id) => $(id).classList.add('hidden'));
   $('hud').classList.remove('hidden'); $('controls').classList.remove('hidden');
+  requestAnimationFrame(lobby.layout);
   $('fireBtnL').classList.toggle('hidden', !SET.leftFire || !isTouch);
   if (!isTouch) { $('stickZone').classList.add('hidden'); ['fireBtn', 'aimBtn', 'jumpBtn', 'crouchBtn', 'reloadBtn'].forEach((id) => $(id).classList.add('hidden')); }
   showcase.group && (showcase.group.visible = false);
@@ -2130,6 +2172,7 @@ const collection = (() => {
     });
   }
   function reward(win) {
+    if (G.mode === 'solo' && (G.match.infinite || G.match.headsOnly)) return 0;
     const amount = win ? 50 : 20;
     data.credits += amount;
     if (G.mode==='solo' && G.match) {
@@ -2188,7 +2231,7 @@ const HELP = '<b>Цель.</b> Две команды по 5 бойцов. <span 
   '<b>Деньги.</b> $800 на старте, $300 за убийство (ПП — $600, дробовик — $900, нож — $1500), $3250+ за победу, $1400–$3400 за поражение.<br>' +
   '<b>Управление.</b> Левый джойстик — ходьба, свайп справа — обзор, кнопка с перекрестием — огонь (можно водить пальцем прямо по кнопке), ◎ — прицел, ⤒ — прыжок, ⤓ — присесть, ↻ — перезарядка, ЗАРЯД — установить/обезвредить (держать).<br>' +
   '<b>Осмотр.</b> Нажми ещё раз на выбранный слот или клавишу F. Оформление оружия меняется в настройках.<br>' +
-  '<b>Компьютер.</b> WASD, мышь, ЛКМ — огонь, ПКМ — прицел, R, Пробел, C, E, B — закупка, Tab — счёт.';
+  '<b>Компьютер.</b> WASD, мышь, ЛКМ — огонь, ПКМ — прицел, R, Q — предыдущий слот, Пробел, C, E, B — закупка, Tab — счёт.';
 
 function selectMap(id, quiet) {
   G.prefMap = id;
@@ -2214,8 +2257,15 @@ function setupMenu() {
   SIM.MAP_IDS.forEach((id) => {
     const b = document.createElement('button');
     b.dataset.map = id;
+    const {w,d,walls} = SIM.MAPS[id];
+    const plan = document.createElementNS('http://www.w3.org/2000/svg','svg');
+    plan.setAttribute('viewBox',[-w-1,-d-1,2*w+2,2*d+2].join(' '));
+    plan.setAttribute('aria-hidden','true');
+    plan.innerHTML = walls.map(([x,x1,z,z1]) =>
+      '<rect fill="currentColor" x="'+x+'" y="'+z+'" width="'+(x1-x)+'" height="'+(z1-z)+'"/>').join('');
     b.innerHTML = '<b>' + SIM.MAPS[id].name + '</b><small>' + SIM.MAPS[id].desc + '</small>';
     b.onclick = () => { sfx.click(); selectMap(id); };
+    b.prepend(plan);
     mp.appendChild(b);
   });
   selectMap(G.prefMap, true);
@@ -2232,6 +2282,7 @@ function setupMenu() {
     $('setRadar').checked = SET.rotateRadar;
     $('setFinish').value = SET.finish; $('setSens').value = SET.sens; $('setVol').value = SET.vol; $('setHQ').checked = SET.hq; $('setLeftFire').checked = SET.leftFire;
     $('settings').classList.remove('hidden');
+    lobby.sms();
   };
   $('btnSettings').onclick = () => { sfx.click(); openSettings(); };
   $('btnSettings2').onclick = () => { sfx.click(); openSettings(); };
@@ -2298,6 +2349,7 @@ async function boot() {
   checkOrientation();
   await loadAll();
   buildMap(localStorage.getItem('bp_map') || 'sand');
+  lobby.init();
   setupControls();
   setupMenu();
   setupChat();
