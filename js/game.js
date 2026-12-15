@@ -557,7 +557,7 @@ function makeBombMesh() {
 //    плагином @capgo/capacitor-updater и включается при следующем запуске
 //    (или сразу — по кнопке «🔥 Обновление»). Переустанавливать APK/IPA не нужно.
 //  • Браузер / PWA: service worker + version.json.
-const APP_VERSION = '6.1.0';
+const APP_VERSION = '6.1.1';
 const GH_REPO = 'tyronik2x2v2-stack/Rob-Run_Mobile';
 const RELEASES_URL = 'https://github.com/' + GH_REPO + '/releases/latest';
 const RELEASES_API = 'https://api.github.com/repos/' + GH_REPO + '/releases?per_page=15';
@@ -739,22 +739,28 @@ function setupAutoUpdate() {
 
 
 /* ---------- Онлайн-сервер ---------- */
-// Адрес сервера: ?server=… → настройка в меню → server.json в репозитории → встроенный
-const DEFAULT_SERVER = '';
+// Один выбранный игровой backend. В браузере используем тот же origin, на телефоне — Render.
+// ?server= оставлен только для локальной отладки; игрокам вводить адрес не нужно.
+const DEFAULT_SERVER = 'breach-point-rob-run-mobile.onrender.com';
 const REMOTE_SERVER_CFG = 'https://raw.githubusercontent.com/' + 'tyronik2x2v2-stack/Rob-Run_Mobile' + '/main/server.json';
+let configuredServer = DEFAULT_SERVER;
 function cleanHost(v) { return String(v || '').trim().replace(/^[a-z]+:\/\//i, '').replace(/\/+$/, ''); }
 function netHost() {
   try {
     const q = new URLSearchParams(location.search).get('server');
-    if (q) return cleanHost(q);
+    if (q) return cleanHost(q); // override только для локальной отладки
   } catch (e) {}
-  const saved = localStorage.getItem('rrm_server');
-  if (saved) return saved;
-  const remote = localStorage.getItem('ld_remote_server');
-  if (remote) return remote;
-  if (DEFAULT_SERVER) return DEFAULT_SERVER;
-  if (/^https?:$/.test(location.protocol) && !/app\.robrun\.mobile/.test(location.host) && location.host) return location.host;
-  return '';
+  const web = /^https?:$/.test(location.protocol) && !/app\.robrun\.mobile/.test(location.host) && location.host;
+  if (web) return location.host; // веб-клиент и API всегда используют один origin
+  return configuredServer; // Capacitor использует фиксированный Render или server.json
+}
+async function loadRemoteServer() {
+  try {
+    const r = await fetch(REMOTE_SERVER_CFG + '?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    const j = await r.json();
+    configuredServer = cleanHost(j.server) || DEFAULT_SERVER;
+  } catch (e) { /* используем встроенный Render по умолчанию */ }
 }
 function isLocalHost(h) { return /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h); }
 function apiBase() {
@@ -762,15 +768,6 @@ function apiBase() {
   if (!h) return '';
   const secure = !(isLocalHost(h) && location.protocol === 'http:') && !(location.protocol === 'http:' && h === location.host);
   return (secure ? 'https://' : 'http://') + h;
-}
-async function loadRemoteServer() {
-  try {
-    const r = await fetch(REMOTE_SERVER_CFG + '?t=' + Date.now(), { cache: 'no-store' });
-    if (!r.ok) return;
-    const j = await r.json();
-    const h = cleanHost(j.server);
-    if (h) localStorage.setItem('ld_remote_server', h); else localStorage.removeItem('ld_remote_server');
-  } catch (e) {}
 }
 async function api(pathname, body) {
   const base = apiBase();
@@ -812,7 +809,7 @@ function applyAccount() {
 function showAuth() {
   $('menu').classList.add('hidden');
   $('auth').classList.remove('hidden');
-  $('authErr').textContent = netHost() ? '' : '⚙️ Сервер ещё не настроен — нажми «адрес сервера»';
+  $('authErr').textContent = '';
 }
 function showMenuAfterAuth() { showMenu(); }
 function setupAuth() {
@@ -828,13 +825,6 @@ function setupAuth() {
   $('tabLogin').onclick = () => { sfx.click(); setTab(false); };
   $('tabReg').onclick = () => { sfx.click(); setTab(true); };
   $('authVer').textContent = 'BREACH POINT v' + APP_VERSION;
-  $('authSrv').onclick = () => {
-    const v = prompt('Адрес онлайн-сервера (например breach-point.onrender.com):', netHost());
-    if (v === null) return;
-    const h = cleanHost(v);
-    if (h) localStorage.setItem('rrm_server', h); else localStorage.removeItem('rrm_server');
-    $('authErr').textContent = h ? '✅ Сервер: ' + h : '';
-  };
   const go = async () => {
     const nick = $('authNick').value.trim(), pass = $('authPass').value;
     if (nick.length < 3) { $('authErr').textContent = 'Введи ник (минимум 3 символа)'; return; }
@@ -857,6 +847,7 @@ function setupAuth() {
   $('authPass2').onkeydown = $('authPass').onkeydown = (e) => { if (e.key === 'Enter') go(); };
   $('btnLogout').onclick = () => { sfx.click(); logout(); };
   loadAccount();
+  loadRemoteServer();
   if (ACC.token && ACC.nick) {
     showMenuAfterAuth();
     // проверяем токен и обновляем статистику в фоне
@@ -864,7 +855,6 @@ function setupAuth() {
   } else {
     showAuth();
   }
-  loadRemoteServer().then(() => { if (!$('auth').classList.contains('hidden') && netHost()) $('authErr').textContent = ''; });
 }
 
 
