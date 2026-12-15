@@ -228,6 +228,27 @@ const district = (() => {
               }
             }
           }
+          // Recessed vents, conduit, lamps and awnings break up repeating bays.
+          if (!isGate && !town && height > 4 && (index + i) % 3 === 0) {
+            detail(u,2.4,1.42,0.91,0.11,trim);
+            detail(u,2.4,1.28,0.77,0.14,dark);
+            for (let n=0;n<6;n++) detail(u,2.1+n*0.12,1.27,0.062,0.19,steel);
+            detail(u-0.42,1.1,0.054,2.2,0.087,steel);
+            detail(u-0.42,1.21,0.37,0.5,0.15,trim);
+            detail(u-0.42,1.29,0.19,0.089,0.16,0xd18d34);
+          }
+          if (town && isGate) {
+            for (let n=-3;n<=3;n++) {
+              const cloth = n % 2 ? 0xf0cd91 : index % 2 ? 0x206b77 : 0xb54e38;
+              detail(u+n*0.35,2.98,0.351,0.09,0.88,cloth);
+              detail(u+n*0.35,2.87,0.351,0.19,0.06,cloth,0.82);
+            }
+          }
+          if (!town && height > 5.3 && (index+i)%4 === 1) {
+            detail(u,height+0.5,2.61,0.7,1.04,steel,-1.23);
+            detail(u,height+0.88,2.77,0.1,1.14,trim,-1.27);
+            for (let j=-3;j<=3;j++) detail(u+j*0.31,height+0.5,0.18,0.45,0.07,dark,-0.22);
+          }
           if (isGate) {
             const width = town ? 1.6 : 3.45;
             const h = town ? 2.55 : 3.2;

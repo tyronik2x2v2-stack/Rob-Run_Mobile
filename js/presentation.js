@@ -4,7 +4,7 @@
 // space, so the markings stay aligned across all the separate GLB materials.
 const equipment = (() => {
   const finishes = {
-    ember: ['#263144', '#536575', '#f26718', '#ffbc55'],
+    ember: ['#182533', '#384959', '#e25718', '#ffb444'],
     ice: ['#14213e', '#32539f', '#11c9ce', '#abffff'],
     graphite: ['#181d23', '#323a44', '#4b5662', '#a8b7c3']
   };
@@ -18,8 +18,8 @@ const equipment = (() => {
     p.fillStyle = colors[0]; p.fillRect(0, 0, c.width, c.height);
     p.save();
     p.transform(1, 0, -0.56, 1, 160, 0);
-    for (const [x, w, tone] of [[-60,225,1],[52,32,2],[97,6,3],[226,98,2],[302,7,3],[330,13,2],
-      [490,200,1],[586,45,2],[640,12,3],[690,48,2],[805,7,2],[818,4,3],[948,92,1]]) {
+    for (const [x, w, tone] of [[-60,225,1],[52,32,2],[97,6,3],[226,55,2],[274,7,3],[289,9,2],
+      [490,200,1],[586,22,2],[615,4,3],[690,48,2],[805,7,2],[818,4,3],[948,92,1]]) {
       p.fillStyle = colors[tone]; p.fillRect(x, 0, w, 512);
     }
     for (let x = -100; x < 1280; x += 12) {
@@ -28,7 +28,7 @@ const equipment = (() => {
     p.restore();
     p.fillStyle = '#070e18'; p.fillRect(0, 236, 1024, 17); p.fillRect(0, 388, 1024, 113);
     p.fillStyle = colors[3]; p.fillRect(0, 234, 1024, 2);
-    p.fillStyle = '#e0eaef'; p.font = 'bold italic 30px sans-serif'; p.fillText('BP  //  62', 362, 213);
+    p.fillStyle = '#e0eaef'; p.font = 'bold italic 30px sans-serif'; p.fillText('BP  //  63', 366, 213);
     p.font = 'bold 12px monospace'; p.fillText('FIELD SERIES', 364, 228);
     for (let i = 0; i < 18000; i++) {
       p.fillStyle = i % 2 ? '#f5ffff22' : '#04060938';
@@ -50,7 +50,7 @@ const equipment = (() => {
       for (let i = 0; i < pos.count; i++) {
         v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
         const u = (v.x - bounds.min.x) / (bounds.max.x - bounds.min.x);
-        uv.setXY(i, u, (v.y - bounds.min.y + Math.abs(v.z) * 0.6) / (bounds.max.y - bounds.min.y) * 0.86);
+        uv.setXY(i, 1 - u, (v.y - bounds.min.y + Math.abs(v.z) * 0.6) / (bounds.max.y - bounds.min.y) * 0.86);
       }
       geometry.setAttribute('uv', uv);
       projections.set(source, geometry);
@@ -59,9 +59,9 @@ const equipment = (() => {
     const mat = mesh.material;
     mat.map = pattern(wid === 'pulse' ? 'ice' : SET.finish);
     const dark = /Dark|Black|Wood/i.test(mat.name);
-    mat.color.setScalar(dark ? 0.36 : 1);
+    mat.color.setScalar(dark ? 0.48 : 0.86);
     mat.metalness = dark ? 0.35 : 0.17;
-    mat.roughness = dark ? 0.44 : 0.32;
+    mat.roughness = dark ? 0.54 : 0.42;
     if (wid === 'pulse') {
       mat.emissiveMap = mat.map;
       mat.emissive.setHex(0x00dbff);
@@ -89,12 +89,7 @@ const equipment = (() => {
     });
   }
 
-  const ball = new THREE.SphereGeometry(1, 12, 8);
-  const band = new THREE.CylinderGeometry(1, 1, 1, 16);
-  const sleeve = new THREE.CylinderGeometry(0.7, 1, 1, 16);
-  for (const g of [ball, band, sleeve]) g.userData.shared = true;
-
-  let visorMat, weave;
+  let visorMat;
   function visor() {
     if (visorMat) return visorMat;
     const c = document.createElement('canvas');
@@ -108,86 +103,43 @@ const equipment = (() => {
     for (let i = 0; i < 50; i++) p.fillRect(i * 5, 130, 5, -Math.random() * 14);
     const matcap = new THREE.CanvasTexture(c);
     matcap.encoding = THREE.sRGBEncoding;
-    visorMat = new THREE.MeshMatcapMaterial({ matcap, skinning: true });
+    visorMat = new THREE.MeshMatcapMaterial({ matcap });
     visorMat.userData.shared = true;
     return visorMat;
   }
 
-  function textile() {
-    if (weave) return weave;
-    const c = document.createElement('canvas');
-    c.width = c.height = 512;
-    const p = c.getContext('2d');
-    p.fillStyle = '#d1d1d1'; p.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 110; i++) {
-      const x = Math.random() * 512, y = Math.random() * 512;
-      p.fillStyle = ['#41414188', '#0a0a0a66', '#e3e3e366'][i % 3];
-      for (let k = 0; k < 15; k++)
-        p.fillRect(Math.floor((x + Math.random() * 62) / 8) * 8, Math.floor((y + Math.random() * 34) / 8) * 8, 24, 16);
-    }
-    for (let i = 0; i < 512; i += 4) {
-      p.fillStyle = '#0000004a'; p.fillRect(0, i, 512, 1);
-      p.fillStyle = '#ffffff52'; p.fillRect(i, 0, 1, 512);
-    }
-    weave = new THREE.CanvasTexture(c);
-    weave.encoding = THREE.sRGBEncoding;
-    return weave;
-  }
-  function glove(left, team) {
-    const hand = new THREE.Group();
-    const dir = left ? -1 : 1;
-    const fabric = color => new THREE.MeshStandardMaterial({ color: new THREE.Color(color).convertSRGBToLinear(), roughness: 0.78 });
-    const cuff = fabric(0x111722), shell = fabric(0x303840), pad = fabric(0x505c66);
-    const cloth = fabric(team === 'ct' ? 0x36465c : 0x755239);
-    cloth.map = textile();
-    const trim = fabric(team === 'ct' ? 0xf38628 : 0xe7be82);
-    function piece(geo, mat, x, y, z, w, h, d) {
-      const part = new THREE.Mesh(geo, mat);
-      part.position.set(x, y, z); part.scale.set(w, h, d);
-      hand.add(part);
-      return part;
-    }
-    const wrist = new THREE.Vector3(dir * 0.013, -0.01, 0.038);
-    const axis = new THREE.Vector3(dir * (left ? -0.62 : -0.40), left ? 0.52 : 0.28, -1).normalize();
-    const along = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis);
-    function wrap(geo, mat, offset, radius, length) {
-      const at = wrist.clone().addScaledVector(axis, -offset);
-      piece(geo, mat, at.x, at.y, at.z, radius, length, radius).quaternion.copy(along);
-    }
-    wrap(sleeve, cloth, 0.304, 0.073, 0.52);
-    wrap(band, cuff, 0.032, 0.047, 0.082);
-    wrap(band, shell, 0.035, 0.049, 0.039);
-    wrap(band, trim, 0.049, 0.050, 0.005);
-    for (let i = 0; i < 3; i++) wrap(band, cloth, 0.083 + i * 0.037, 0.057 + 0.003 * i, 0.017);
-    piece(ball, shell, 0, 0, 0, 0.044, 0.044, 0.065);
-    piece(ball, cuff, dir * 0.028, 0.008, 0.001, 0.02, 0.034, 0.045);
-    for (let i = 0; i < 4; i++) {
-      const y = 0.024 - i * 0.017;
-      const z = -0.041 + i * 0.004;
-      piece(ball, shell, -dir * 0.009, y, z, 0.044, 0.012, 0.021);
-      piece(ball, pad, dir * 0.032, y, z + 0.018, 0.015, 0.009, 0.018);
-    }
-    piece(ball, shell, dir * 0.012, 0.037, -0.003, 0.019, 0.014, 0.049).rotation.x = 0.27;
-    return hand;
-  }
-
   function pose(model, wid, len) {
     const short = WEAPONS[wid].slot === 2, blade = wid === 'knife';
-    const right = glove(false, G.team);
-    right.position.set(0.009, blade ? 0 : -0.04, blade ? -0.04 : -len * (short ? 0.11 : 0.23));
-    model.add(right);
-    if (!blade) {
-      const left = glove(true, G.team);
-      left.position.set(-0.027, short ? -0.056 : -0.031, -len * (short ? 0.34 : 0.57));
-      left.rotation.z = -0.55;
-      model.add(left);
-      model.userData.support = left;
-      model.userData.grip = left.position.clone();
+    const team = G.team === 't' ? 't' : 'ct';
+    const fit = wardrobe.grip(wid,len,team,true);
+    fit.root.position.set(0,fit.y*len,blade ? -0.055 : (fit.main-0.92)*len);
+    model.add(fit.root);
+    if (fit.left) {
+      model.userData.support = fit.left;
+      model.userData.grip = fit.left.position.clone();
     }
-    Object.assign(model.userData, { wid, len, short, blade, aim: 0, yaw: L.yaw, pitch: L.pitch,
+    const connections = [];
+    for (const hand of [fit.right, fit.left]) {
+      if (!hand) continue;
+      const arm = wardrobe.sleeve(team,0,true);
+      model.add(arm);
+      const elbow = hand === fit.left ? new THREE.Vector3(-0.285,-0.401,-0.076) : new THREE.Vector3(0.39,-0.35,0.061);
+      connections.push({arm, hand, elbow});
+    }
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), inverse = new THREE.Matrix4();
+    function follow() {
+      model.updateMatrix();
+      inverse.copy(model.matrix).invert();
+      for (const {arm,hand,elbow} of connections) {
+        hand.updateMatrix();
+        a.copy(hand.userData.wrist).applyMatrix4(hand.matrix).add(fit.root.position);
+        b.copy(elbow).applyMatrix4(inverse);
+        wardrobe.span(arm,a,b);
+      }
+    }
+    Object.assign(model.userData, { wid, len, short, blade, follow, top: fit.height*len, aim: 0, yaw: L.yaw, pitch: L.pitch,
       dx: 0, dy: 0, stride: 0, land: 0, ground: L.ground, inspect: 0 });
   }
-
   function inspect() {
     if (!vm || !L.alive || L.drawT > 0 || L.fireHeld || L.aim || L.reloadT > 0) return;
     vm.userData.inspect = 2.45;
@@ -218,21 +170,28 @@ const equipment = (() => {
     if (m.support) {
       const reach = Math.sin(Math.PI * THREE.MathUtils.smoothstep(reload, 0.12, 0.85));
       m.support.position.copy(m.grip);
-      m.support.position.y -= reach * 0.22 + inspect * 0.46;
+      m.support.position.y -= reach * 0.21;
       m.support.position.z += reach * (m.short ? 0.035 : 0.17);
       m.support.rotation.x = reach * 0.9;
     }
     model.position.set(
       lerp(m.short ? 0.145 : 0.175, 0, m.aim) + Math.sin(L.bob) * 0.011 * bob + m.dx * 0.003 + inspect * (m.short ? -0.035 : 0.045) - slash * 0.23,
-      lerp(m.short ? -0.137 : -0.158, m.short ? -0.084 : -0.137, m.aim) - Math.abs(Math.cos(L.bob)) * 0.012 * bob
+      lerp(m.short ? -0.137 : -0.166, -m.top - 0.016, m.aim) - Math.abs(Math.cos(L.bob)) * 0.012 * bob
         + Math.sin(t * 2.5) * 0.0025 - m.dy * 0.004 - m.land * 0.034 - tilt * 0.038 - draw * 0.26 + inspect * 0.108 + slash * 0.07,
-      (m.short ? -0.282 : -0.211) + kick * 0.041 - inspect * (m.short ? 0.034 : 0.245) - slash * 0.11
+      (m.short ? -0.282 : -0.244) + kick * 0.041 - inspect * (m.short ? 0.034 : 0.245) - slash * 0.11
     );
     model.rotation.set(
       kick * (m.short ? 0.155 : 0.081) + tilt * 0.28 - draw * 0.33 + m.land * 0.047 - m.dy * 0.009 + inspect * 0.08,
       (1 - m.aim) * 0.044 - m.dx * 0.011 + inspect * (1.01 + 0.18 * Math.sin(m.inspect * 3)) + slash * 0.6,
       -tilt * 0.83 + Math.sin(L.bob) * 0.025 * bob + draw * 0.43 + inspect * (0.18 + 0.24 * Math.sin(m.inspect * 4)) - slash * 0.96, 'YXZ'
     );
+    if (m.blade) {
+      model.rotation.y += 0.36;
+      model.rotation.z -= 0.32;
+      model.rotation.x += 0.19;
+      model.position.y += 0.041;
+    }
+    m.follow();
     L.kick = Math.max(0, L.kick - dt * (m.blade ? 4.1 : 8.6));
   }
   return { finish, pose, animate, inspect, remove, visor };
@@ -259,71 +218,91 @@ const actorPose = (() => {
     }
     return blob.clone();
   }
-  const v = () => new THREE.Vector3();
-  const a = v(), b = v(), goal = v(), bend = v(), target = v(), local = v(), delta = new THREE.Quaternion();
-  function arm(rig, group, side) {
-    const top = rig.getObjectByName('UpperArm' + side), fore = rig.getObjectByName('LowerArm' + side);
-    const wrist = rig.getObjectByName('Wrist' + side);
-    if (!top || !fore || !wrist) return () => {};
-    const palm = rig.getObjectByName('Index1' + side);
-    for (const finger of ['Index', 'Middle', 'Ring', 'Pinky']) {
-      for (const joint of [2, 3, 4]) {
-        const part = rig.getObjectByName(finger + joint + side);
-        if (part) part.rotation.x = 0.92;
-      }
+  function bind(rig, group, held, menu, team, variant) {
+    const V = THREE.Vector3;
+    const head = wardrobe.helmet(team,variant,menu), body = wardrobe.jacket(team,variant,menu);
+    group.add(body, head);
+    const up = new V(0,1,0), axis = new V(), pole = new V(), elbow = new V(), goal = new V(), origin = new V();
+    const inverse = new THREE.Matrix4();
+    const joints = {};
+    for (const name of ['Chest','Torso','Head','WristL','WristR','UpperLegL','UpperLegR','LowerLegL','LowerLegR','FootL','FootR'])
+      joints[name] = { bone: rig.getObjectByName(name), p: new V() };
+    function side(s, sign) {
+      const thigh = wardrobe.limb('thigh',team,variant,menu), shin = wardrobe.limb('shin',team,variant,menu);
+      const boot = wardrobe.limb('boot',team,variant,menu), upper = wardrobe.limb('upper',team,variant,menu);
+      const lower = wardrobe.sleeve(team,variant,menu);
+      group.add(thigh,shin,boot,upper,lower);
+      const hip = joints['UpperLeg'+s].p, knee = joints['LowerLeg'+s].p, foot = joints['Foot'+s].p;
+      const ankle = new V();
+      return hand => {
+        ankle.copy(foot); ankle.y += 0.075;
+        wardrobe.span(thigh,knee,hip,0.42);
+        wardrobe.span(shin,ankle,knee,0.405);
+        boot.position.copy(foot);
+        boot.quaternion.copy(body.quaternion);
+        boot.rotateY(sign * 0.14);
+        if (hand) {
+          hand.updateMatrix();
+          goal.copy(hand.userData.wrist).applyMatrix4(hand.matrix).applyMatrix4(hand.parent.matrix).applyMatrix4(held.matrix);
+        } else goal.copy(joints['Wrist'+s].p);
+        origin.set(sign*0.203,0.055,0).applyQuaternion(body.quaternion).add(body.position);
+        axis.copy(goal).sub(origin);
+        const d = axis.length();
+        axis.normalize();
+        pole.set(sign*0.74,-1,-0.43).applyQuaternion(body.quaternion);
+        pole.addScaledVector(axis,-pole.dot(axis)).normalize();
+        elbow.copy(origin).addScaledVector(axis,d/2).addScaledVector(pole,Math.sqrt(Math.max(0,0.30**2-d*d/4)));
+        wardrobe.span(upper,origin,elbow);
+        wardrobe.span(lower,goal,elbow);
+      };
     }
-    // Rotate in each bone's parent coordinates. The model may be mirrored
-    // or scaled by a crouch animation, so avoid world-space rotations.
-    function reach(bone, child, to) {
-      bone.parent.worldToLocal(a.copy(to)).sub(bone.position).normalize();
-      b.copy(child.position).normalize().applyQuaternion(bone.quaternion);
-      bone.quaternion.premultiply(delta.setFromUnitVectors(b, a));
-      bone.updateMatrixWorld(true);
-    }
-    return (at) => {
-      const root = top.parent;
-      root.worldToLocal(goal.copy(at)).sub(top.position);
-      const upper = fore.position.length(), lower = wrist.position.length();
-      const d = Math.max(0.001, Math.min(upper + lower, goal.length()));
-      goal.normalize();
-      const along = (upper * upper + d * d - lower * lower) / (2 * d);
-      bend.set(side === 'R' ? -0.5 : 0.5, -1, 0).transformDirection(group.matrixWorld);
-      root.getWorldQuaternion(delta).invert();
-      bend.applyQuaternion(delta);
-      bend.addScaledVector(goal, -bend.dot(goal)).normalize().multiplyScalar(Math.sqrt(Math.max(0, upper * upper - along * along)));
-      bend.addScaledVector(goal, along).add(top.position);
-      root.localToWorld(bend);
-      reach(top, fore, bend);
-      reach(fore, wrist, at);
-      if (palm) {
-        bend.set(side === 'R' ? 0.03 : -0.035, 0.08, 0.04).transformDirection(group.matrixWorld);
-        bend.multiplyScalar(0.13).add(local.setFromMatrixPosition(wrist.matrixWorld));
-        reach(wrist, palm, bend);
+    const left = side('L',1), right = side('R',-1);
+    const freeHand = wardrobe.glove('right',team,menu);
+    freeHand.scale.x = -1;
+    group.add(freeHand);
+    let elapsed = 0, recoil = 0;
+    return (id, clip, pitch, hands, dt, fired) => {
+      // Only the source bones are animated. Extract positions in the character's
+      // local frame so world rotation and crouch scaling never affect the solve.
+      group.updateWorldMatrix(true,false);
+      rig.updateMatrixWorld(true);
+      inverse.copy(group.matrixWorld).invert();
+      for (const key in joints) {
+        const {bone,p} = joints[key];
+        p.setFromMatrixPosition(bone.matrixWorld).applyMatrix4(inverse);
       }
-    };
-  }
-  function bind(rig, group, held, menu) {
-    const right = arm(rig, group, 'R'), left = arm(rig, group, 'L');
-    const hand = rig.getObjectByName('WristR'), chest = rig.getObjectByName('Chest');
-    return (id, clip, pitch) => {
-      if (!hand || !chest) return;
-      const long = WEAPONS[id].slot === 1;
-      const relaxed = clip === 'death' || clip === 'hit' || id === 'knife';
-      group.updateWorldMatrix(true, true);
-      group.worldToLocal(local.setFromMatrixPosition((relaxed ? hand : chest).matrixWorld));
-      held.position.copy(local);
-      if (relaxed) {
-        held.rotation.set(clip === 'knife' ? -0.28 : 0.75, 0.15, 0);
-        return;
+      elapsed += dt;
+      recoil = fired ? 1 : recoil*Math.exp(-dt*17);
+      const tilt = THREE.MathUtils.clamp(pitch || 0,-0.69,0.69);
+      const chest = joints.Chest.p;
+      body.position.copy(chest);
+      body.quaternion.setFromUnitVectors(up,axis.copy(chest).sub(joints.Torso.p).normalize());
+      head.position.copy(joints.Head.p);
+      head.quaternion.copy(body.quaternion);
+      head.rotateX(menu ? -0.07 : -tilt * 0.7 - 0.1);
+      if (menu) head.rotateY(-0.15 + 0.095*Math.sin(elapsed*1.35));
+      if (id === 'knife' || clip === 'death') {
+        held.position.copy(joints.WristR.p);
+        if (clip !== 'death') { held.position.x -= 0.057; held.position.z += 0.125; }
+        held.rotation.set(clip === 'knife' ? -0.38 : 0.43,0.17,0.19);
+      } else {
+        const small = WEAPONS[id].slot === 2;
+        const breath = Math.sin(elapsed*2.35);
+        held.position.copy(chest);
+        held.position.x -= menu ? 0.152 : 0.095;
+        held.position.y += (menu ? -0.099 : -0.003 + tilt*0.27) + breath*0.005 + recoil*0.015;
+        held.position.z += (menu ? 0.277 : small ? 0.47 : 0.305) - recoil*0.042;
+        held.rotation.set(menu ? 0.285 + breath*0.023 : -tilt - recoil*0.125,menu ? 1.135 : 0.13,menu ? -0.11 : 0,'YXZ');
       }
-      const tilt = THREE.MathUtils.clamp(pitch || 0, -0.68, 0.68);
-      held.position.x -= 0.13;
-      held.position.y += menu ? -0.12 : -0.04 + tilt * 0.26;
-      held.position.z += menu ? 0.22 : long ? 0.23 : 0.39;
-      held.rotation.set(menu ? 0.31 : -tilt, menu ? 1.07 : 0.16, menu ? -0.12 : 0, 'YXZ');
-      held.updateMatrixWorld(true);
-      right(target.set(-0.025, -0.082, -0.04).applyMatrix4(held.matrixWorld));
-      left(target.set(0.04, -0.065, long ? 0.225 : 0.02).applyMatrix4(held.matrixWorld));
+      held.updateMatrix();
+      right(hands.right);
+      freeHand.visible = !hands.left;
+      if (freeHand.visible) {
+        freeHand.position.copy(joints.WristL.p);
+        freeHand.position.y -= 0.036;
+        freeHand.rotation.set(-1.04,Math.PI,0);
+      }
+      left(hands.left);
     };
   }
   return { bind, shadow };

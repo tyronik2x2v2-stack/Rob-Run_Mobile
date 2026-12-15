@@ -184,7 +184,14 @@ input.field:focus{border-color:#f59e0b}
 #chatInput{flex:1;background:rgba(255,255,255,.08);border:1px solid var(--line);color:#fff;border-radius:8px;padding:7px;font-size:14px;outline:none;user-select:text;-webkit-user-select:text}
 #chatForm button{background:#f59e0b;border:none;border-radius:8px;padding:0 12px;font-weight:900}
 
-#updateBar{position:fixed;left:50%;top:calc(46px + env(safe-area-inset-top));transform:translateX(-50%);z-index:60;background:linear-gradient(135deg,#f59e0b,#ef4444);border:none;color:#fff;font-weight:900;font-size:13px;padding:9px 16px;border-radius:99px;box-shadow:0 6px 20px rgba(239,68,68,.5)}
+#updateBar{position:fixed;left:50%;top:calc(8px + env(safe-area-inset-top));transform:translateX(-50%);z-index:60;white-space:nowrap;max-width:96vw;
+ background:#111b26f7;border:1px solid #536474;color:#fff;font-weight:800;font-size:13px;padding:8px 15px 10px;border-radius:6px;box-shadow:0 6px 20px #0005}
+#updateBar.inMatch{top:calc(54px + env(safe-area-inset-top));padding:5px 10px 7px;opacity:.85}
+#updateBar.inMatch,#updateBar.inMatch span{font-size:10px}
+#updateBar:disabled{opacity:1;pointer-events:none}
+#updateBar::after{content:'';position:absolute;bottom:0;left:0;height:3px;background:#ff923c;width:var(--progress);transition:width .15s}
+#updateStatus{font-size:12px;font-weight:600;margin-left:12px;color:#ffad64}
+@media(max-width:520px){#updateStatus{display:block;margin:4px 0 0}}
 #toast{position:fixed;left:50%;bottom:calc(26% + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:70;background:rgba(8,11,17,.92);border:1px solid var(--line);border-radius:10px;padding:8px 14px;font-weight:800;font-size:13px;text-align:center;max-width:80vw}
 #loader{position:fixed;inset:0;z-index:80;background:#07090d;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
 #loader .bar{width:min(260px,60vw);height:6px;background:rgba(255,255,255,.12);border-radius:99px;overflow:hidden}
@@ -289,7 +296,7 @@ input.field:focus{border-color:#f59e0b}
     </div>
     <div class="service">
       <button class="serverLink" id="menuServer">Игровой сервер</button>
-      <button class="link" id="updateCheck">Обновления · <span id="verLabel">v6.2.0</span></button>
+      <button class="link" id="updateCheck">Обновления · <span id="verLabel">v6.3.0</span></button>
     </div>
   </div>
   <div id="menuRight">
@@ -361,7 +368,7 @@ input.field:focus{border-color:#f59e0b}
   <form id="chatForm"><input id="chatInput" maxlength="120" placeholder="Сообщение…" autocomplete="off"><button type="submit">➤</button></form>
 </div>
 
-<button id="updateBar" class="hidden"></button>
+<button id="updateBar" class="hidden" aria-live="polite"><span id="updateTitle"></span><span id="updateStatus"></span></button>
 <div id="toast" class="hidden"></div>
 <div id="loader"><div class="title">BREACH <b>POINT</b></div><b id="loadText" style="font-size:13px;color:#94a3b8">Загрузка…</b><div class="bar"><i id="loadBar"></i></div></div>
 <div id="rotate" class="hidden"><div class="ic">📱</div><b>Поверни телефон горизонтально</b><span style="color:#94a3b8;font-size:13px">Шутер работает в альбомной ориентации</span></div>
@@ -385,6 +392,8 @@ input.field:focus{border-color:#f59e0b}
 </dialog>
 <script src="vendor/RGBELoader.js"></script>
 <script src="js/environment.js"></script>
+<script src="js/sound.js"></script>
+<script src="js/models.js"></script>
 <script src="js/presentation.js"></script>
 <script src="js/game.js"></script>
 </body>

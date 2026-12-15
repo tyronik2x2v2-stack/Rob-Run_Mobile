@@ -37,71 +37,6 @@ const SET = Object.assign({ sens: 1, vol: 0.8, hq: false, leftFire: true, finish
   (() => { try { return JSON.parse(localStorage.getItem('bp_settings') || '{}'); } catch (e) { return {}; } })());
 function saveSettings() { localStorage.setItem('bp_settings', JSON.stringify(SET)); }
 
-/* ---------- Звук (WebAudio, синтез без файлов) ---------- */
-let AC = null, noiseBuf = null;
-function audio() {
-  if (!AC) {
-    try {
-      AC = new (window.AudioContext || window.webkitAudioContext)();
-      noiseBuf = AC.createBuffer(1, AC.sampleRate * 1.6, AC.sampleRate);
-      const d = noiseBuf.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    } catch (e) { return null; }
-  }
-  if (AC.state === 'suspended') AC.resume();
-  return AC;
-}
-function tone(f, d, type, v, slide) {
-  const ac = audio(); if (!ac || SET.vol <= 0) return;
-  const o = ac.createOscillator(), g = ac.createGain();
-  o.type = type || 'square'; o.frequency.setValueAtTime(f, ac.currentTime);
-  if (slide) o.frequency.linearRampToValueAtTime(Math.max(30, f + slide), ac.currentTime + d);
-  g.gain.setValueAtTime((v || 0.08) * SET.vol, ac.currentTime);
-  g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + d);
-  o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + d);
-}
-function noise(d, freq, v) {
-  const ac = audio(); if (!ac || SET.vol <= 0 || v < 0.004) return;
-  const s = ac.createBufferSource(); s.buffer = noiseBuf;
-  const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = freq;
-  const g = ac.createGain();
-  g.gain.setValueAtTime(v * SET.vol, ac.currentTime);
-  g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + d);
-  s.connect(f); f.connect(g); g.connect(ac.destination); s.start(); s.stop(ac.currentTime + d);
-}
-function volAt(x, z) {
-  const d = Math.hypot(x - camera.position.x, z - camera.position.z);
-  return clamp(1 - d / 80, 0.04, 1);
-}
-const sfx = {
-  click: () => tone(700, 0.04, 'square', 0.04),
-  shot: (wid, x, z) => {
-    const w = WEAPONS[wid];
-    if (!w?.snd) return;
-    const v = x == null ? 1 : volAt(x, z);
-    const [tail, cutoff, pitch] = w.snd;
-    noise(tail * 1.35, cutoff * (0.32 + v * 0.68), 0.46 * v);
-    tone(pitch * rand(0.96, 1.04), 0.064, 'triangle', 0.18 * v, -pitch * 0.65);
-    tone(wid === 'pulse' ? 950 : 100, tail, 'sine', 0.18 * v, wid === 'pulse' ? -810 : -65);
-  },
-  knife: () => noise(0.09, 3500, 0.12),
-  empty: () => tone(1400, 0.03, 'square', 0.04),
-  reload: () => { tone(520, 0.05, 'square', 0.05); setTimeout(() => tone(820, 0.05, 'square', 0.05), 300); },
-  hit: () => tone(1900, 0.035, 'square', 0.05),
-  head: () => { tone(2700, 0.06, 'triangle', 0.1); tone(1300, 0.09, 'sine', 0.06); },
-  hurt: () => { noise(0.14, 700, 0.3); tone(160, 0.12, 'sine', 0.1, -60); },
-  step: (v) => noise(0.05, 500, 0.05 * v),
-  buy: () => { tone(880, 0.06, 'square', 0.05); setTimeout(() => tone(1320, 0.08, 'square', 0.05), 60); },
-  beep: (v) => tone(2000, 0.08, 'square', 0.1 * Math.max(0.25, v)),
-  boom: () => { noise(1.6, 260, 1); tone(55, 1.3, 'sine', 0.5, -25); },
-  win: () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.18, 'square', 0.06), i * 110)),
-  lose: () => [440, 349, 262].forEach((f, i) => setTimeout(() => tone(f, 0.22, 'triangle', 0.08), i * 150)),
-  start: () => { tone(660, 0.12, 'square', 0.06); setTimeout(() => tone(990, 0.2, 'square', 0.06), 140); },
-  plant: () => [0, 1, 2].forEach((i) => setTimeout(() => tone(1500, 0.06, 'square', 0.08), i * 120)),
-  msg: () => tone(1100, 0.05, 'sine', 0.05),
-  cash: () => tone(1500, 0.08, 'triangle', 0.06)
-};
-
 /* ======================= 3D-сцена ======================= */
 let scene, camera, renderer, sun;
 const MODEL = {}, CLIPS = {};
@@ -390,17 +325,17 @@ function buildSkyline(kind) {
 }
 
 /* ======================= Бойцы (модели людей) ======================= */
-// Внешность: спецназ — тактическая форма; налётчики — уличная одежда (перекрашенная)
+// Each outfit uses the matching motion clips from the original rig.
 const SKINS = {
   ct: [
     { key: 'swat', name: 'Штурмовик' },
-    { key: 'swat', name: 'Штурмовик «Гроза»', recolor: { Swat: 0x1e3a5f } },
-    { key: 'swat', name: 'Штурмовик «Пустыня»', recolor: { Swat: 0x7a6a4a } }
+    { key: 'swat', name: 'Штурмовик «Гроза»' },
+    { key: 'swat', name: 'Штурмовик «Пустыня»' }
   ],
   t: [
     { key: 'punk', name: 'Налётчик' },
-    { key: 'hoodie', name: 'Тень', recolor: { Purple: 0x3f3f46, LightBlue: 0x27272a } },
-    { key: 'hoodie', name: 'Рыжий', recolor: { Purple: 0xc2410c, LightBlue: 0x292524 } }
+    { key: 'hoodie', name: 'Тень' },
+    { key: 'hoodie', name: 'Рыжий' }
   ]
 };
 const CLIP_ALIAS = { idle: 'Idle_Gun_Pointing', rest: 'Idle_Gun', shoot: 'Idle_Gun_Shoot',
@@ -444,15 +379,6 @@ function makeGun(wid, len, detailed = false) {
 }
 const GUN_LEN = { p9: 0.24, grom: 0.25, magnum: 0.3, hornet: 0.52, pulse: 0.58, ram: 0.85, storm: 0.82, falcon: 0.84, hawk: 1.05 };
 
-function makeKnife() {
-  const g = new THREE.Group();
-  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.035, 0.2), new THREE.MeshLambertMaterial({ color: 0xcbd5e1 }));
-  blade.position.z = -0.1; g.add(blade);
-  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.04, 0.11), new THREE.MeshLambertMaterial({ color: 0x1f2937 }));
-  handle.position.z = 0.055; g.add(handle);
-  return g;
-}
-
 function makeBody(team, variant, pose) {
   
   const list = SKINS[team].filter((v) => modelReady(v.key));
@@ -464,29 +390,10 @@ function makeBody(team, variant, pose) {
     head.position.y = 1.62; group.add(head);
     return { group, play: () => {}, update: () => {}, setWeapon: () => {}, hand: null, name: 'Боец' };
   }
-  const v = list[(variant | 0) % list.length];
+  const outfit = (variant | 0) % list.length;
+  const v = list[outfit];
   const rig = THREE.SkeletonUtils.clone(MODEL[v.key]);
-  rig.traverse((o) => {
-    if (!o.isMesh || !o.material) return;
-    o.castShadow = !!SET.hq; o.frustumCulled = false;
-    const mats = Array.isArray(o.material) ? o.material : [o.material];
-    const cl = mats.map((m) => {
-      if (m.name === 'Visor') return equipment.visor();
-      const c = m.clone();
-      c.userData.shared = false;
-      if (c.name === 'Skin' && v.key === 'swat') c.color.setHex(0x191d22).convertSRGBToLinear();
-      if (v.recolor && v.recolor[m.name] != null && c.color) c.color.setHex(v.recolor[m.name]).convertSRGBToLinear();
-      if (c.metalness != null) { c.metalness = 0; c.roughness = 0.85; }
-      return c;
-    });
-    o.material = Array.isArray(o.material) ? cl : cl[0];
-  });
-  rig.updateMatrixWorld(true);
-  const bb = new THREE.Box3().setFromObject(rig);
-  const size = new THREE.Vector3(); bb.getSize(size);
-  const k = 1.84 / Math.max(0.001, size.y);
-  rig.scale.setScalar(k);
-  rig.position.y = -bb.min.y * k;
+  rig.traverse(o => { if (o.isMesh) o.visible = false; });
   group.add(rig);
 
   const hand = rig.getObjectByName('WristR');
@@ -497,17 +404,25 @@ function makeBody(team, variant, pose) {
   });
   const held = new THREE.Group();
   group.add(held);
-  const follow = actorPose.bind(rig, group, held, pose === 'menu');
+  const menu = pose === 'menu';
+  const follow = actorPose.bind(rig, group, held, menu, team, outfit);
+  let hands, fired = false;
   let gun = null, gunId = '';
   const setWeapon = (wid) => {
     if (!hand || wid === gunId) return;
     gunId = wid;
     equipment.remove(gun);
-    gun = wid === 'knife' ? makeKnife() : makeGun(wid, GUN_LEN[wid] || 0.5, pose === 'menu');
+    equipment.remove(hands?.root);
+    gun = wid === 'knife' ? wardrobe.blade() : makeGun(wid, GUN_LEN[wid] || 0.5, pose === 'menu');
     if (!gun) return;
     held.add(gun);
     gun.rotation.y = wid === 'knife' ? Math.PI : -Math.PI / 2;
-    gun.position.set(0, 0.025, wid === 'knife' ? 0.05 : gun.userData.len * (WEAPONS[wid].slot === 2 ? 0.78 : 0.66));
+    const len = gun.userData.len || 0.3;
+    hands = wardrobe.grip(wid, len, team, menu);
+    held.add(hands.root);
+    hands.root.rotation.y = Math.PI;
+    hands.root.updateMatrix();
+    gun.position.set(0, -hands.y * len, wid === 'knife' ? 0.055 : len * hands.main);
     setDynamicShadow(SET.hq);
   };
   const mixer = new THREE.AnimationMixer(rig);
@@ -529,6 +444,7 @@ function makeBody(team, variant, pose) {
     if (!a) return;
     if (cur === name && name !== 'shoot' && name !== 'knife') return;
     if (cur && actions[cur] && cur !== name) actions[cur].fadeOut(fade == null ? 0.15 : fade);
+    if (name === 'shoot') fired = true;
     a.reset().setEffectiveWeight(1).fadeIn(fade == null ? 0.15 : fade).play();
     cur = name;
   };
@@ -539,7 +455,8 @@ function makeBody(team, variant, pose) {
       actions[cur].timeScale = clamp(speed / (cur === 'walk' ? 2 : 5), 0.62, 1.28);
     }
     mixer.update(dt);
-    if (gun) follow(gunId, cur, pitch);
+    if (gun) follow(gunId, cur, pitch, hands, dt, fired);
+    fired = false;
   }
   return { group, rig, play, update, contact, setDynamicShadow, setWeapon, hand, name: v.name, cur: () => cur };
 }
@@ -561,197 +478,175 @@ function makeBombMesh() {
 }
 
 /* ---------- Автообновление ---------- */
-// Источник обновлений — GitHub Releases этого репозитория.
-// В каждом релизе лежат: loot-dash-update-X.Y.Z.zip (имя оставлено прежним, чтобы обновились старые установки) (игра для обновления «по воздуху»),
-// LootDash-X.Y.Z.apk (Android), LootDash-unsigned-X.Y.Z.ipa (iPhone) и version.json.
-//  • Android / iPhone (нативное приложение): новая версия игры скачивается в фоне
-//    плагином @capgo/capacitor-updater и включается при следующем запуске
-//    (или сразу — по кнопке «🔥 Обновление»). Переустанавливать APK/IPA не нужно.
-//  • Браузер / PWA: service worker + version.json.
-const APP_VERSION = '6.2.0';
+const APP_VERSION = '6.3.0';
 const GH_REPO = 'tyronik2x2v2-stack/Rob-Run_Mobile';
-const RELEASES_URL = 'https://github.com/' + GH_REPO + '/releases/latest';
 const RELEASES_API = 'https://api.github.com/repos/' + GH_REPO + '/releases?per_page=15';
-const UPD = { busy: false, ready: null, lastCheck: 0, nativeUrl: '' };
+const UPD = { busy: false, ready: null, lastCheck: 0, version: '', progress: 0, registration: null };
 
 function cmpVer(a, b) {
-  const pa = String(a || '0').replace(/^v/, '').split('.').map((n) => parseInt(n, 10) || 0);
-  const pb = String(b || '0').replace(/^v/, '').split('.').map((n) => parseInt(n, 10) || 0);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const d = (pa[i] || 0) - (pb[i] || 0);
+  const pa = String(a).split('.'), pb = String(b).split('.');
+  for (let i = 0; i < 3; i++) {
+    const d = Number(pa[i]) - Number(pb[i]);
     if (d) return d;
   }
   return 0;
 }
-
 function isNativeApp() {
-  return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
-}
-function nativePlatform() {
-  return window.Capacitor && window.Capacitor.getPlatform ? window.Capacitor.getPlatform() : 'web';
+  return !!window.Capacitor?.isNativePlatform?.();
 }
 function updaterPlugin() {
   const C = window.Capacitor;
-  if (!C) return null;
-  if (C.Plugins && C.Plugins.CapacitorUpdater) return C.Plugins.CapacitorUpdater;
-  try { return C.registerPlugin ? C.registerPlugin('CapacitorUpdater') : null; } catch (e) { return null; }
+  return C?.Plugins?.CapacitorUpdater || C?.registerPlugin?.('CapacitorUpdater');
 }
-
-function showUpdateBar(text) {
+function updateBar(action, progress = 0, enabled = false) {
   const bar = $('updateBar');
-  bar.textContent = text;
+  bar.classList.toggle('inMatch', G.running);
+  bar.disabled = !enabled;
+  bar.style.setProperty('--progress', progress + '%');
+  $('updateTitle').textContent = 'Обновите игру · v' + UPD.version;
+  $('updateStatus').textContent = action;
   bar.classList.remove('hidden');
 }
-
-// Самый свежий релиз этой игры (в репозитории могут быть и чужие релизы — ищем наш zip)
-async function fetchLatestRelease() {
-  const res = await fetch(RELEASES_API, { cache: 'no-store', headers: { Accept: 'application/vnd.github+json' } });
-  if (!res.ok) throw new Error('github ' + res.status);
-  const list = await res.json();
-  let best = null;
-  for (const r of list) {
-    if (r.draft || r.prerelease) continue;
-    const zip = (r.assets || []).find((a) => /^loot-dash-update-.*\.zip$/.test(a.name));
-    if (!zip) continue;
-    const ver = String(r.tag_name || '').replace(/^v/, '');
-    if (!best || cmpVer(ver, best.version) > 0) {
-      const apk = (r.assets || []).find((a) => /\.apk$/.test(a.name));
-      const ipa = (r.assets || []).find((a) => /\.ipa$/.test(a.name));
-      const manifest = (r.assets || []).find((a) => a.name === 'version.json');
-      best = {
-        version: ver, zip: zip.browser_download_url, page: r.html_url,
-        apk: apk && apk.browser_download_url, ipa: ipa && ipa.browser_download_url,
-        manifest: manifest && manifest.browser_download_url, notes: r.name || ''
-      };
-    }
-  }
-  return best;
+function downloading(version, percent = 0) {
+  UPD.version = version;
+  UPD.progress = Math.max(0, Math.min(99, Math.round(percent)));
+  updateBar('Загрузка файлов · ' + UPD.progress + '%', UPD.progress);
+}
+function readyUpdate(bundle) {
+  UPD.ready = bundle;
+  updateBar(G.running ? 'Скачано · применить после матча' : 'Скачано · нажмите для перезапуска', 100, !G.running);
+}
+function failedUpdate() {
+  UPD.ready = null;
+  if (UPD.version) updateBar('Загрузка прервана · повторить', UPD.progress, true);
 }
 
-// Нативное приложение: скачать новую версию игры и поставить её на следующий запуск
 async function nativeCheckUpdate(manual) {
-  const U = updaterPlugin();
-  if (!U) { if (manual) toast('Модуль обновлений недоступен'); return; }
-  if (UPD.busy) { if (manual) toast('Обновление уже скачивается…'); return; }
-  if (UPD.ready) { showUpdateBar('🔥 Обновление v' + UPD.ready.version + ' готово — нажми, чтобы перезапустить'); return; }
-  UPD.busy = true;
+  const plugin = updaterPlugin();
+  if (!plugin) throw Error('Updater unavailable');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  let releases;
   try {
-    const rel = await fetchLatestRelease();
-    if (!rel || cmpVer(rel.version, APP_VERSION) <= 0) {
-      if (manual) toast('У тебя последняя версия v' + APP_VERSION);
-      return;
-    }
-    UPD.nativeUrl = (nativePlatform() === 'android' && rel.apk) ? rel.apk : rel.page;
-    // уже скачан ранее?
-    let bundle = null;
-    try {
-      const list = await U.list();
-      bundle = (list.bundles || []).find((b) => b.version === rel.version && b.status !== 'error');
-    } catch (e) {}
-    if (!bundle) {
-      if (manual) toast('⬇️ Скачиваю v' + rel.version + '…');
-      bundle = await U.download({ url: rel.zip, version: rel.version });
-    }
-    await U.next({ id: bundle.id });                     // включится при следующем запуске
-    UPD.ready = { id: bundle.id, version: rel.version };
-    showUpdateBar('🔥 Обновление v' + rel.version + ' готово — нажми, чтобы перезапустить');
-    toast('Обновление v' + rel.version + ' скачано');
-  } catch (e) {
-    console.warn('update', e);
-    if (manual) toast('Не удалось обновиться: ' + (e && e.message ? e.message : 'нет сети'));
-  } finally {
-    UPD.busy = false;
+    const res = await fetch(RELEASES_API, { cache: 'no-store', signal: controller.signal });
+    if (!res.ok) throw Error('GitHub ' + res.status);
+    releases = await res.json();
+  } finally { clearTimeout(timer); }
+  let latest = null;
+  for (const r of releases) {
+    if (r.draft || r.prerelease || !/^v\d+\.\d+\.\d+$/.test(r.tag_name)) continue;
+    const version = r.tag_name.slice(1);
+    const name = 'loot-dash-update-' + version + '.zip';
+    const url = 'https://github.com/' + GH_REPO + '/releases/download/' + r.tag_name + '/' + name;
+    if (cmpVer(version, latest?.version || APP_VERSION) > 0 &&
+        r.assets?.some(a => a.name === name && a.browser_download_url === url)) latest = { version, url };
   }
-}
-
-// Браузер / PWA: сравниваем с version.json рядом с игрой
-async function webCheckUpdate(manual) {
-  if (!navigator.onLine) {
-    if (manual) toast('Для проверки обновлений нужен интернет');
+  if (!latest) {
+    if (manual) toast('У тебя последняя версия v' + APP_VERSION);
     return;
   }
-  try {
-    const res = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
-    if (!res.ok) throw new Error('bad status');
-    const info = await res.json();
-    if (cmpVer(info.version, APP_VERSION) > 0) {
-      showUpdateBar('🔥 Обновление v' + info.version + ' — нажми, чтобы обновить');
-      toast('Доступно обновление v' + info.version);
-    } else if (manual) {
-      toast('У тебя последняя версия v' + APP_VERSION);
-    }
-  } catch (e) {
-    if (manual) toast('Не удалось проверить обновления');
+  downloading(latest.version);
+  const list = await plugin.list().catch(() => ({ bundles: [] }));
+  let bundle = list.bundles.find(b => b.version === latest.version && ['pending','success'].includes(b.status));
+  if (!bundle) {
+    let listener;
+    try {
+      listener = await plugin.addListener('download', e => {
+        if (e.bundle?.version === latest.version) downloading(latest.version, e.percent);
+      });
+      bundle = await plugin.download(latest);
+    } finally { await listener?.remove(); }
   }
+  if (!bundle?.id || bundle.version !== latest.version || !['pending','success'].includes(bundle.status))
+    throw Error('Incomplete bundle');
+  await plugin.next({ id: bundle.id });
+  readyUpdate(bundle);
 }
 
-function checkUpdate(manual) {
+function watchWorker(worker) {
+  if (!worker || worker === UPD.worker) return;
+  UPD.worker = worker;
+  function changed() {
+    if (worker.state === 'installed') {
+      worker.postMessage({ type: 'STATUS' });
+    } else if (worker.state === 'redundant' && worker === UPD.worker && !UPD.ready) {
+      failedUpdate();
+    }
+  }
+  worker.addEventListener('statechange', changed);
+  changed();
+}
+async function webCheckUpdate(manual) {
+  if (!('serviceWorker' in navigator)) {
+    const response = await fetch('version.json', {cache:'no-store'});
+    const {version} = await response.json();
+    if (cmpVer(version, APP_VERSION) > 0) {
+      UPD.version = version;
+      updateBar('Нажмите для загрузки новой версии',0,true);
+      UPD.ready = {reload:true};
+    } else if (manual) toast('У тебя последняя версия v' + APP_VERSION);
+    return;
+  }
+  if (!UPD.registration) {
+    const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+    UPD.registration = reg;
+    reg.addEventListener('updatefound', () => watchWorker(reg.installing));
+  } else if (!UPD.registration.installing && !UPD.registration.waiting) {
+    await UPD.registration.update();
+  }
+  const reg = UPD.registration;
+  watchWorker(reg.waiting || reg.installing);
+  if (manual && !reg.waiting && !reg.installing) toast('У тебя последняя версия v' + APP_VERSION);
+}
+async function checkUpdate(manual) {
+  if (UPD.ready) return readyUpdate(UPD.ready);
+  if (UPD.busy) return;
+  if (!navigator.onLine) { if (manual) toast('Для проверки нужен интернет'); return; }
   UPD.lastCheck = Date.now();
-  if (isNativeApp()) return nativeCheckUpdate(manual);
-  if (/^https?:$/.test(location.protocol)) return webCheckUpdate(manual);
-  if (manual) toast('Открой игру через приложение или сайт, чтобы обновляться');
+  UPD.busy = true;
+  try {
+    if (isNativeApp()) await nativeCheckUpdate(manual);
+    else if (/^https?:$/.test(location.protocol)) await webCheckUpdate(manual);
+  } catch (e) {
+    failedUpdate();
+    if (manual) toast('Не удалось получить обновление');
+  } finally { UPD.busy = false; }
 }
 
 async function applyUpdate() {
+  if (!UPD.ready) return checkUpdate(true);
+  if (G.running) return readyUpdate(UPD.ready);
+  updateBar('Перезапуск…',100);
   if (isNativeApp()) {
-    const U = updaterPlugin();
-    if (U && UPD.ready) {
-      toast('Перезапуск…');
-      try { await U.set({ id: UPD.ready.id }); return; } catch (e) { toast('Ошибка обновления'); }
-    }
-    if (UPD.nativeUrl) location.href = UPD.nativeUrl;
-    return;
-  }
-  try {
-    if ('serviceWorker' in navigator) {
-      const regs = await navigator.serviceWorker.getRegistrations();
-      await Promise.all(regs.map((r) => r.unregister()));
-      const keys = await caches.keys();
-      await Promise.all(keys.map((k) => caches.delete(k)));
-    }
-  } catch (e) { /* игнорируем */ }
-  location.reload();
+    try { await updaterPlugin().set({ id: UPD.ready.id }); }
+    catch { readyUpdate(UPD.ready); toast('Не удалось применить обновление'); }
+  } else if (UPD.registration?.waiting) {
+    navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once:true });
+    UPD.registration.waiting.postMessage({ type: 'APPLY' });
+  } else location.reload();
 }
 
 function setupAutoUpdate() {
-  const verLabel = $('verLabel');
-  if (verLabel) verLabel.textContent = 'v' + APP_VERSION + (isNativeApp() ? ' · ' + nativePlatform() : '');
+  $('verLabel').textContent = 'v' + APP_VERSION;
   $('updateBar').onclick = () => { sfx.click(); applyUpdate(); };
   $('updateCheck').onclick = () => { sfx.click(); checkUpdate(true); };
-
-  // нативное приложение: сообщаем, что текущая версия запустилась нормально
-  // (иначе плагин откатит неудачное обновление на предыдущую версию)
   if (isNativeApp()) {
-    const U = updaterPlugin();
-    if (U) U.notifyAppReady().catch(() => {});
+    updaterPlugin()?.notifyAppReady().catch(() => {});
+  } else if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', e => {
+      const msg = e.data;
+      if (e.source?.state === 'redundant' || msg?.type !== 'UPDATE' || cmpVer(msg.version, APP_VERSION) <= 0) return;
+      UPD.version = msg.version;
+      if (msg.ready) readyUpdate({ version: msg.version });
+      else if (!UPD.ready) downloading(msg.version, msg.progress);
+    });
   }
-
-  setTimeout(() => checkUpdate(false), 4000);
-  setInterval(() => checkUpdate(false), 20 * 60 * 1000);
+  checkUpdate(false);
+  window.addEventListener('online', () => checkUpdate(false));
+  setInterval(() => { if (!document.hidden) checkUpdate(false); }, 5 * 60 * 1000);
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && Date.now() - UPD.lastCheck > 2 * 60 * 1000) checkUpdate(false);
+    if (!document.hidden && Date.now() - UPD.lastCheck > 60000) checkUpdate(false);
   });
-
-  // service worker: замечаем новую версию и предлагаем обновиться
-  if (!isNativeApp() && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
-    const registerCache = async () => {
-      try {
-        const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
-        const notify = () => showUpdateBar('🔥 Новая версия скачана — нажми, чтобы обновить');
-        if (reg.waiting && navigator.serviceWorker.controller) notify();
-        reg.addEventListener('updatefound', () => {
-          const nw = reg.installing;
-          if (!nw) return;
-          nw.addEventListener('statechange', () => {
-            if (nw.state === 'installed' && navigator.serviceWorker.controller) notify();
-          });
-        });
-        setInterval(() => reg.update().catch(() => {}), 10 * 60 * 1000);
-      } catch (e) { /* офлайн */ }
-    };
-    if (document.readyState === 'complete') registerCache();
-    else addEventListener('load', registerCache, { once: true });
-  }
 }
 
 
@@ -1096,7 +991,7 @@ function setSlot(sl, silent) {
   if (sl !== 3 && !L.inv[sl - 1]) return;
   if (sl === L.slot) return;
   L.slot = sl; L.reloadT = 0; L.drawT = 0.45; L.aim = false;
-  if (!silent) sfx.click();
+  if (!silent) sfx.draw();
   buildViewmodel();
   updateSlotsUI();
 }
@@ -1116,9 +1011,9 @@ function buildViewmodel() {
   const wid = curWeapon();
   vm = new THREE.Group();
   const len = { p9: 0.21, grom: 0.22, magnum: 0.26, hornet: 0.48, pulse: 0.53, ram: 0.72, storm: 0.7, falcon: 0.72, hawk: 0.85 }[wid] || 0.3;
-  const gun = wid === 'knife' ? makeKnife() : makeGun(wid, len, true);
+  const gun = wid === 'knife' ? wardrobe.blade() : makeGun(wid, len, true);
   if (gun) {
-    if (wid === 'knife') { gun.scale.setScalar(1.5); gun.rotation.set(0.25, 0.3, 0.5); gun.position.set(0.02, 0.0, -0.12); }
+    if (wid === 'knife') gun.position.z = -0.11;
     else { gun.rotation.y = Math.PI / 2; gun.position.set(0, 0, -len * 0.92); }
     gun.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
     vm.add(gun);
@@ -1343,7 +1238,7 @@ function startReload() {
   const wid = curWeapon(), w = WEAPONS[wid], am = L.ammo[wid];
   if (!w || w.melee || !am || L.reloadT > 0 || am.mag >= w.mag || am.res <= 0) return;
   L.reloadT = w.reload; L.aim = false;
-  sfx.reload();
+  sfx.reload('release', w);
 }
 function finishReload() {
   const wid = curWeapon(), w = WEAPONS[wid], am = L.ammo[wid];
@@ -1502,7 +1397,13 @@ function toggleAim() {
 
 /* ======================= Движение игрока ======================= */
 function updateLocal(dt) {
-  if (L.reloadT > 0) { L.reloadT -= dt; if (L.reloadT <= 0) finishReload(); }
+  if (L.reloadT > 0 && L.alive) {
+    const w = WEAPONS[curWeapon()], before = L.reloadT;
+    L.reloadT -= dt;
+    if (before > w.reload * 0.39 && L.reloadT <= w.reload * 0.39) sfx.reload('seat', w);
+    if (before > w.reload * 0.17 && L.reloadT <= w.reload * 0.17) sfx.reload('lock', w);
+    if (L.reloadT <= 0) finishReload();
+  }
   if (L.drawT > 0) L.drawT -= dt;
   L.recoil = Math.max(0, L.recoil - dt * 0.18);
   if (!L.alive) return;
@@ -1524,12 +1425,14 @@ function updateLocal(dt) {
   const ox = L.x, oz = L.z;
   if (input.jump && L.ground && !frozen) { L.vy = RULES.jump; L.ground = false; }
   input.jump = false;
+  const falling = !L.ground && L.vy < -3;
   SIM.moveActor(L, mx, mz, dt);
+  if (falling && L.ground) { sfx.land(); L.stepT = 0.22; }
   L.moving = Math.hypot(L.x - ox, L.z - oz) / Math.max(dt, 0.001);
   // шаги
   if (L.moving > 2.5 && L.ground && !L.crouch && !input.keys.shift) {
     L.stepT -= dt;
-    if (L.stepT <= 0) { L.stepT = 0.38; sfx.step(1); }
+    if (L.stepT <= 0) { L.stepT = clamp(1.68 / L.moving, 0.27, 0.46); sfx.step(L, true); }
   }
   L.bob += dt * L.moving * 1.6;
   if (L.fireHeld) tryFire();
@@ -1569,7 +1472,7 @@ function handleEvents(list) {
       if (d > 0.5) addImpact(e.tx, e.ty, e.tz, false);
     } else if (e.e === 'slash') {
       const a = actors.get(e.id);
-      if (a) { a.shotT = 0.4; a.body.play('knife', 0.05); if (Math.hypot(a.x - L.x, a.z - L.z) < 12) sfx.knife(); }
+      if (a) { a.shotT = 0.4; a.body.play('knife', 0.05); sfx.knife(a.x, a.z); }
     } else if (e.e === 'hit') {
       if (e.id === G.myId) {
         sfx.hurt();
@@ -1908,7 +1811,10 @@ function updateActors(dt) {
         if (SIM.lineOfSight(L.x, eyeH(), L.z, a.x, a.y + 1.5, a.z)) a.lastSeen = t;
       }
       // шаги врагов рядом
-      if (a.speed > 3 && Math.random() < dt * 2.6) sfx.step(clamp(1 - Math.hypot(a.x - L.x, a.z - L.z) / 18, 0, 1));
+      if (a.speed > 3 && !a.crouch && Math.abs(a.y - SIM.groundAt(a.x, a.z, 0.1, a.y + 0.05)) < 0.08) {
+        a.stepT = (a.stepT || 0) - dt;
+        if (a.stepT <= 0) { a.stepT = clamp(1.68 / a.speed, 0.27, 0.46); sfx.step(a); }
+      }
     }
     a.body.update(dt, a.pitch, a.speed);
     // имена союзников
@@ -2082,7 +1988,10 @@ async function startNet() {
 
 /* ======================= Вход в игру / выход ======================= */
 function enterGame() {
-  G.running = true; G.paused = false; G.matchOver = false;
+  G.running = true;
+  $('updateBar').classList.add('inMatch');
+  if (UPD.ready) readyUpdate(UPD.ready);
+  G.paused = false; G.matchOver = false;
   ['menu', 'auth', 'matchEnd', 'pauseOv', 'board', 'infoOv', 'settings'].forEach((id) => $(id).classList.add('hidden'));
   $('hud').classList.remove('hidden'); $('controls').classList.remove('hidden');
   $('fireBtnL').classList.toggle('hidden', !SET.leftFire || !isTouch);
@@ -2099,7 +2008,9 @@ function enterGame() {
   audio();
 }
 function leaveGame() {
+  sfx.stop();
   G.running = false; G.paused = false;
+  $('updateBar').classList.remove('inMatch');
   if (G.ws) { const w = G.ws; G.ws = null; try { w.close(); } catch (e) {} }
   G.mode = ''; G.match = null; G.me = null; G.snap = null;
   for (const id of [...actors.keys()]) removeActor(id);
@@ -2126,6 +2037,9 @@ function buildShowcase() {
   body.play('rest');
   const g = new THREE.Group();
   g.add(body.group);
+  const fill = new THREE.PointLight(0xffebd8, 1.65, 3.2);
+  fill.position.set(-0.88, 1.98, 1.2);
+  g.add(fill);
   g.position.set(MAP.showcase.x, 0, MAP.showcase.z);
   scene.add(g);
   showcase.group = g; showcase.body = body;
@@ -2161,6 +2075,7 @@ function updateMenuHeader() {
   $('accStats').textContent = 'K/D ' + kd + '  ·  Побед ' + (st.wins || 0) + '  ·  Матчей ' + (st.matches || 0);
 }
 function showMenu() {
+  if (UPD.ready) readyUpdate(UPD.ready);
   $('auth').classList.add('hidden');
   $('menu').classList.remove('hidden');
   if (showcase.group) showcase.group.visible = true; else buildShowcase();
@@ -2230,7 +2145,7 @@ function setupMenu() {
   $('btnSettings').onclick = () => { sfx.click(); openSettings(); };
   $('btnSettings2').onclick = () => { sfx.click(); openSettings(); };
   $('setSens').oninput = () => { SET.sens = +$('setSens').value; saveSettings(); };
-  $('setVol').oninput = () => { SET.vol = +$('setVol').value; saveSettings(); };
+  $('setVol').oninput = () => { SET.vol = +$('setVol').value; sfx.volume(); saveSettings(); };
   $('setFinish').onchange = () => {
     SET.finish = $('setFinish').value;
     saveSettings();
