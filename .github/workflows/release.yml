@@ -1,0 +1,221 @@
+name: Release (Android + iOS)
+
+run-name: Breach Point · ${{ github.ref_name }} · #${{ github.run_number }}
+
+# ------------------------------------------------------------------
+#  Сборка и публикация релиза:
+#   • Android  — BreachPoint-X.Y.Z.apk (подписанный, ставится на любой телефон)
+#   • iPhone   — BreachPoint-unsigned-X.Y.Z.ipa (подпись своим Apple ID)
+#   • OTA      — loot-dash-update-X.Y.Z.zip + version.json:
+#                по ним уже установленное приложение обновляется само
+#  Релиз публикуется по тегу v* или по коммиту с [release] в сообщении.
+#  Версия берётся из package.json.
+# ------------------------------------------------------------------
+
+on:
+  push:
+    branches: [main, 'claude/**', 'arena/**']
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Опубликовать релиз'
+        type: boolean
+        default: true
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # ------------------------------------------------------------------
+  web:
+    name: Игра + пакет автообновления
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20', cache: 'npm' }
+      - id: v
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+      - run: npm ci --no-audit --no-fund
+      - name: Сборка www/
+        run: |
+          npm run build:web
+          node -e "new Function(require('fs').readFileSync('www/js/game.js','utf8'))"
+          node -e "const S=require('./www/js/sim.js'); const m=new S.Match(); m.fillBots(); for(let i=0;i<20*60*4;i++){m.tick(0.05); m.events.length=0;} console.log('симуляция матча: раунд', m.round, 'счёт', m.score)"
+          N=$(find www/assets/fps -name '*.glb' | wc -l)
+          echo "GLB-моделей: $N"; test "$N" -ge 25
+      - name: Пакет обновления по воздуху
+        env:
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          mkdir -p dist
+          (cd www && zip -qr "../dist/loot-dash-update-$V.zip" . -x 'assets/splash-*')
+          node -e "
+            const V=process.env.V, v=require('./www/version.json');
+            v.bundle='loot-dash-update-'+V+'.zip';
+            v.apk='BreachPoint-'+V+'.apk';
+            v.ipa='BreachPoint-unsigned-'+V+'.ipa';
+            require('fs').writeFileSync('dist/version.json', JSON.stringify(v,null,2));"
+          ls -lh dist
+      - uses: actions/upload-artifact@v4
+        with: { name: web, path: dist/, retention-days: 14 }
+
+  # ------------------------------------------------------------------
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20', cache: 'npm' }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - run: npm ci --no-audit --no-fund
+      - name: Ключ подписи
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          KS="$RUNNER_TEMP/release.jks"
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$KS"
+            echo "ANDROID_KEYSTORE_PASSWORD=$KS_PASS" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=${KEY_ALIAS:-lootdash}" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_PASSWORD=${KEY_PASS:-$KS_PASS}" >> "$GITHUB_ENV"
+            echo "Ключ из секретов"
+          else
+            # нет секрета — временный ключ (обновления игры всё равно приходят по воздуху)
+            keytool -genkeypair -keystore "$KS" -alias lootdash -keyalg RSA -keysize 2048 \
+              -validity 10000 -storepass lootdash -keypass lootdash \
+              -dname "CN=Loot Dash, OU=Game, O=Loot Dash, C=RU"
+            echo "ANDROID_KEYSTORE_PASSWORD=lootdash" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=lootdash" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_PASSWORD=lootdash" >> "$GITHUB_ENV"
+            echo "::warning::Секрет ANDROID_KEYSTORE_BASE64 не задан — APK подписан временным ключом"
+          fi
+          echo "ANDROID_KEYSTORE_FILE=$KS" >> "$GITHUB_ENV"
+      - name: Android-проект
+        run: |
+          npm run build:web
+          npx cap add android
+          bash scripts/android-patch.sh
+          npx cap sync android
+      - name: Сборка APK
+        working-directory: android
+        run: |
+          # Maven Central иногда отвечает 429 — повторяем
+          for i in 1 2 3 4; do
+            ./gradlew assembleRelease --no-daemon --init-script ../scripts/gradle/mirror.init.gradle && exit 0
+            echo "попытка $i не удалась, ждём…"; sleep $((i * 45))
+          done
+          exit 1
+      - name: Переименовать
+        run: |
+          V="$(node -p "require('./package.json').version")"
+          APK=$(find android/app/build/outputs/apk/release -name '*.apk' | head -n1)
+          test -n "$APK" || { echo "❌ APK не найден"; exit 1; }
+          case "$APK" in *unsigned*) echo "❌ APK не подписан"; exit 1;; esac
+          mkdir -p out && cp "$APK" "out/BreachPoint-$V.apk"
+          ls -lh out
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: out/*.apk, retention-days: 14 }
+
+  # ------------------------------------------------------------------
+  ios:
+    name: iPhone IPA
+    runs-on: macos-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20', cache: 'npm' }
+      - name: Кэш CocoaPods
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cocoapods
+            ~/Library/Caches/CocoaPods
+          key: pods-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: pods-${{ runner.os }}-
+      - run: npm ci --no-audit --no-fund
+      - name: iOS-проект
+        run: |
+          npm run build:web
+          npx cap add ios || echo "pod install упал на старом deployment target — чиним патчем"
+          bash scripts/ios-patch.sh
+          npx cap sync ios
+      - name: Сборка (без подписи)
+        run: |
+          set -o pipefail
+          V="$(node -p "require('./package.json').version")"
+          xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/BreachPoint.xcarchive" \
+            MARKETING_VERSION="$V" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" CODE_SIGN_ENTITLEMENTS="" DEVELOPMENT_TEAM="" \
+            archive | tail -n 30
+          APP="$RUNNER_TEMP/BreachPoint.xcarchive/Products/Applications/App.app"
+          test -d "$APP" || { echo "❌ нет App.app"; exit 1; }
+          mkdir -p out Payload && cp -R "$APP" Payload/
+          zip -qry "out/BreachPoint-unsigned-$V.ipa" Payload
+          ls -lh out
+      - uses: actions/upload-artifact@v4
+        with: { name: ios, path: out/*.ipa, retention-days: 14 }
+      - name: Добавить IPA в релиз
+        if: startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[release]') || (github.event_name == 'workflow_dispatch' && inputs.publish)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v$(node -p "require('./package.json').version")"
+          for i in $(seq 1 60); do
+            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 && break
+            sleep 20
+          done
+          gh release upload "$TAG" out/*.ipa --clobber --repo "$GITHUB_REPOSITORY"
+
+  # ------------------------------------------------------------------
+  publish:
+    name: Публикация релиза
+    needs: [web, android]
+    if: >-
+      (startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[release]') ||
+       (github.event_name == 'workflow_dispatch' && inputs.publish))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: rel, merge-multiple: true }
+      - name: Опубликовать
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ needs.web.outputs.version }}
+        run: |
+          set -euo pipefail
+          TAG="v$V"
+          cp docs/INSTALL.txt rel/
+          ls -lh rel
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" rel/* --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --notes-file docs/RELEASE-NOTES.md --latest --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" rel/* --target "$GITHUB_SHA" --latest \
+              --title "Breach Point $TAG — тактический шутер 5×5 (Android + iPhone)" \
+              --notes-file docs/RELEASE-NOTES.md --repo "$GITHUB_REPOSITORY"
+          fi
+          echo "### ✅ $TAG опубликован" >> "$GITHUB_STEP_SUMMARY"
+          ls rel >> "$GITHUB_STEP_SUMMARY"

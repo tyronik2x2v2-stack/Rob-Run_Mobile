@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Собирает веб-ассеты игры в папку www/ для нативной сборки (Capacitor → iOS)
+// Собирает веб-ассеты игры в папку www/ для нативной сборки (Capacitor → Android / iOS)
 const fs = require('fs');
 const path = require('path');
 
@@ -32,13 +32,19 @@ for (const d of dirs) {
 
 // version.json для автообновления (веб и нативная сборка)
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-const versionInfo = {
+const rootInfo = JSON.parse(fs.readFileSync(path.join(root, 'version.json'), 'utf8'));
+const versionInfo = Object.assign({}, rootInfo, {
   version: pkg.version,
   build: Number(process.env.GITHUB_RUN_NUMBER || 0) || Date.now(),
-  updated: new Date().toISOString().slice(0, 10),
-  notes: 'Копы и грабители: ограбления, аресты, тюрьма, боты и сетевой режим.'
-};
+  updated: new Date().toISOString().slice(0, 10)
+});
 fs.writeFileSync(path.join(out, 'version.json'), JSON.stringify(versionInfo, null, 2));
+// версия игры в коде = версия из package.json (нужно для автообновления)
+const gameJs = path.join(out, 'js', 'game.js');
+const src = fs.readFileSync(gameJs, 'utf8').replace(/const APP_VERSION = '[^']*';/, `const APP_VERSION = '${pkg.version}';`);
+fs.writeFileSync(gameJs, src);
+const swJs = path.join(out, 'sw.js');
+if (fs.existsSync(swJs)) fs.writeFileSync(swJs, fs.readFileSync(swJs, 'utf8').replace(/const VERSION = '[^']*';/, `const VERSION = 'bp-v${pkg.version}';`));
 console.log(`🔖 версия ${versionInfo.version} (build ${versionInfo.build})`);
 
 let bytes = 0;
@@ -52,4 +58,4 @@ let bytes = 0;
 })(out);
 
 console.log(`✅ www/ собран: ${(bytes / 1024 / 1024).toFixed(2)} МБ`);
-console.log('   Дальше: npx cap sync ios && npx cap open ios');
+console.log('   Дальше: npx cap sync android | ios');

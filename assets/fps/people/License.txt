@@ -1,0 +1,4 @@
+Ultimate Modular Men Pack — by Quaternius (https://quaternius.com)
+License: CC0 1.0 Universal (public domain). Free for personal and commercial use.
+Files: swat.glb (полицейский-спецназ), casual.glb (патрульный, перекрашен в игре),
+hoodie.glb и punk.glb (грабители).

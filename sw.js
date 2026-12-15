@@ -1,21 +1,25 @@
-// Rob Run Mobile — service worker: офлайн-кэш игры
-const VERSION = 'rrm-v2.1.0';
+// Breach Point — service worker: офлайн-кэш игры
+const VERSION = 'bp-v6.1.0';
 const CORE = [
   './',
   './index.html',
   './manifest.webmanifest',
   './vendor/three.min.js',
   './vendor/GLTFLoader.js',
+  './vendor/SkeletonUtils.js',
+  './js/sim.js',
   './js/game.js',
   './version.json',
   './icons/icon-180.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
-  './assets/splash-1170x2532.png',
-  './assets/models/characters/char-a.glb',
-  './assets/models/characters/char-b.glb',
-  './assets/models/cars/police.glb',
-  './assets/models/cars/van.glb'
+  './assets/fps/people/swat.glb',
+  './assets/fps/people/punk.glb',
+  './assets/fps/people/hoodie.glb',
+  './assets/fps/guns/AssaultRifle_1.glb',
+  './assets/fps/guns/AssaultRifle2_1.glb',
+  './assets/fps/guns/Pistol_1.glb',
+  './assets/fps/guns/Pistol_3.glb'
 ];
 
 self.addEventListener('install', (e) => {

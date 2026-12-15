@@ -1,0 +1,6 @@
+// Зеркало Maven Central от Google ставим первым: сам Maven Central иногда отвечает 429.
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+allprojects {
+    buildscript { repositories { maven { url mirror } } }
+    repositories { maven { url mirror } }
+}
