@@ -1,0 +1,67 @@
+name: Breach Point 6.5.1 unsigned iOS package
+on:
+  push:
+    branches: [release/ios-6.5.1]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49659814823
+          name: web
+          github-token: ${{ github.token }}
+      - name: Verify shell and embed the complete 6.5.1 game bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download v6.4.0 -R "$GITHUB_REPOSITORY" -p BreachPoint-unsigned-6.4.0.ipa
+          echo '6e6a99e4f716e92341e92d43bba68872cc3658059b12f9ba32bb3dd755231b35  BreachPoint-unsigned-6.4.0.ipa' | sha256sum -c -
+          python3 - <<'PY'
+          import copy, json, plistlib, zipfile
+          app='Payload/App.app/'
+          web=app+'public/'
+          plist=app+'Info.plist'
+          target='BreachPoint-unsigned-6.5.1.ipa'
+          with zipfile.ZipFile('loot-dash-update-6.5.1.zip') as bundle:
+              files={web+f.filename:bundle.read(f) for f in bundle.infolist() if not f.is_dir()}
+          version=json.loads(files[web+'version.json'])
+          assert version['version']=='6.5.1' and version['build']==20
+          assert all(web+name in files for name in ['js/rooms.js','js/lobby.js','vendor/peerjs.min.js','index.html'])
+          with zipfile.ZipFile('BreachPoint-unsigned-6.4.0.ipa') as old, zipfile.ZipFile(target,'w',zipfile.ZIP_DEFLATED) as out:
+              info=plistlib.loads(old.read(plist))
+              assert info['CFBundleIdentifier']=='com.robrun.mobile'
+              info.update(CFBundleShortVersionString='6.5.1',CFBundleVersion='20',NSMotionUsageDescription='Гироскоп поворачивает камеру при движении телефона во время матча.')
+              files[plist]=plistlib.dumps(info,fmt=plistlib.FMT_BINARY)
+              for entry in old.infolist():
+                  if entry.filename not in files:
+                      out.writestr(copy.copy(entry),old.read(entry))
+              for name,data in files.items():
+                  out.writestr(name,data)
+          with zipfile.ZipFile(target) as package:
+              assert package.testzip() is None
+              assert all(package.read(k)==v for k,v in files.items())
+          PY
+          sha256sum BreachPoint-unsigned-6.5.1.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-651
+          path: BreachPoint-unsigned-6.5.1.ipa
+      - name: Attach only if missing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for n in $(seq 1 60); do
+            if gh release view v6.5.1 -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' > assets.txt; then
+              grep -Fxq BreachPoint-unsigned-6.5.1.ipa assets.txt || gh release upload v6.5.1 -R "$GITHUB_REPOSITORY" BreachPoint-unsigned-6.5.1.ipa
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1
