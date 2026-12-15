@@ -369,7 +369,7 @@ function makeGun(wid, len, detailed = false) {
     o.material.userData.shared = false;
     o.material.metalness = 0.3;
     o.material.roughness = 0.52;
-    if (detailed || wid === 'pulse') equipment.finish(o, bb, wid);
+    if (detailed || ['ak','awp','pulse'].includes(wid)) equipment.finish(o, bb, wid);
   });
   const g = new THREE.Group();
   m.position.set(-bb.max.x * k, -((bb.min.y + bb.max.y) / 2) * k, -((bb.min.z + bb.max.z) / 2) * k);  // дуло в начале координат
@@ -377,7 +377,7 @@ function makeGun(wid, len, detailed = false) {
   g.userData.len = len;
   return g;
 }
-const GUN_LEN = { p9: 0.24, grom: 0.25, magnum: 0.3, hornet: 0.52, pulse: 0.58, ram: 0.85, storm: 0.82, falcon: 0.84, hawk: 1.05 };
+const GUN_LEN = { p9: 0.24, grom: 0.25, magnum: 0.3, hornet: 0.52, pulse: 0.58, ram: 0.85, ak: 0.82, awp: 1.05, storm: 0.82, falcon: 0.84, hawk: 1.05 };
 
 function makeBody(team, variant, pose) {
   
@@ -478,7 +478,7 @@ function makeBombMesh() {
 }
 
 /* ---------- Автообновление ---------- */
-const APP_VERSION = '6.3.0';
+const APP_VERSION = '6.4.0';
 const GH_REPO = 'tyronik2x2v2-stack/Rob-Run_Mobile';
 const RELEASES_API = 'https://api.github.com/repos/' + GH_REPO + '/releases?per_page=15';
 const UPD = { busy: false, ready: null, lastCheck: 0, version: '', progress: 0, registration: null };
@@ -1010,7 +1010,7 @@ function buildViewmodel() {
   equipment.remove(vm);
   const wid = curWeapon();
   vm = new THREE.Group();
-  const len = { p9: 0.21, grom: 0.22, magnum: 0.26, hornet: 0.48, pulse: 0.53, ram: 0.72, storm: 0.7, falcon: 0.72, hawk: 0.85 }[wid] || 0.3;
+  const len = { p9: 0.21, grom: 0.22, magnum: 0.26, hornet: 0.48, pulse: 0.53, ram: 0.72, ak: 0.7, awp: 0.85, storm: 0.7, falcon: 0.72, hawk: 0.85 }[wid] || 0.3;
   const gun = wid === 'knife' ? wardrobe.blade() : makeGun(wid, len, true);
   if (gun) {
     if (wid === 'knife') gun.position.z = -0.11;
@@ -1502,7 +1502,7 @@ function handleEvents(list) {
     } else if (e.e === 'end') {
       const win = e.win === G.team;
       const why = { elim: 'Все противники уничтожены', bomb: 'Заряд взорван', defuse: 'Заряд обезврежен', time: 'Время вышло' }[e.why] || '';
-      roundMsg((e.win === 't' ? 'НАЛЁТЧИКИ' : 'СПЕЦНАЗ') + ' ПОБЕДИЛИ', why, 4, TEAM_COLOR[e.win]);
+      roundMsg((e.win === 't' ? 'НАЛЁТЧИКИ' : 'СПЕЦНАЗ') + ' ПОБЕДИЛИ', why + ' · +' + collection.reward(win) + ' КР', 4, TEAM_COLOR[e.win]);
       win ? sfx.win() : sfx.lose();
     } else if (e.e === 'match') {
       G.matchOver = true;
@@ -2060,6 +2060,79 @@ function menuCamera(dt) {
     showcase.body.update(dt);
   }
 }
+// Device-local collection. Match cash and cosmetic credits stay separate.
+const collection = (() => {
+  const skins = [
+    ['ember','Янтарь',0], ['ice','Лёд',0], ['graphite','Графит',0],
+    ['orchid','Неон',200], ['toxic','Кислота',350], ['sunset','Закат',500]
+  ];
+  const data = Object.assign({credits:250, owned:[], training:null}, JSON.parse(localStorage.getItem('bp_collection') || '{}'));
+  const save = () => localStorage.setItem('bp_collection',JSON.stringify(data));
+  function options() {
+    $('setFinish').innerHTML = skins.filter(([id,,price]) => !price || data.owned.includes(id))
+      .map(([id,name]) => '<option value="'+id+'">'+name+'</option>').join('');
+    $('setFinish').value = SET.finish;
+  }
+  function market() {
+    const cards = skins.map(([id,name,price]) => {
+      const owned = !price || data.owned.includes(id);
+      const selected = SET.finish === id;
+      const label = selected ? 'Выбрано' : owned ? 'Надеть' : 'Купить · '+price;
+      const sale = owned && price ? '<button data-sell="'+id+'">Продать · '+Math.floor(price*.7)+'</button>' : '';
+      return '<div class="skinCard"><canvas width="270" height="70" data-pattern="'+id+'"></canvas><b>'+name+'</b>'+
+        '<button data-id="'+id+'" '+(selected || (!owned && price>data.credits) ? 'disabled':'')+'>'+label+'</button>'+sale+'</div>';
+    }).join('');
+    info('РЫНОК   /   '+data.credits+' КР', '<div>Личная коллекция на этом устройстве · +50 за победу в раунде, +20 за поражение</div><div class="skinGrid">'+cards+'</div>');
+    const body = $('infoBody');
+    body.querySelectorAll('canvas').forEach(c=>c.getContext('2d').drawImage(equipment.pattern(c.dataset.pattern).image,0,85,1024,260,0,0,270,70));
+    body.querySelectorAll('button').forEach(button=>button.onclick=()=>{
+      const id = button.dataset.sell || button.dataset.id;
+      const price = skins.find(s=>s[0]===id)[2];
+      if (button.dataset.sell) {
+        if (!data.owned.includes(id)) return;
+        if (!button.dataset.confirm) {
+          button.dataset.confirm='1'; button.textContent='Подтвердить продажу';return;
+        }
+        data.owned.splice(data.owned.indexOf(id),1);
+        data.credits+=Math.floor(price*.7);
+        if(SET.finish===id) SET.finish='ember';
+      } else {
+        if(price && !data.owned.includes(id)){
+          if(price>data.credits)return;
+          data.credits-=price; data.owned.push(id);
+        }
+        SET.finish=id;
+      }
+      save(); saveSettings(); options(); buildShowcase(); sfx.buy(); market();
+    });
+  }
+  function reward(win) {
+    const amount = win ? 50 : 20;
+    data.credits += amount;
+    if (G.mode==='solo' && G.match) {
+      G.board = G.match.board();
+      data.training = G.board.map(p=>({nick:p.n,bot:p.b,kills:p.k,deaths:p.d,me:p.id===G.myId,score:p.k*10-p.d*3}))
+        .sort((a,b)=>b.score-a.score || b.kills-a.kills);
+    }
+    save();
+    return amount;
+  }
+  function rows(list) {
+    return list.map((p,i)=>'<div class="rankRow" '+(p.me?'style="color:#ffb044"':'')+'><b>'+(i+1)+'</b><span>'+
+      (p.bot?'BOT · ':'')+esc(p.nick)+'</span><span>'+p.kills+' / '+p.deaths+'</span><b>'+p.score+' очк.</b></div>').join('');
+  }
+  async function ranking(){
+    const local = data.training ? rows(data.training) : 'Заверши раунд с ботами, чтобы увидеть места игроков.';
+    info('РЕЙТИНГ', '<b>СЕРВЕР · ТОП 20</b><div id="netRanks">Загрузка…</div><br><b>ПОСЛЕДНЯЯ ТРЕНИРОВКА</b><div>Убийства / смерти · +10 за убийство, −3 за смерть</div>'+local);
+    const target=$('netRanks');
+    try {
+      const r=await api('/api/top');
+      target.innerHTML=r.top.length ? '<div>+100 за победу в матче, +5 за раунд с победой, +10 за убийство</div>'+rows(r.top.slice(0,20).map(p=>({...p,me:p.nick===ACC.nick,score:p.score??(p.wins*100+p.kills*10)}))) : 'На сервере пока нет игроков.';
+    } catch { target.textContent='Сервер недоступен. Таблица тренировок работает без сети.'; }
+  }
+  return {options,market,reward,ranking};
+})();
+
 function levelOf(st) {
   const xp = (st.kills || 0) * 10 + (st.wins || 0) * 100 + (st.roundWins || 0) * 20 + (st.plants || 0) * 15 + (st.defuses || 0) * 25;
   const lvl = Math.floor(Math.sqrt(xp / 120)) + 1;
@@ -2128,16 +2201,9 @@ function setupMenu() {
   $('opNext').onclick = () => { sfx.click(); showcase.idx++; buildShowcase(); };
   $('btnHelp').onclick = () => { sfx.click(); info('КАК ИГРАТЬ', HELP); };
   $('infoClose').onclick = () => { sfx.click(); $('infoOv').classList.add('hidden'); };
-  $('btnTop').onclick = async () => {
-    sfx.click();
-    info('🏆 РЕЙТИНГ', '⏳ загрузка…');
-    try {
-      const r = await api('/api/top');
-      $('infoBody').innerHTML = r.top.length ? r.top.slice(0, 20).map((t, i) =>
-        '<div class="r" style="display:flex;gap:8px;padding:4px 0;border-bottom:1px solid var(--line)' + (t.nick === ACC.nick ? ';color:#facc15' : '') + '"><span style="width:22px">' + (i + 1) + '</span><b style="flex:1">' + (t.owner ? '👑 ' : '') + esc(t.nick) +
-        '</b><span>🏆 ' + t.wins + '</span><span>⚔ ' + t.kills + '</span><span>K/D ' + (t.deaths ? (t.kills / t.deaths).toFixed(2) : t.kills) + '</span></div>').join('') : 'Пока пусто — сыграй первый матч!';
-    } catch (e) { $('infoBody').textContent = '❌ ' + e.message; }
-  };
+  collection.options();
+  $('btnTop').onclick = () => { sfx.click(); collection.ranking(); };
+  $('btnMarket').onclick = () => { sfx.click(); collection.market(); };
   const openSettings = () => {
     $('setFinish').value = SET.finish; $('setSens').value = SET.sens; $('setVol').value = SET.vol; $('setHQ').checked = SET.hq; $('setLeftFire').checked = SET.leftFire;
     $('settings').classList.remove('hidden');

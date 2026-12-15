@@ -160,7 +160,7 @@ const wardrobe = (() => {
     return hand;
   }
   function grip(wid, len, team, detail) {
-    const [main, y, second, base, height] = mounts[wid];
+    const [main, y, second, base, height] = mounts[wid === 'ak' ? 'storm' : wid === 'awp' ? 'hawk' : wid];
     const root = new THREE.Group();
     const right = glove('right',team,detail);
     root.add(right);
@@ -168,7 +168,7 @@ const wardrobe = (() => {
     if (left) {
       root.add(left);
       left.position.set(0, second ? (base - y) * len - 0.002 : -0.017, second ? (second - main) * len : -0.018);
-    } else right.rotation.set(Math.PI/2,0,0.57,'XYZ');
+    } else right.rotation.set(Math.PI/2,0,0,'XYZ');
     return {root, right, left, main, y, height};
   }
   // Segment origin at wrist. Its other end follows the moving elbow.

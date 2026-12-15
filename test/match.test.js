@@ -43,3 +43,18 @@ for (const map of SIM.MAP_IDS) {
     }
   });
 }
+
+test('both teams can purchase the new rifles with distinct snapshot IDs', () => {
+  for (const team of ['ct','t']) {
+    const m = new SIM.Match({map:'sand',firstId:100});
+    m.addHuman(1,'Alpha',team);
+    m.tick(0.05);
+    const p=m.players.get(1);
+    p.money=16000;
+    for (const id of ['ak','awp']) {
+      m.buy(1,id);
+      assert.equal(p.inv[1],id);
+      assert.equal(SIM.W_IDS[m.snapshot().pl.find(row=>row[0]===1)[8]],id);
+    }
+  }
+});

@@ -4,6 +4,9 @@
 // space, so the markings stay aligned across all the separate GLB materials.
 const equipment = (() => {
   const finishes = {
+    orchid: ['#201138','#6531ad','#f444c9','#62f5ff'],
+    toxic: ['#142321','#176950','#a4f522','#efff82'],
+    sunset: ['#331437','#88204b','#fb5035','#ffd487'],
     ember: ['#182533', '#384959', '#e25718', '#ffb444'],
     ice: ['#14213e', '#32539f', '#11c9ce', '#abffff'],
     graphite: ['#181d23', '#323a44', '#4b5662', '#a8b7c3']
@@ -57,7 +60,7 @@ const equipment = (() => {
     }
     mesh.geometry = projections.get(source);
     const mat = mesh.material;
-    mat.map = pattern(wid === 'pulse' ? 'ice' : SET.finish);
+    mat.map = pattern(wid === 'pulse' ? 'ice' : SET.finish === 'ember' && wid === 'ak' ? 'sunset' : SET.finish === 'ember' && wid === 'awp' ? 'ice' : SET.finish);
     const dark = /Dark|Black|Wood/i.test(mat.name);
     mat.color.setScalar(dark ? 0.48 : 0.86);
     mat.metalness = dark ? 0.35 : 0.17;
@@ -186,15 +189,17 @@ const equipment = (() => {
       -tilt * 0.83 + Math.sin(L.bob) * 0.025 * bob + draw * 0.43 + inspect * (0.18 + 0.24 * Math.sin(m.inspect * 4)) - slash * 0.96, 'YXZ'
     );
     if (m.blade) {
-      model.rotation.y += 0.36;
-      model.rotation.z -= 0.32;
-      model.rotation.x += 0.19;
-      model.position.y += 0.041;
+      model.rotation.y += 0.64;
+      model.rotation.z += 0.12;
+      model.rotation.x += 0.06;
+      model.position.x -= 0.045;
+      model.position.z -= 0.05;
+      model.position.y += 0.028;
     }
     m.follow();
     L.kick = Math.max(0, L.kick - dt * (m.blade ? 4.1 : 8.6));
   }
-  return { finish, pose, animate, inspect, remove, visor };
+  return { pattern, finish, pose, animate, inspect, remove, visor };
 })();
 
 // Animation clips provide the gait. A two-bone solve on each arm keeps both

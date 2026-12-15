@@ -84,7 +84,7 @@ const store = {
     return [...this.mem.values()]
       .sort((a, b) => score(b) - score(a))
       .slice(0, n)
-      .map((a) => ({ nick: a.nick, kills: a.stats.kills, deaths: a.stats.deaths, wins: a.stats.wins, matches: a.stats.matches, owner: a.key === OWNER_NICK }));
+      .map((a) => ({ nick: a.nick, score: score(a), kills: a.stats.kills, deaths: a.stats.deaths, wins: a.stats.wins, matches: a.stats.matches, owner: a.key === OWNER_NICK }));
   }
 };
 

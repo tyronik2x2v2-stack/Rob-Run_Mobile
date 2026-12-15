@@ -123,3 +123,11 @@ button:active{filter:brightness(1.35)}
   #minimap{width:94px;height:75px}
   #bombIcon,#moneyBox,#buyBtn{left:calc(110px + env(safe-area-inset-left))}
 }
+.skinGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:9px 0}
+.skinCard{display:grid;align-content:start;gap:4px;background:#1a2939;padding:6px;border-radius:6px;min-width:0}
+.skinCard canvas{width:100%;border-radius:3px}
+.skinCard button{background:#ffab39;border:0;border-radius:3px;padding:7px 2px;color:#0b1521;font:bold 12px sans-serif}
+.skinCard button:disabled,.skinCard [data-sell]{background:#2c4054;color:#c7d8ed}
+.rankRow{display:grid;grid-template-columns:30px 1fr 64px 78px;padding:5px;border-bottom:1px solid #ffffff25}
+.rankRow b:last-child{color:#ffb044;text-align:right}
+#infoOv .panel{touch-action:pan-y}

@@ -33,7 +33,10 @@
     helmet: { id: 'helmet', name: 'Броня + шлем', price: 1000, desc: 'Броня 100 и защита головы' },
     kit:    { id: 'kit', name: 'Набор сапёра', price: 400, desc: 'Разминирование вдвое быстрее', team: 'ct' }
   };
+  WEAPONS.ak = { ...WEAPONS.storm, id:'ak', name:'АК · Феникс', team:'any', price:3150, rate:0.095, reload:2.35, snd:[0.18,2050,175] };
+  WEAPONS.awp = { ...WEAPONS.hawk, id:'awp', name:'AWP · Полюс', price:5000, rate:1.32, mag:6, reserve:24, snd:[0.42,1550,118] };
   const BUY_ORDER = [
+    ['НОВИНКИ', ['ak','awp']],
     ['ПИСТОЛЕТЫ', ['p9', 'grom', 'magnum']],
     ['ПП И ДРОБОВИКИ', ['hornet', 'pulse', 'ram']],
     ['ВИНТОВКИ', ['storm', 'falcon', 'hawk']],
