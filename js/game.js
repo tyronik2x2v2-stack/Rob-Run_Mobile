@@ -557,7 +557,7 @@ function makeBombMesh() {
 //    плагином @capgo/capacitor-updater и включается при следующем запуске
 //    (или сразу — по кнопке «🔥 Обновление»). Переустанавливать APK/IPA не нужно.
 //  • Браузер / PWA: service worker + version.json.
-const APP_VERSION = '6.1.1';
+const APP_VERSION = '6.1.2';
 const GH_REPO = 'tyronik2x2v2-stack/Rob-Run_Mobile';
 const RELEASES_URL = 'https://github.com/' + GH_REPO + '/releases/latest';
 const RELEASES_API = 'https://api.github.com/repos/' + GH_REPO + '/releases?per_page=15';
@@ -802,8 +802,9 @@ function logout() {
   showAuth();
 }
 function applyAccount() {
-  $('accNick').textContent = (ACC.owner ? '👑 ' : '') + (ACC.nick || 'Игрок');
-  $('btnSolo').classList.toggle('hidden', !ACC.owner);
+  $('accNick').textContent = (ACC.owner ? '👑 ' : '') + (ACC.nick || 'Гость');
+  $('btnSolo').classList.remove('hidden');
+  $('btnLogout').textContent = ACC.token ? 'Выйти' : 'Войти';
   updateMenuHeader();
 }
 function showAuth() {
@@ -845,7 +846,13 @@ function setupAuth() {
   };
   $('authGo').onclick = () => { sfx.click(); go(); };
   $('authPass2').onkeydown = $('authPass').onkeydown = (e) => { if (e.key === 'Enter') go(); };
-  $('btnLogout').onclick = () => { sfx.click(); logout(); };
+  $('btnOffline').onclick = () => {
+    sfx.click(); audio();
+    ACC.token = ''; ACC.nick = 'Гость'; ACC.owner = false; ACC.stats = null;
+    showMenu();
+    toast('Гостевой режим: играй офлайн без аккаунта');
+  };
+  $('btnLogout').onclick = () => { sfx.click(); if (ACC.token) logout(); else showAuth(); };
   loadAccount();
   loadRemoteServer();
   if (ACC.token && ACC.nick) {
@@ -1820,13 +1827,13 @@ function soloStep(dt) {
   if (boardAcc <= 0) { boardAcc = 0.5; G.board = m.board(); }
 }
 function startSolo() {
-  if (!ACC.owner) { toast('Одиночная игра доступна только владельцу'); return; }
   G.mode = 'solo';
+  if (!ACC.nick) ACC.nick = 'Гость';
   buildMap(G.prefMap);
   G.match = new SIM.Match({ firstId: 100, botSkill: [0.5, 0.82], map: G.prefMap });
   G.myId = 1;
   G.lastRs = -1;
-  G.match.addHuman(1, ACC.nick, G.prefTeam, true);
+  G.match.addHuman(1, ACC.nick, G.prefTeam, ACC.owner);
   G.match.tick(0.05);
   flushSoloEvents();
   G.board = G.match.board();
