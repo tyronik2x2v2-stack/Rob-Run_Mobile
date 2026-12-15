@@ -1195,12 +1195,14 @@ function connectNet() {
     }
     const secure = /^https:$/.test(location.protocol) || !/^https?:$/.test(location.protocol) || /[?&]server=/.test(location.search);
     const url = (secure ? 'wss:' : 'ws:') + '//' + host + '/ws';
-    $('netStatus').textContent = '🔌 Подключение к серверу…';
+    $('netStatus').textContent = '🔌 Подключаемся… бесплатный сервер может запускаться до минуты';
     let done = false;
+    let timeoutId;
     try {
       S.ws = new WebSocket(url);
       S.ws.onopen = () => {
         S.wsOk = true; done = true;
+        clearTimeout(timeoutId);
         $('netStatus').textContent = '✅ Сервер найден! Заходим…';
         wsSend({ type: 'join', name: S.name, color: S.color, role: S.role });
         resolve(true);
@@ -1246,12 +1248,12 @@ function connectNet() {
         }
       };
       S.ws.onerror = () => {
-        if (!done) { done = true; $('netStatus').textContent = '❌ Сервер не найден. Запусти node server.js или играй офлайн.'; resolve(false); }
+        if (!done) { done = true; clearTimeout(timeoutId); $('netStatus').textContent = '❌ Сервер не найден. Запусти node server.js или играй офлайн.'; resolve(false); }
       };
       S.ws.onclose = () => { S.wsOk = false; if (S.running) addChat('__sys__', '⚠️ Соединение потеряно'); };
-      setTimeout(() => {
+      timeoutId = setTimeout(() => {
         if (!done) { done = true; try { S.ws.close(); } catch (e) {} $('netStatus').textContent = '⏱ Сервер не отвечает.'; resolve(false); }
-      }, 4000);
+      }, 60000);
     } catch (e) { resolve(false); }
   });
 }
@@ -1570,7 +1572,7 @@ function togglePause() {
 }
 
 /* ---------- Автообновление ---------- */
-const APP_VERSION = '2.1.0';
+const APP_VERSION = '3.1.2';
 const RELEASES_URL = 'https://github.com/tyronik2x2v2-stack/Rob-Run_Mobile/releases/latest';
 
 function cmpVer(a, b) {

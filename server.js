@@ -26,7 +26,16 @@ const MIME = {
 };
 
 const server = http.createServer((req, res) => {
-  let urlPath = decodeURIComponent(req.url.split('?')[0]);
+  // Хостинги используют этот endpoint для проверки доступности сервиса.
+  if (req.method === 'GET' && req.url.split('?')[0] === '/healthz') {
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ ok: true, players: players.size, uptime: Math.floor(process.uptime()) }));
+    return;
+  }
+
+  let urlPath;
+  try { urlPath = decodeURIComponent(req.url.split('?')[0]); }
+  catch (e) { res.writeHead(400); res.end('Bad request'); return; }
   if (urlPath === '/') urlPath = '/index.html';
 
   const clean = path.normalize(urlPath).replace(/^(\.\.[/\\])+/, '');
@@ -51,7 +60,8 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(file).pipe(res);
 });
 
-const wss = new WebSocketServer({ server, path: '/ws' });
+// Публичный WebSocket endpoint используется одновременно всеми игроками.
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 16 * 1024 });
 
 function broadcast(obj, except) {
   const data = JSON.stringify(obj);
@@ -138,7 +148,16 @@ wss.on('connection', (ws) => {
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log('\n🚔 ROB RUN MOBILE — полицейские и грабители');
-  console.log(`   Игра:  http://localhost:${PORT}`);
-  console.log(`   Сеть:  ws://localhost:${PORT}/ws  (роли, позиции, чат)`);
+  console.log(`   HTTP:  порт ${PORT} (health check: /healthz)`);
+  console.log(`   WebSocket: /ws (общая публичная игра)`);
   console.log('   Одиночный режим с ботами работает и без сервера.\n');
 });
+
+function shutdown() {
+  console.log('Останавливаем сервер…');
+  for (const client of wss.clients) client.close(1001, 'Server restart');
+  wss.close(() => server.close(() => process.exit(0)));
+  setTimeout(() => process.exit(0), 5000).unref();
+}
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
