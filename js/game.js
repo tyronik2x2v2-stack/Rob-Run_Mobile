@@ -353,7 +353,7 @@ function combineMotion(legs, arms) {
   return motionClips.get(legs);
 }
 
-function makeGun(wid, len, detailed = false) {
+function makeGun(wid, len, detailed = false, skin = SET.finish) {
   const w = WEAPONS[wid];
   if (!w || !w.model || !modelReady(w.model)) return null;
   const m = MODEL[w.model].clone(true);
@@ -369,7 +369,7 @@ function makeGun(wid, len, detailed = false) {
     o.material.userData.shared = false;
     o.material.metalness = 0.3;
     o.material.roughness = 0.52;
-    if (detailed || ['ak','awp','pulse'].includes(wid)) equipment.finish(o, bb, wid);
+    if (detailed || ['ak','awp','pulse'].includes(wid)) equipment.finish(o, bb, wid, skin);
   });
   const g = new THREE.Group();
   m.position.set(-bb.max.x * k, -((bb.min.y + bb.max.y) / 2) * k, -((bb.min.z + bb.max.z) / 2) * k);  // дуло в начале координат
@@ -511,7 +511,7 @@ function makeBombMesh() {
 }
 
 /* ---------- Автообновление ---------- */
-const APP_VERSION = '6.5.2';
+const APP_VERSION = '6.6.0';
 const GH_REPO = 'tyronik2x2v2-stack/Rob-Run_Mobile';
 const RELEASES_API = 'https://api.github.com/repos/' + GH_REPO + '/releases?per_page=15';
 const UPD = { busy: false, ready: null, lastCheck: 0, version: '', progress: 0, registration: null };
@@ -686,7 +686,7 @@ function setupAutoUpdate() {
 
 /* ---------- Онлайн-сервер ---------- */
 const DEFAULT_SERVER = '';
-const REMOTE_SERVER_CFG = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/Rob-Run_Mobile/release/breach-point-6.5.2/server.json';
+const REMOTE_SERVER_CFG = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/Rob-Run_Mobile/release/breach-point-6.6.0/server.json';
 const SERVER_KEY = 'bp_server';
 const SERVER_QUERY = new URLSearchParams(location.search).get('server');
 
@@ -1707,7 +1707,10 @@ function updateHud() {
     $('actionFill').style.width = Math.round(G.bomb.prog * 100) + '%';
   }
   $('buyBtn').classList.toggle('hidden', !me.buy);
-  if (!me.buy && !$('buyMenu').classList.contains('hidden')) closeBuy();
+  if (!$('buyMenu').classList.contains('hidden')) {
+    if (!me.buy) closeBuy();
+    else $('buySeconds').textContent = Math.ceil(RULES.buyTime + (G.phase === 'freeze' ? G.timer : -G.snap.el)) + ' с';
+  }
   // прицел
   const spread = (w.spread || 0) + (w.moveSpread || 0) * Math.min(1, L.moving / RULES.walk) + L.recoil * 0.6;
   const gap = SET.sight === 'dynamic' ? 4 + spread * 400 : 4;
@@ -1795,7 +1798,8 @@ function renderBuy() {
   $('buyMoney').textContent = money(me.m);
   const grid = $('buyGrid'); grid.innerHTML = '';
   BUY_ORDER.forEach(([cat, ids]) => {
-    const h = document.createElement('div'); h.className = 'buyCat'; h.textContent = cat; grid.appendChild(h);
+    const column = document.createElement('section'); grid.appendChild(column);
+    const h = document.createElement('div'); h.className = 'buyCat'; h.textContent = cat; column.appendChild(h);
     ids.forEach((id) => {
       const it = WEAPONS[id] || GEAR[id];
       if (it.team && it.team !== 'any' && it.team !== G.team) return;
@@ -1808,7 +1812,7 @@ function renderBuy() {
       const desc = w ? ('урон ' + w.dmg + (w.pellets ? '×' + w.pellets : '') + ' · магазин ' + w.mag + (w.auto ? ' · авто' : '') + (w.scope ? ' · прицел' : '')) : it.desc;
       b.innerHTML = '<span class="p">' + (own ? '✔' : money(price)) + '</span><b>' + esc(it.name) + '</b><span>' + esc(desc) + '</span>';
       b.onclick = () => buyItem(id);
-      grid.appendChild(b);
+      column.appendChild(b);
     });
   });
 }
@@ -2142,7 +2146,7 @@ function leaveGame() {
 }
 
 /* ======================= Главное меню ======================= */
-const showcase = { group: null, body: null, idx: 0, t: 0 };
+const showcase = { group: null, body: null, yaw: 0, idx: 0, t: 0 };
 const SHOW_LIST = [['ct', 0], ['t', 0], ['ct', 1], ['t', 1], ['ct', 2], ['t', 2]];
 function scRot(x, z) { const a = MAP.showcase.a; return [x * Math.cos(a) + z * Math.sin(a), -x * Math.sin(a) + z * Math.cos(a)]; }
 function buildShowcase() {
@@ -2172,7 +2176,7 @@ function menuCamera(dt) {
   camera.lookAt(sx + l[0], 1.18, sz + l[1]);
   if (showcase.body) {
     showcase.group.position.set(sx, 0, sz);
-    showcase.group.rotation.y = -Math.PI / 2 + 0.72 + S0.a + Math.sin(showcase.t * 0.35) * 0.16;
+    showcase.group.rotation.y = showcase.yaw - Math.PI / 2 + 0.72 + S0.a + Math.sin(showcase.t * 0.35) * 0.16;
     showcase.body.update(dt);
   }
 }
@@ -2180,7 +2184,8 @@ function menuCamera(dt) {
 const collection = (() => {
   const skins = [
     ['ember','Янтарь',0], ['ice','Лёд',0], ['graphite','Графит',0],
-    ['orchid','Неон',200], ['toxic','Кислота',350], ['sunset','Закат',500]
+    ['orchid','Неон',200], ['toxic','Кислота',350], ['sunset','Закат',500],
+    ['tide','Прилив',150], ['ruby','Разлом',400], ['solar','Зенит',600]
   ];
   const data = Object.assign({credits:250, owned:[], training:null}, JSON.parse(localStorage.getItem('bp_collection') || '{}'));
   const save = () => localStorage.setItem('bp_collection',JSON.stringify(data));
@@ -2189,38 +2194,22 @@ const collection = (() => {
       .map(([id,name]) => '<option value="'+id+'">'+name+'</option>').join('');
     $('setFinish').value = SET.finish;
   }
-  function market() {
-    const cards = skins.map(([id,name,price]) => {
-      const owned = !price || data.owned.includes(id);
-      const selected = SET.finish === id;
-      const label = selected ? 'Выбрано' : owned ? 'Надеть' : 'Купить · '+price;
-      const sale = owned && price ? '<button data-sell="'+id+'">Продать · '+Math.floor(price*.7)+'</button>' : '';
-      return '<div class="skinCard"><canvas width="270" height="70" data-pattern="'+id+'"></canvas><b>'+name+'</b>'+
-        '<button data-id="'+id+'" '+(selected || (!owned && price>data.credits) ? 'disabled':'')+'>'+label+'</button>'+sale+'</div>';
-    }).join('');
-    info('РЫНОК   /   '+data.credits+' КР', '<div>Личная коллекция на этом устройстве · +50 за победу в раунде, +20 за поражение</div><div class="skinGrid">'+cards+'</div>');
-    const body = $('infoBody');
-    body.querySelectorAll('canvas').forEach(c=>c.getContext('2d').drawImage(equipment.pattern(c.dataset.pattern).image,0,85,1024,260,0,0,270,70));
-    body.querySelectorAll('button').forEach(button=>button.onclick=()=>{
-      const id = button.dataset.sell || button.dataset.id;
-      const price = skins.find(s=>s[0]===id)[2];
-      if (button.dataset.sell) {
-        if (!data.owned.includes(id)) return;
-        if (!button.dataset.confirm) {
-          button.dataset.confirm='1'; button.textContent='Подтвердить продажу';return;
-        }
-        data.owned.splice(data.owned.indexOf(id),1);
-        data.credits+=Math.floor(price*.7);
-        if(SET.finish===id) SET.finish='ember';
-      } else {
-        if(price && !data.owned.includes(id)){
-          if(price>data.credits)return;
-          data.credits-=price; data.owned.push(id);
-        }
-        SET.finish=id;
-      }
-      save(); saveSettings(); options(); buildShowcase(); sfx.buy(); market();
-    });
+  const owns = id => skins.some(([key,,price]) => key === id && (!price || data.owned.includes(id)));
+  function trade(id, action) {
+    const item = skins.find(([key])=>key===id);
+    if (!item) return;
+    const price = item[2];
+    if (action === 'sell' && price && owns(id)) {
+      data.owned = data.owned.filter(key=>key!==id);
+      data.credits += Math.floor(price * .7);
+      if (SET.finish === id) SET.finish = 'ember';
+    } else if (action === 'buy' && !owns(id) && price <= data.credits) {
+      data.credits -= price;
+      data.owned.push(id);
+      SET.finish = id;
+    } else if (action === 'equip' && owns(id)) SET.finish = id;
+    else return;
+    save(); saveSettings(); options(); buildShowcase(); sfx.buy();
   }
   function reward(win) {
     if (G.mode === 'solo' && (G.match.infinite || G.match.headsOnly)) return 0;
@@ -2247,7 +2236,7 @@ const collection = (() => {
       target.innerHTML=r.top.length ? '<div>+100 за победу в матче, +5 за раунд с победой, +10 за убийство</div>'+rows(r.top.slice(0,20).map(p=>({...p,me:p.nick===ACC.nick,score:p.score??(p.wins*100+p.kills*10)}))) : 'На сервере пока нет игроков.';
     } catch { target.textContent='Сервер недоступен. Таблица тренировок работает без сети.'; }
   }
-  return {options,market,reward,ranking};
+  return {options,skins,owns,trade,get credits(){return data.credits;},reward,ranking};
 })();
 
 function levelOf(st) {
@@ -2270,6 +2259,7 @@ function showMenu() {
   $('menu').classList.remove('hidden');
   if (showcase.group) showcase.group.visible = true; else buildShowcase();
   applyAccount();
+  hub.open("play");
 }
 function info(title, html) {
   $('infoTitle').textContent = title;
@@ -2308,26 +2298,22 @@ function setupMenu() {
   SIM.MAP_IDS.forEach((id) => {
     const b = document.createElement('button');
     b.dataset.map = id;
-    const {w,d,walls} = SIM.MAPS[id];
-    const plan = document.createElementNS('http://www.w3.org/2000/svg','svg');
-    plan.setAttribute('viewBox',[-w-1,-d-1,2*w+2,2*d+2].join(' '));
-    plan.setAttribute('aria-hidden','true');
-    plan.innerHTML = walls.map(([x,x1,z,z1]) =>
-      '<rect fill="currentColor" x="'+x+'" y="'+z+'" width="'+(x1-x)+'" height="'+(z1-z)+'"/>').join('');
-    b.innerHTML = '<b>' + SIM.MAPS[id].name + '</b><small>' + SIM.MAPS[id].desc + '</small>';
+    b.innerHTML = '<img alt="" src="assets/fps/'+id+'-view.jpg"><b>'+SIM.MAPS[id].name+'</b>';
+    b.title = SIM.MAPS[id].desc;
     b.onclick = () => { sfx.click(); selectMap(id); };
-    b.prepend(plan);
+
     mp.appendChild(b);
   });
+  hub.init();
   selectMap(G.prefMap, true);
 
   $('btnSolo').onclick = () => { sfx.click(); audio(); startSolo(); };
-  $('opNext').onclick = () => { sfx.click(); showcase.idx++; buildShowcase(); };
+
   $('btnHelp').onclick = () => { sfx.click(); info('КАК ИГРАТЬ', HELP); };
   $('infoClose').onclick = () => { sfx.click(); $('infoOv').classList.add('hidden'); };
   collection.options();
   $('btnTop').onclick = () => { sfx.click(); collection.ranking(); };
-  $('btnMarket').onclick = () => { sfx.click(); collection.market(); };
+
   const openSettings = () => {
     $('setSight').value = SET.sight;
     $('setRadar').checked = SET.rotateRadar;
@@ -2345,7 +2331,7 @@ function setupMenu() {
     SET.finish = $('setFinish').value;
     saveSettings();
     if (G.running) buildViewmodel();
-    else buildShowcase();
+    else { buildShowcase(); hub.sync(); }
   };
   $('setHQ').onchange = () => { SET.hq = $('setHQ').checked; saveSettings(); applyQuality(); };
   $('setLeftFire').onchange = () => { SET.leftFire = $('setLeftFire').checked; saveSettings(); if (G.running) $('fireBtnL').classList.toggle('hidden', !SET.leftFire || !isTouch); };
@@ -2368,6 +2354,7 @@ function frame() {
   const dt = Math.min(0.1, (t - lastT) / 1000);
   lastT = t;
   if (!$('auth').classList.contains('hidden')) return;
+  if (!G.running && hub.active()) { hub.frame(dt); return; }
   if (G.running) {
     if (!(G.mode === 'solo' && G.paused)) updateLocal(dt);
     if (G.mode === 'solo' && !G.paused) soloStep(dt);
