@@ -1,0 +1,37 @@
+name: Publish verified iPhone package for 6.4.0
+on:
+  push:
+    branches: [release/ios-6.4.0]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ab1d9b07d218ef800b18f36824790e284a8cc164
+          persist-credentials: false
+      - name: Verify iOS package and publish only if the Xcode job has not uploaded yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          file=BreachPoint-unsigned-6.4.0.ipa
+          echo "6e6a99e4f716e92341e92d43bba68872cc3658059b12f9ba32bb3dd755231b35  $file" | sha256sum --check
+          unzip -tq "$file"
+          gh release download v6.4.0 --repo "$GITHUB_REPOSITORY" -p 'loot-dash-update-6.4.0.zip'
+          python3 - <<'PY'
+          import zipfile, plistlib
+          with zipfile.ZipFile('BreachPoint-unsigned-6.4.0.ipa') as app, zipfile.ZipFile('loot-dash-update-6.4.0.zip') as bundle:
+              info = plistlib.loads(app.read('Payload/App.app/Info.plist'))
+              assert info['CFBundleShortVersionString'] == '6.4.0'
+              assert info['CFBundleIdentifier'] == 'com.robrun.mobile'
+              for entry in bundle.infolist():
+                  if not entry.is_dir():
+                      assert bundle.read(entry) == app.read('Payload/App.app/public/' + entry.filename)
+          PY
+          if ! gh release view v6.4.0 --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fxq "$file"; then
+            gh release upload v6.4.0 "$file" --repo "$GITHUB_REPOSITORY"
+          fi
