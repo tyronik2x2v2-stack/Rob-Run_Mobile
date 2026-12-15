@@ -64,6 +64,18 @@ jobs:
             v.ipa='BreachPoint-unsigned-'+V+'.ipa';
             require('fs').writeFileSync('dist/version.json', JSON.stringify(v,null,2));"
           ls -lh dist
+      - name: Verify device profile registration and multiplayer
+        run: |
+          node scripts/check-profiles.js
+          node scripts/check-rooms.js
+          node scripts/check-discovery.js
+      - name: Package the verified 6.5.1 iOS shell with the profile fix
+        if: steps.v.outputs.version == '6.5.2'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v6.5.1 --repo "$GITHUB_REPOSITORY" -p 'BreachPoint-unsigned-6.5.1.ipa'
+          python3 scripts/ios-652.py
       - name: Package web-only patch for the unchanged 6.4.0 iOS shell
         if: github.ref == 'refs/tags/v6.4.1'
         env:
@@ -139,7 +151,8 @@ jobs:
 
   # ------------------------------------------------------------------
   ios:
-    if: github.ref != 'refs/tags/v6.4.1'
+    needs: web
+    if: github.ref != 'refs/tags/v6.4.1' && needs.web.outputs.version != '6.5.2'
     name: iPhone IPA
     runs-on: macos-latest
     timeout-minutes: 60

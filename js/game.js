@@ -511,7 +511,7 @@ function makeBombMesh() {
 }
 
 /* ---------- Автообновление ---------- */
-const APP_VERSION = '6.5.1';
+const APP_VERSION = '6.5.2';
 const GH_REPO = 'tyronik2x2v2-stack/Rob-Run_Mobile';
 const RELEASES_API = 'https://api.github.com/repos/' + GH_REPO + '/releases?per_page=15';
 const UPD = { busy: false, ready: null, lastCheck: 0, version: '', progress: 0, registration: null };
@@ -685,8 +685,8 @@ function setupAutoUpdate() {
 
 
 /* ---------- Онлайн-сервер ---------- */
-const DEFAULT_SERVER = 'https://breach-point-rob-run-mobile.onrender.com';
-const REMOTE_SERVER_CFG = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/Rob-Run_Mobile/release/breach-point-6.5.1/server.json';
+const DEFAULT_SERVER = '';
+const REMOTE_SERVER_CFG = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/Rob-Run_Mobile/release/breach-point-6.5.2/server.json';
 const SERVER_KEY = 'bp_server';
 const SERVER_QUERY = new URLSearchParams(location.search).get('server');
 
@@ -740,11 +740,11 @@ async function loadServerConfig() {
   const candidates = [...new Set([remote, bundled, DEFAULT_SERVER].filter(Boolean))];
   const results = await Promise.all(candidates.map(healthy));
   // Keep the preferred endpoint on cold starts. Login verifies it again with a longer timeout.
-  configuredServer = candidates[results.indexOf(true)] || candidates[0];
+  configuredServer = candidates[results.indexOf(true)] || candidates[0] || '';
 }
 
 async function requestApi(base, pathname, options = {}) {
-  if (!base) throw new Error('Проверь адрес сервера в настройках.');
+  if (!base) throw new Error('Сервер не настроен. Выбери профиль «На устройстве» или укажи адрес своего сервера.');
   let response;
   try {
     response = await fetch(base + pathname, {
@@ -753,7 +753,7 @@ async function requestApi(base, pathname, options = {}) {
   } catch (e) {
     throw new Error(e.name === 'TimeoutError'
       ? 'Сервер долго не отвечает. Попробуй снова.'
-      : 'Нет связи с игровым сервером. Проверь интернет и адрес сервера.');
+      : 'Сервер аккаунтов не отвечает. Выбери «На устройстве» для входа без сервера.');
   }
   const json = await response.json().catch(() => null);
   if (!response.ok || !json) {
@@ -775,7 +775,7 @@ async function verifyServer(base) {
 async function api(pathname, body) {
   if (!manualServer) await serverReady;
   const base = apiBase();
-  const options = { method: body ? 'POST' : 'GET', headers: {} };
+  const options = { method: body ? 'POST' : 'GET', headers: {}, redirect: 'error' };
   if (body) {
     await verifyServer(base);
     options.headers['Content-Type'] = 'application/json';
@@ -789,7 +789,7 @@ async function api(pathname, body) {
 function setupServerSettings() {
   function open() {
     $('serverInput').value = manualServer;
-    $('serverCurrent').textContent = 'Сейчас используется ' + (apiBase() || 'некорректный адрес');
+    $('serverCurrent').textContent = apiBase() ? 'Сейчас используется ' + apiBase() : 'Выделенный сервер не настроен. Для профиля на устройстве и игры с друзьями он не нужен.';
     $('serverError').textContent = '';
     $('serverDialog').showModal();
   }
@@ -808,7 +808,11 @@ function setupServerSettings() {
     if (value) localStorage.setItem(SERVER_KEY, value);
     else localStorage.removeItem(SERVER_KEY);
     $('serverDialog').close();
-    if (previous !== apiBase() && ACC.token) logout();
+    if (previous !== apiBase()) {
+      $('authPass').value=''; $('authPass2').value='';
+      if (ACC.token) logout();
+    }
+    updateAuthScope();
     $('netStatus').textContent = '';
     $('authErr').textContent = '';
   };
@@ -816,11 +820,18 @@ function setupServerSettings() {
 
 /* ---------- Аккаунт ---------- */
 const OWNER_NICK = 'Qweeky';
-const ACC = { token: '', server: '', nick: '', owner: false, stats: null };
+const ACC = { local:false, token: '', server: '', nick: '', owner: false, stats: null };
 function loadAccount() {
-  try { Object.assign(ACC, JSON.parse(localStorage.getItem('ld_account') || '{}')); } catch (e) {}
+  try {
+    const local=deviceProfiles.restore();
+    const remote=JSON.parse(localStorage.getItem('ld_account') || '{}');
+    if (local) Object.assign(ACC,local);
+    else if (remote.token) Object.assign(ACC,remote,{local:false});
+  } catch {}
 }
 function saveAccount(token, account) {
+  deviceProfiles.logout();
+  ACC.local=false;
   ACC.token = token || ACC.token;
   ACC.server = apiBase();
   ACC.nick = account.nick; ACC.owner = !!account.owner; ACC.stats = account.stats || null;
@@ -828,29 +839,48 @@ function saveAccount(token, account) {
   applyAccount();
 }
 function logout() {
+  const local=ACC.local;
+  deviceProfiles.logout();
+  ACC.local=false;
   ACC.token = ''; ACC.server = ''; ACC.nick = ''; ACC.owner = false; ACC.stats = null;
   localStorage.removeItem('ld_account');
-  showAuth();
+  showAuth(local ? 'local' : 'server');
 }
 function applyAccount() {
-  $('accNick').textContent = (ACC.owner ? '👑 ' : '') + (ACC.nick || localStorage.getItem('bp_nickname') || 'Гость');
+  $('accNick').textContent = (ACC.owner ? '👑 ' : '') + (ACC.nick || 'Гость');
   $('btnSolo').classList.remove('hidden');
-  $('btnLogout').textContent = ACC.token ? 'Выйти' : 'Войти';
+  $('btnLogout').textContent = ACC.local || ACC.token ? 'Выйти' : 'Войти';
   updateMenuHeader();
 }
-function showAuth() {
+function updateAuthScope() {
+  const local=$('authScope').value==='local';
+  $('scopeHint').textContent=local
+    ? 'Ник и статистика сохраняются только здесь. Используй отдельный пароль для игры.'
+    : apiBase() ? 'Сервер аккаунтов — ' + apiBase() : 'Для серверного профиля укажи адрес через «Игровой сервер».';
+  $('authServer').classList.toggle('hidden',local);
+}
+function showAuth(scope='local') {
+  $('authScope').value=scope;
+  $('tabLogin').click();
+  $('authPass').value=''; $('authPass2').value='';
+  updateAuthScope();
   $('menu').classList.add('hidden');
   $('auth').classList.remove('hidden');
+  $('auth').querySelector('.panel').scrollTop=0;
   $('authErr').textContent = '';
 }
 function showMenuAfterAuth() { showMenu(); }
 function setupAuth() {
   let reg = false;
+  $('authScope').onchange=()=>{
+    $('authPass').value=''; $('authPass2').value=''; $('authErr').textContent='';
+    updateAuthScope();
+  };
   const setTab = (r) => {
     reg = r;
     $('tabLogin').classList.toggle('sel', !r); $('tabReg').classList.toggle('sel', r);
     $('authPass2').classList.toggle('hidden', !r);
-    $('authGoTxt').textContent = r ? 'СОЗДАТЬ АККАУНТ' : 'ВОЙТИ';
+    $('authGoTxt').textContent = r ? 'СОЗДАТЬ ПРОФИЛЬ' : 'ВОЙТИ';
     $('authPass').autocomplete = r ? 'new-password' : 'current-password';
     $('authErr').textContent = '';
   };
@@ -863,20 +893,31 @@ function setupAuth() {
     if (nick.length < 3) { $('authErr').textContent = 'Введи ник (минимум 3 символа)'; return; }
     if (pass.length < (reg ? 6 : 1)) { $('authErr').textContent = reg ? 'Пароль — минимум 6 символов' : 'Введи пароль'; return; }
     if (reg && pass !== $('authPass2').value) { $('authErr').textContent = 'Пароли не совпадают'; return; }
-    $('authErr').textContent = '⏳ ' + (reg ? 'Создаю аккаунт…' : 'Вхожу…') + ' (сервер может просыпаться до 1 минуты)';
+    const local=$('authScope').value==='local';
+    $('authErr').textContent = local ? 'Проверяю профиль…' : 'Подключаюсь к серверу…';
+    for (const id of ['authScope','tabReg','tabLogin','authNick','authPass','authPass2']) $(id).disabled=true;
     $('authGo').disabled = true;
     $('authServer').disabled = true;
     $('btnOffline').disabled = true;
     try {
-      const r = await api(reg ? '/api/register' : '/api/login', { nick, password: pass });
+      if (local) {
+        const profile=await deviceProfiles.authenticate(nick,pass,reg);
+        localStorage.removeItem('ld_account');
+        Object.assign(ACC,profile);
+      } else {
+        const r = await api(reg ? '/api/register' : '/api/login', { nick, password: pass });
+        saveAccount(r.token, r.account);
+      }
       $('authPass').value = ''; $('authPass2').value = '';
-      saveAccount(r.token, r.account);
       sfx.cash();
       showMenuAfterAuth();
       toast((reg ? 'Добро пожаловать, ' : 'С возвращением, ') + ACC.nick + (ACC.owner ? ' 👑' : '') + '!');
     } catch (e) {
-      $('authErr').textContent = '❌ ' + e.message;
+      $('authErr').textContent = e.name==='QuotaExceededError' || e.name==='SecurityError'
+        ? 'Хранилище недоступно. Разреши сохранение данных на устройстве.' : e.message;
+      $('authErr').scrollIntoView({block:'nearest'});
     } finally {
+      for (const id of ['authScope','tabReg','tabLogin','authNick','authPass','authPass2']) $(id).disabled=false;
       $('authGo').disabled = false;
       $('authServer').disabled = false;
       $('btnOffline').disabled = false;
@@ -886,21 +927,23 @@ function setupAuth() {
   $('authPass2').onkeydown = $('authPass').onkeydown = (e) => { if (e.key === 'Enter') go(); };
   $('btnOffline').onclick = () => {
     sfx.click(); audio();
+    $('authPass').value=''; $('authPass2').value='';
+    if (ACC.local) {showMenu();return;}
     ACC.token = ''; ACC.nick = 'Гость'; ACC.owner = false; ACC.stats = null;
     showMenu();
 
   };
-  $('btnLogout').onclick = () => { sfx.click(); if (ACC.token) logout(); else showAuth(); };
+  $('btnLogout').onclick = () => { sfx.click(); if (ACC.token || ACC.local) logout(); else showAuth(); };
   loadAccount();
   setupServerSettings();
-  serverReady = loadServerConfig();
+  serverReady = loadServerConfig().then(updateAuthScope);
   if (ACC.token && ACC.nick) {
     showMenuAfterAuth();
     const token = ACC.token;
     serverReady.then(() => {
       if (ACC.token !== token || G.running || !$('rooms').classList.contains('hidden')) return;
       if (!ACC.server) ACC.server = sameOriginServer() || DEFAULT_SERVER;
-      if (ACC.server !== apiBase()) { logout(); return; }
+      if (!apiBase() || ACC.server !== apiBase()) return;
       return api('/api/me').then((r) => {
         if (ACC.token === token) saveAccount(null, r.account);
       }).catch((e) => { if (!G.running && $('rooms').classList.contains('hidden') && ACC.token === token && e.status === 401) logout(); });
@@ -1514,6 +1557,10 @@ function onPhase(prev, ph) {
 function handleEvents(list) {
   for (const e of list) {
     lobby.event(e);
+    if (ACC.local && !(G.mode==='solo' && (G.match?.infinite || G.match?.headsOnly))) {
+      try { deviceProfiles.record(ACC,e,G.myId,G.team); }
+      catch { toast('Не удалось сохранить статистику профиля'); }
+    }
     if (e.e === 'shot') {
       if (e.id === G.myId) continue;
       const a = actors.get(e.id);
@@ -1988,7 +2035,7 @@ function acceptMatch(m) {
   addChat('', 'Ты в комнате #' + m.room + ' · карта «' + MAP.name + '» · команда: ' + TEAM_NAME[m.team], '', false, true);
 }
 async function startNet() {
-  if (!ACC.token) { showAuth(); return; }
+  if (!ACC.token) { showAuth('server'); return; }
   const button = $('btnNet');
   const controls = [button, $('menuServer'), $('btnSolo'), $('btnLogout')];
   const disable = (disabled) => controls.forEach((element) => { element.disabled = disabled; });
@@ -2215,7 +2262,7 @@ function updateMenuHeader() {
   $('lvlNum').textContent = lv.lvl;
   $('xpBar').style.width = Math.round(lv.frac * 100) + '%';
   const kd = st.deaths ? (st.kills / st.deaths).toFixed(2) : (st.kills || 0).toFixed(2);
-  $('accStats').textContent = 'K/D ' + kd + '  ·  Побед ' + (st.wins || 0) + '  ·  Матчей ' + (st.matches || 0);
+  $('accStats').textContent = (ACC.local ? 'На устройстве · ' : '') + 'K/D ' + kd + '  ·  Побед ' + (st.wins || 0) + '  ·  Матчей ' + (st.matches || 0);
 }
 function showMenu() {
   if (UPD.ready) readyUpdate(UPD.ready);

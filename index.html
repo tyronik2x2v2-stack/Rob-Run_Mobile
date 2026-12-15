@@ -306,6 +306,15 @@ input.field:focus{border-color:#f59e0b}
 #roomState:empty,#roomPause:empty{display:none}
 @media(max-height:450px){#rooms .panel{padding:9px 14px}#rooms .btn,#rooms .field{padding:6px;margin-top:5px}#rooms small,#roomState,#rooms footer{margin-top:4px}}
 </style>
+<style>
+#auth .scopeLine{display:flex;align-items:center;justify-content:space-between;margin-top:8px;color:#c9dae5;font-size:12px;font-weight:700}
+#authScope{background:#142d40;color:#99f2dc;border:1px solid #376375;padding:5px;border-radius:4px;font-size:13px}
+#scopeHint{font-size:11px;line-height:1.35;color:#bcd1de;margin-top:4px;overflow-wrap:anywhere}
+#authErr{overflow-wrap:anywhere}
+#auth .panel{scrollbar-width:thin}
+#auth button:disabled{opacity:.6}
+@media(max-height:450px){#auth .tagline{display:none}#auth .title{font-size:26px}#auth .tabs{margin-top:4px}#auth .scopeLine{margin-top:4px}#auth .panel{width:min(410px,60vw)}}
+</style>
 </head>
 <body>
 <div id="game"></div>
@@ -355,6 +364,8 @@ input.field:focus{border-color:#f59e0b}
     <div class="title">BREACH <b>POINT</b></div>
     <div class="tagline">ТАКТИЧЕСКИЙ ШУТЕР <b>5 × 5</b></div>
     <div class="tabs"><button id="tabLogin" class="sel">ВХОД</button><button id="tabReg">РЕГИСТРАЦИЯ</button></div>
+    <label class="scopeLine"><span>Профиль</span><select id="authScope"><option value="local">На устройстве</option><option value="server">На сервере</option></select></label>
+    <div id="scopeHint"></div>
     <input class="field" id="authNick" maxlength="16" placeholder="Ник" autocomplete="username" autocapitalize="off" spellcheck="false">
     <input class="field" id="authPass" type="password" maxlength="64" placeholder="Пароль" autocomplete="current-password">
     <input class="field hidden" id="authPass2" type="password" maxlength="64" placeholder="Повтори пароль" autocomplete="new-password">
@@ -394,7 +405,7 @@ input.field:focus{border-color:#f59e0b}
     </div>
     <div class="service">
       <button class="serverLink" id="menuServer">Игровой сервер</button>
-      <button class="link" id="updateCheck">Обновления · <span id="verLabel">v6.5.1</span></button>
+      <button class="link" id="updateCheck">Обновления · <span id="verLabel">v6.5.2</span></button>
     </div>
   </div>
   <div id="menuRight">
@@ -535,6 +546,8 @@ input.field:focus{border-color:#f59e0b}
 <script src="js/lobby.js"></script>
 <script src="vendor/peerjs.min.js"></script>
 <script src="js/rooms.js"></script>
+<script src="vendor/profile-kdf.js"></script>
+<script src="js/profiles.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>

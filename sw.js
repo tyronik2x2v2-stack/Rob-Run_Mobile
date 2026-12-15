@@ -1,5 +1,5 @@
 // Breach Point — service worker: офлайн-кэш игры
-const VERSION = 'bp-v6.5.1';
+const VERSION = 'bp-v6.5.2';
 const CORE = [
   './',
   './index.html',
@@ -10,6 +10,8 @@ const CORE = [
   './js/sim.js',
   './vendor/peerjs.min.js',
   './js/rooms.js',
+  './vendor/profile-kdf.js',
+  './js/profiles.js',
   './js/game.js',
   './js/lobby.js',
   './version.json',

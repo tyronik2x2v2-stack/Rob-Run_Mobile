@@ -100,7 +100,7 @@ const directRooms = (() => {
     if (reason) $('rooms').classList.remove('hidden');
   }
   function open() {
-    $('roomNick').value=localStorage.getItem('bp_nickname') || ACC.nick || 'Игрок '+random().slice(0,3);
+    $('roomNick').value=(ACC.local || ACC.token ? ACC.nick : localStorage.getItem('bp_nickname')) || 'Игрок '+random().slice(0,3);
     $('roomMap').textContent=SIM.MAPS[G.prefMap].name;
     $('rooms').classList.remove('hidden');
     status('');
