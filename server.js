@@ -382,7 +382,7 @@ setInterval(() => {
 }, 30000).unref();
 
 store.init().then(() => {
-  server.listen(PORT, '0.0.0.0', () => {
+  server.listen(PORT, process.env.BP_BIND || '0.0.0.0', () => {
     console.log('\n🎯 BREACH POINT — онлайн-сервер');
     console.log(`   Игра:  http://localhost:${PORT}`);
     console.log(`   API:   /api/register  /api/login  /api/me  /api/top  /api/health`);

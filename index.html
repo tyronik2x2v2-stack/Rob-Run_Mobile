@@ -58,6 +58,9 @@ button{font-family:inherit}
 #crosshair i{position:absolute;background:#7CFC00;box-shadow:0 0 2px #000}
 #crosshair .h{width:7px;height:2px;top:-1px}#crosshair .v{width:2px;height:7px;left:-1px}
 #crosshair .l{right:4px}#crosshair .r{left:4px}#crosshair .u{bottom:4px}#crosshair .d{top:4px}
+#crosshair[data-mode="fixed"] i{background:#5bffff}
+#crosshair[data-mode="dot"] i:not(.dot){display:none}
+#crosshair[data-mode="dot"] .dot{width:4px;height:4px;left:-2px;top:-2px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px #141a22}
 #crosshair .dot{width:2px;height:2px;left:-1px;top:-1px}
 #hitmark{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;opacity:0;transition:opacity .15s}
 #hitmark.on{opacity:1;transition:none}
@@ -297,7 +300,7 @@ input.field:focus{border-color:#f59e0b}
     </div>
     <div class="service">
       <button class="serverLink" id="menuServer">Игровой сервер</button>
-      <button class="link" id="updateCheck">Обновления · <span id="verLabel">v6.4.1</span></button>
+      <button class="link" id="updateCheck">Обновления · <span id="verLabel">v6.4.2</span></button>
     </div>
   </div>
   <div id="menuRight">
@@ -344,6 +347,10 @@ input.field:focus{border-color:#f59e0b}
     <div class="title" style="font-size:18px">НАСТРОЙКИ</div>
     <div class="row">Чувствительность <input type="range" id="setSens" min="0.3" max="2.5" step="0.05"></div>
     <div class="row">Звук <input type="range" id="setVol" min="0" max="1" step="0.05"></div>
+    <label class="row">Прицел <select id="setSight">
+      <option value="dynamic">Динамический</option><option value="fixed">Статичный</option><option value="dot">Точка</option>
+    </select></label>
+    <label class="row">Вращать радар за игроком <input type="checkbox" id="setRadar"></label>
     <label class="row">Оформление оружия <select id="setFinish">
       <option value="ember">Янтарь</option><option value="ice">Лёд</option><option value="graphite">Графит</option>
     </select></label>

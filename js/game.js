@@ -33,7 +33,7 @@ function toast(text, ms) {
 }
 
 /* ---------- Настройки ---------- */
-const SET = Object.assign({ sens: 1, vol: 0.8, hq: false, leftFire: true, finish: 'ember' },
+const SET = Object.assign({ sens: 1, vol: 0.8, hq: false, leftFire: true, finish: 'ember', sight: 'dynamic', rotateRadar: false },
   (() => { try { return JSON.parse(localStorage.getItem('bp_settings') || '{}'); } catch (e) { return {}; } })());
 function saveSettings() { localStorage.setItem('bp_settings', JSON.stringify(SET)); }
 
@@ -478,7 +478,7 @@ function makeBombMesh() {
 }
 
 /* ---------- Автообновление ---------- */
-const APP_VERSION = '6.4.1';
+const APP_VERSION = '6.4.2';
 const GH_REPO = 'tyronik2x2v2-stack/Rob-Run_Mobile';
 const RELEASES_API = 'https://api.github.com/repos/' + GH_REPO + '/releases?per_page=15';
 const UPD = { busy: false, ready: null, lastCheck: 0, version: '', progress: 0, registration: null };
@@ -652,7 +652,7 @@ function setupAutoUpdate() {
 
 /* ---------- Онлайн-сервер ---------- */
 const DEFAULT_SERVER = 'https://breach-point-rob-run-mobile.onrender.com';
-const REMOTE_SERVER_CFG = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/Rob-Run_Mobile/main/server.json';
+const REMOTE_SERVER_CFG = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/Rob-Run_Mobile/release/breach-point-6.4.2/server.json';
 const SERVER_KEY = 'bp_server';
 const SERVER_QUERY = new URLSearchParams(location.search).get('server');
 
@@ -680,11 +680,22 @@ let manualServer = localStorage.getItem(SERVER_KEY) || SERVER_QUERY || '';
 let serverReady;
 
 function apiBase() {
-  return manualServer ? serverOrigin(manualServer) : sameOriginServer() || configuredServer;
+  return manualServer ? serverOrigin(manualServer) : configuredServer;
 }
 
 async function loadServerConfig() {
-  if (sameOriginServer()) return;
+  const local = sameOriginServer();
+  const healthy = async (origin) => {
+    if (!origin) return false;
+    try {
+      const res = await fetch(origin + '/api/health', {
+        signal: AbortSignal.timeout(4500), cache: 'no-store', redirect: 'error'
+      });
+      const data = res.ok && await res.json();
+      return data.ok === true && data.app === 'breach-point';
+    } catch { return false; }
+  };
+  if (await healthy(local)) { configuredServer = local; return; }
   const read = async (url) => {
     try {
       const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(3000) });
@@ -692,7 +703,10 @@ async function loadServerConfig() {
     } catch { return ''; }
   };
   const [remote, bundled] = await Promise.all([read(REMOTE_SERVER_CFG), read('server.json')]);
-  configuredServer = remote || bundled || DEFAULT_SERVER;
+  const candidates = [...new Set([remote, bundled, DEFAULT_SERVER].filter(Boolean))];
+  const results = await Promise.all(candidates.map(healthy));
+  // Keep the preferred endpoint on cold starts. Login verifies it again with a longer timeout.
+  configuredServer = candidates[results.indexOf(true)] || candidates[0];
 }
 
 async function requestApi(base, pathname, options = {}) {
@@ -1610,8 +1624,9 @@ function updateHud() {
   if (!me.buy && !$('buyMenu').classList.contains('hidden')) closeBuy();
   // прицел
   const spread = (w.spread || 0) + (w.moveSpread || 0) * Math.min(1, L.moving / RULES.walk) + L.recoil * 0.6;
-  const gap = 4 + spread * 400;
+  const gap = SET.sight === 'dynamic' ? 4 + spread * 400 : 4;
   const ch = $('crosshair');
+  if (ch.dataset.mode !== SET.sight) ch.dataset.mode = SET.sight;
   ch.style.display = (L.alive && !(L.aim && w.scope)) ? '' : 'none';
   ch.querySelector('.l').style.right = gap + 'px'; ch.querySelector('.r').style.left = gap + 'px';
   ch.querySelector('.u').style.bottom = gap + 'px'; ch.querySelector('.d').style.top = gap + 'px';
@@ -1649,6 +1664,13 @@ function drawMinimap() {
   }
   const g = mm.g;
   g.clearRect(0, 0, mm.cv.width, mm.cv.height);
+  g.save();
+  if (SET.rotateRadar && L.alive) {
+    const center = mmPt(L.x, L.z);
+    g.translate(mm.cv.width / 2, mm.cv.height / 2);
+    g.rotate(L.yaw);
+    g.translate(-center.x, -center.y);
+  }
   g.drawImage(mm.bg, 0, 0);
   const t = now();
   for (const a of actors.values()) {
@@ -1671,6 +1693,7 @@ function drawMinimap() {
     g.fillStyle = '#fff'; g.beginPath(); g.moveTo(0, -7); g.lineTo(5, 5); g.lineTo(-5, 5); g.closePath(); g.fill();
     g.restore();
   }
+  g.restore();
 }
 function mmPt(x, z) { return { x: (x + MAP.w + 1) / (MAP.w * 2 + 2) * mm.cv.width, y: (z + MAP.d + 1) / (MAP.d * 2 + 2) * mm.cv.height }; }
 
@@ -2205,11 +2228,15 @@ function setupMenu() {
   $('btnTop').onclick = () => { sfx.click(); collection.ranking(); };
   $('btnMarket').onclick = () => { sfx.click(); collection.market(); };
   const openSettings = () => {
+    $('setSight').value = SET.sight;
+    $('setRadar').checked = SET.rotateRadar;
     $('setFinish').value = SET.finish; $('setSens').value = SET.sens; $('setVol').value = SET.vol; $('setHQ').checked = SET.hq; $('setLeftFire').checked = SET.leftFire;
     $('settings').classList.remove('hidden');
   };
   $('btnSettings').onclick = () => { sfx.click(); openSettings(); };
   $('btnSettings2').onclick = () => { sfx.click(); openSettings(); };
+  $('setSight').onchange = e => { SET.sight = e.target.value; saveSettings(); };
+  $('setRadar').onchange = e => { SET.rotateRadar = e.target.checked; saveSettings(); };
   $('setSens').oninput = () => { SET.sens = +$('setSens').value; saveSettings(); };
   $('setVol').oninput = () => { SET.vol = +$('setVol').value; sfx.volume(); saveSettings(); };
   $('setFinish').onchange = () => {
