@@ -121,6 +121,11 @@ const equipment = (() => {
       model.userData.support = fit.left;
       model.userData.grip = fit.left.position.clone();
     }
+    if (blade) {
+      fit.left = wardrobe.bladeHand(team,true,true);
+      model.add(fit.left);
+      model.userData.free = fit.left;
+    }
     const connections = [];
     for (const hand of [fit.right, fit.left]) {
       if (!hand) continue;
@@ -133,9 +138,21 @@ const equipment = (() => {
     function follow() {
       model.updateMatrix();
       inverse.copy(model.matrix).invert();
+      if (blade) {
+        const free = fit.left;
+        const m = model.userData;
+        const rest = Math.sin(now()*2.2);
+        free.position.set(-.217 + .012*Math.sin(L.bob)*m.stride, -.166 + .006*rest
+          - .018*Math.cos(L.bob)*m.stride - .14*m.inspectWeight - .055*m.swing - .18*m.drawWeight,
+          -.346 + .021*m.stride*Math.cos(L.bob));
+        free.position.applyMatrix4(inverse);
+        free.rotation.set(.16+.04*rest,-.68-.09*m.stride,.35+.12*m.swing,'YXZ');
+        free.quaternion.premultiply(new THREE.Quaternion().copy(model.quaternion).invert());
+      }
       for (const {arm,hand,elbow} of connections) {
         hand.updateMatrix();
-        a.copy(hand.userData.wrist).applyMatrix4(hand.matrix).add(fit.root.position);
+        a.copy(hand.userData.wrist).applyMatrix4(hand.matrix);
+        if (hand.parent === fit.root) a.add(fit.root.position);
         b.copy(elbow).applyMatrix4(inverse);
         wardrobe.span(arm,a,b);
       }
@@ -189,12 +206,13 @@ const equipment = (() => {
       -tilt * 0.83 + Math.sin(L.bob) * 0.025 * bob + draw * 0.43 + inspect * (0.18 + 0.24 * Math.sin(m.inspect * 4)) - slash * 0.96, 'YXZ'
     );
     if (m.blade) {
-      model.rotation.y += 0.64;
-      model.rotation.z += 0.12;
-      model.rotation.x += 0.06;
-      model.position.x -= 0.045;
-      model.position.z -= 0.05;
-      model.position.y += 0.028;
+      m.swing = slash; m.inspectWeight = inspect; m.drawWeight = draw;
+      model.position.set(.202 + .012*Math.sin(L.bob)*bob - .23*slash - .09*inspect + .003*m.dx,
+        -.145 - .016*Math.cos(L.bob)*bob + .004*Math.sin(t*2.2) - .025*m.land - .21*draw + .12*slash + .108*inspect,
+        -.301 - .02*Math.cos(L.bob)*bob - .085*slash - .064*inspect);
+      model.rotation.set(.19 + .025*Math.sin(L.bob)*bob - .38*draw + .11*slash + .04*inspect,
+        .97 - .01*m.dx + .042*Math.sin(L.bob)*bob + .75*slash + .41*inspect,
+        -.22 + .035*Math.cos(L.bob)*bob + .45*draw - .84*slash + inspect*.84*Math.sin(m.inspect*3),'YXZ');
     }
     m.follow();
     L.kick = Math.max(0, L.kick - dt * (m.blade ? 4.1 : 8.6));

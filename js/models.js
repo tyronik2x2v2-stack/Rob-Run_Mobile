@@ -159,16 +159,59 @@ const wardrobe = (() => {
     hand.userData.wrist = wrist;
     return hand;
   }
+  // Dedicated view poses. The relaxed hand has its own camera-space frame.
+  function bladeHand(team, open, detail) {
+    const stripe = colors[team][0][4];
+    const hand = sculpt('bladeHand/'+team+open,'cloth',({pad,link,loft})=>{
+      if(open){
+        loft(graphite,[[-.032,.03,.044,0,0],[-.016,.046,.054],[.013,.045,.054],[.026,.03,.044]],.67);
+        pad(rubber,0,.019,.004,.076,.019,.074);
+        pad(black,0,.029,.012,.055,.006,.029);
+        for(let i=0;i<3;i++) pad(stripe,.012*i-.012,.033,.012,.006,.003,.018,.1);
+        for(let i=0;i<4;i++){
+          const x=.032-i*.021, y=.004-i*.003, z=-.047;
+          const depth=[.051,.055,.046,.036][i];
+          const a=[x,y,z], b=[x*1.22,y+.008, z-depth*.73], c=[x*1.31,y-.003-i*.003,z-depth*1.23];
+          link(graphite,a,b,.012); link(graphite,b,c,.011);
+          link(rubber,c,[x*1.31,c[1]-.018,c[2]-.009],.010);
+          pad(black,x,.018,z+.008,.017,.014,.026);
+        }
+        link(graphite,[.024,-.009,.025],[.063,-.021,-.009],.019);
+        link(graphite,[.063,-.021,-.009],[.074,-.019,-.041],.015);
+        link(rubber,[.074,-.019,-.041],[.072,-.013,-.058],.013);
+      }else{
+        loft(graphite,[[-.035,.014,.034,.029,.014],[-.017,.027,.052,.028,.009],
+          [.017,.032,.057,.024,.004],[.036,.032,.049,.012,.006],[.046,.023,.039,.009,.009]],.74);
+        pad(rubber,.04,.019,.009,.034,.043,.081,-.54);
+        for(let i=0;i<4;i++){
+          const z=-.035+i*.023, y=-.02+.002*i;
+          link(graphite,[.039,.003,z],[.025,y-.013,z],.013);
+          link(graphite,[.025,y-.013,z],[-.01,y-.019,z],.012);
+          link(rubber,[-.01,y-.019,z],[-.026,y-.002,z],.0115);
+          link(graphite,[-.026,y-.002,z],[-.026,y+.021,z],.0105);
+          pad(black,.049,.002,z,.017,.027,.019,-.25);
+        }
+        link(graphite,[.017,.012,.046],[-.016,.021,.029],.024);
+        link(graphite,[-.016,.021,.029],[-.03,.024,-.008],.018);
+        link(rubber,[-.03,.024,-.008],[-.026,.018,-.037],.016);
+        link(edge,[-.036,.034,.014],[-.042,.029,-.014],.004);
+        pad(black,.011,.044,.008,.035,.008,.054);
+        pad(stripe,.011,.049,-.003,.024,.003,.007);
+      }
+    },detail);
+    hand.userData.wrist=open?new V(0,-.006,.044):new V(.034,.009,.047);
+    return hand;
+  }
   function grip(wid, len, team, detail) {
     const [main, y, second, base, height] = mounts[wid === 'ak' ? 'storm' : wid === 'awp' ? 'hawk' : wid];
     const root = new THREE.Group();
-    const right = glove('right',team,detail);
+    const right = wid === 'knife' ? bladeHand(team,false,detail) : glove('right',team,detail);
     root.add(right);
     const left = wid === 'knife' ? null : glove(second ? 'cup' : 'close',team,detail);
     if (left) {
       root.add(left);
       left.position.set(0, second ? (base - y) * len - 0.002 : -0.017, second ? (second - main) * len : -0.018);
-    } else right.rotation.set(Math.PI/2,0,0,'XYZ');
+    }
     return {root, right, left, main, y, height};
   }
   // Segment origin at wrist. Its other end follows the moving elbow.
@@ -352,5 +395,5 @@ const wardrobe = (() => {
     g.add(mesh);
     return g;
   }
-  return { glove, blade, helmet, jacket, limb, sleeve, span, grip };
+  return { bladeHand, glove, blade, helmet, jacket, limb, sleeve, span, grip };
 })();
