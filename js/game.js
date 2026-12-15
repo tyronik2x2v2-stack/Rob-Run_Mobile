@@ -557,7 +557,7 @@ function makeBombMesh() {
 //    плагином @capgo/capacitor-updater и включается при следующем запуске
 //    (или сразу — по кнопке «🔥 Обновление»). Переустанавливать APK/IPA не нужно.
 //  • Браузер / PWA: service worker + version.json.
-const APP_VERSION = '6.1.2';
+const APP_VERSION = '6.1.3';
 const GH_REPO = 'tyronik2x2v2-stack/Rob-Run_Mobile';
 const RELEASES_URL = 'https://github.com/' + GH_REPO + '/releases/latest';
 const RELEASES_API = 'https://api.github.com/repos/' + GH_REPO + '/releases?per_page=15';
@@ -739,65 +739,136 @@ function setupAutoUpdate() {
 
 
 /* ---------- Онлайн-сервер ---------- */
-// Один выбранный игровой backend. В браузере используем тот же origin, на телефоне — Render.
-// ?server= оставлен только для локальной отладки; игрокам вводить адрес не нужно.
-const DEFAULT_SERVER = 'breach-point-rob-run-mobile.onrender.com';
-const REMOTE_SERVER_CFG = 'https://raw.githubusercontent.com/' + 'tyronik2x2v2-stack/Rob-Run_Mobile' + '/main/server.json';
+const DEFAULT_SERVER = 'https://breach-point-rob-run-mobile.onrender.com';
+const REMOTE_SERVER_CFG = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/Rob-Run_Mobile/main/server.json';
+const SERVER_KEY = 'bp_server';
+const SERVER_QUERY = new URLSearchParams(location.search).get('server');
+
+function serverOrigin(value) {
+  const text = String(value || '').trim();
+  if (!text) return '';
+  try {
+    const url = new URL(text.includes('://') ? text : 'https://' + text);
+    const sameOriginHttp = url.protocol === 'http:' && url.origin === location.origin && !isNativeApp();
+    const localHost = url.hostname === 'localhost' || url.hostname === '[::1]' ||
+      /^(?:127\.\d+|10\.\d+|192\.168|172\.(?:1[6-9]|2[0-9]|3[01]))\.\d+\.\d+$/.test(url.hostname);
+    const localBrowserHttp = url.protocol === 'http:' && location.protocol === 'http:' && !isNativeApp() && localHost;
+    if ((url.protocol !== 'https:' && !sameOriginHttp && !localBrowserHttp) ||
+        url.username || url.password || url.pathname !== '/' || url.search || url.hash) return '';
+    return url.origin;
+  } catch { return ''; }
+}
+
+function sameOriginServer() {
+  return !isNativeApp() && /^https?:$/.test(location.protocol) ? location.origin : '';
+}
+
 let configuredServer = DEFAULT_SERVER;
-function cleanHost(v) { return String(v || '').trim().replace(/^[a-z]+:\/\//i, '').replace(/\/+$/, ''); }
-function netHost() {
-  try {
-    const q = new URLSearchParams(location.search).get('server');
-    if (q) return cleanHost(q); // override только для локальной отладки
-  } catch (e) {}
-  const web = /^https?:$/.test(location.protocol) && !/app\.robrun\.mobile/.test(location.host) && location.host;
-  if (web) return location.host; // веб-клиент и API всегда используют один origin
-  return configuredServer; // Capacitor использует фиксированный Render или server.json
-}
-async function loadRemoteServer() {
-  try {
-    const r = await fetch(REMOTE_SERVER_CFG + '?t=' + Date.now(), { cache: 'no-store' });
-    if (!r.ok) return;
-    const j = await r.json();
-    configuredServer = cleanHost(j.server) || DEFAULT_SERVER;
-  } catch (e) { /* используем встроенный Render по умолчанию */ }
-}
-function isLocalHost(h) { return /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h); }
+let manualServer = localStorage.getItem(SERVER_KEY) || SERVER_QUERY || '';
+let serverReady;
+
 function apiBase() {
-  const h = netHost();
-  if (!h) return '';
-  const secure = !(isLocalHost(h) && location.protocol === 'http:') && !(location.protocol === 'http:' && h === location.host);
-  return (secure ? 'https://' : 'http://') + h;
+  return manualServer ? serverOrigin(manualServer) : sameOriginServer() || configuredServer;
 }
+
+async function loadServerConfig() {
+  if (sameOriginServer()) return;
+  const read = async (url) => {
+    try {
+      const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(3000) });
+      return r.ok ? serverOrigin((await r.json()).server) : '';
+    } catch { return ''; }
+  };
+  const [remote, bundled] = await Promise.all([read(REMOTE_SERVER_CFG), read('server.json')]);
+  configuredServer = remote || bundled || DEFAULT_SERVER;
+}
+
+async function requestApi(base, pathname, options = {}) {
+  if (!base) throw new Error('Проверь адрес сервера в настройках.');
+  let response;
+  try {
+    response = await fetch(base + pathname, {
+      cache: 'no-store', signal: AbortSignal.timeout(65000), ...options
+    });
+  } catch (e) {
+    throw new Error(e.name === 'TimeoutError'
+      ? 'Сервер долго не отвечает. Попробуй снова.'
+      : 'Нет связи с игровым сервером. Проверь интернет и адрес сервера.');
+  }
+  const json = await response.json().catch(() => null);
+  if (!response.ok || !json) {
+    const message = response.status === 404 || !json
+      ? 'По этому адресу нет сервера Breach Point. Проверь адрес сервера.'
+      : json.error || ('Сервер ответил с ошибкой ' + response.status);
+    const error = new Error(message);
+    error.status = response.status;
+    throw error;
+  }
+  return json;
+}
+
+async function verifyServer(base) {
+  const info = await requestApi(base, '/api/health');
+  if (info.app !== 'breach-point' || info.ok !== true) throw new Error('По этому адресу нет сервера Breach Point.');
+}
+
 async function api(pathname, body) {
+  if (!manualServer) await serverReady;
   const base = apiBase();
-  if (!base) throw new Error('Сервер ещё не настроен');
-  const opt = { method: body ? 'POST' : 'GET', headers: {}, cache: 'no-store' };
-  if (body) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
-  if (ACC.token) opt.headers.Authorization = 'Bearer ' + ACC.token;
-  let r;
-  try { r = await fetch(base + pathname, opt); }
-  catch (e) { throw new Error('Сервер недоступен — проверь интернет'); }
-  let j = {};
-  try { j = await r.json(); } catch (e) {}
-  if (!r.ok) { const err = new Error(j.error || ('Ошибка ' + r.status)); err.status = r.status; throw err; }
-  return j;
+  const options = { method: body ? 'POST' : 'GET', headers: {} };
+  if (body) {
+    await verifyServer(base);
+    options.headers['Content-Type'] = 'application/json';
+    options.body = JSON.stringify(body);
+  } else if (ACC.token && ACC.server === base) {
+    options.headers.Authorization = 'Bearer ' + ACC.token;
+  }
+  return requestApi(base, pathname, options);
+}
+
+function setupServerSettings() {
+  function open() {
+    $('serverInput').value = manualServer;
+    $('serverCurrent').textContent = 'Сейчас используется ' + (apiBase() || 'некорректный адрес');
+    $('serverError').textContent = '';
+    $('serverDialog').showModal();
+  }
+  $('authServer').onclick = $('menuServer').onclick = open;
+  $('serverCancel').onclick = () => $('serverDialog').close();
+  $('serverForm').onsubmit = (e) => {
+    e.preventDefault();
+    const text = $('serverInput').value.trim();
+    const value = serverOrigin(text);
+    if (text && !value) {
+      $('serverError').textContent = 'Введи адрес https:// без дополнительных путей. В браузере по HTTP можно указать локальный сервер.';
+      return;
+    }
+    const previous = apiBase();
+    manualServer = value;
+    if (value) localStorage.setItem(SERVER_KEY, value);
+    else localStorage.removeItem(SERVER_KEY);
+    $('serverDialog').close();
+    if (previous !== apiBase() && ACC.token) logout();
+    $('netStatus').textContent = '';
+    $('authErr').textContent = '';
+  };
 }
 
 /* ---------- Аккаунт ---------- */
 const OWNER_NICK = 'Qweeky';
-const ACC = { token: '', nick: '', owner: false, stats: null };
+const ACC = { token: '', server: '', nick: '', owner: false, stats: null };
 function loadAccount() {
   try { Object.assign(ACC, JSON.parse(localStorage.getItem('ld_account') || '{}')); } catch (e) {}
 }
 function saveAccount(token, account) {
   ACC.token = token || ACC.token;
+  ACC.server = apiBase();
   ACC.nick = account.nick; ACC.owner = !!account.owner; ACC.stats = account.stats || null;
   localStorage.setItem('ld_account', JSON.stringify(ACC));
   applyAccount();
 }
 function logout() {
-  ACC.token = ''; ACC.nick = ''; ACC.owner = false; ACC.stats = null;
+  ACC.token = ''; ACC.server = ''; ACC.nick = ''; ACC.owner = false; ACC.stats = null;
   localStorage.removeItem('ld_account');
   showAuth();
 }
@@ -827,12 +898,15 @@ function setupAuth() {
   $('tabReg').onclick = () => { sfx.click(); setTab(true); };
   $('authVer').textContent = 'BREACH POINT v' + APP_VERSION;
   const go = async () => {
+    if ($('authGo').disabled) return;
     const nick = $('authNick').value.trim(), pass = $('authPass').value;
     if (nick.length < 3) { $('authErr').textContent = 'Введи ник (минимум 3 символа)'; return; }
     if (pass.length < (reg ? 6 : 1)) { $('authErr').textContent = reg ? 'Пароль — минимум 6 символов' : 'Введи пароль'; return; }
     if (reg && pass !== $('authPass2').value) { $('authErr').textContent = 'Пароли не совпадают'; return; }
     $('authErr').textContent = '⏳ ' + (reg ? 'Создаю аккаунт…' : 'Вхожу…') + ' (сервер может просыпаться до 1 минуты)';
     $('authGo').disabled = true;
+    $('authServer').disabled = true;
+    $('btnOffline').disabled = true;
     try {
       const r = await api(reg ? '/api/register' : '/api/login', { nick, password: pass });
       $('authPass').value = ''; $('authPass2').value = '';
@@ -842,7 +916,11 @@ function setupAuth() {
       toast((reg ? 'Добро пожаловать, ' : 'С возвращением, ') + ACC.nick + (ACC.owner ? ' 👑' : '') + '!');
     } catch (e) {
       $('authErr').textContent = '❌ ' + e.message;
-    } finally { $('authGo').disabled = false; }
+    } finally {
+      $('authGo').disabled = false;
+      $('authServer').disabled = false;
+      $('btnOffline').disabled = false;
+    }
   };
   $('authGo').onclick = () => { sfx.click(); go(); };
   $('authPass2').onkeydown = $('authPass').onkeydown = (e) => { if (e.key === 'Enter') go(); };
@@ -854,14 +932,20 @@ function setupAuth() {
   };
   $('btnLogout').onclick = () => { sfx.click(); if (ACC.token) logout(); else showAuth(); };
   loadAccount();
-  loadRemoteServer();
+  setupServerSettings();
+  serverReady = loadServerConfig();
   if (ACC.token && ACC.nick) {
     showMenuAfterAuth();
-    // проверяем токен и обновляем статистику в фоне
-    api('/api/me').then((r) => saveAccount(null, r.account)).catch((e) => { if (e.status === 401) logout(); });
-  } else {
-    showAuth();
-  }
+    const token = ACC.token;
+    serverReady.then(() => {
+      if (ACC.token !== token) return;
+      if (!ACC.server) ACC.server = sameOriginServer() || DEFAULT_SERVER;
+      if (ACC.server !== apiBase()) { logout(); return; }
+      return api('/api/me').then((r) => {
+        if (ACC.token === token) saveAccount(null, r.account);
+      }).catch((e) => { if (ACC.token === token && e.status === 401) logout(); });
+    });
+  } else showAuth();
 }
 
 
@@ -1843,19 +1927,47 @@ function startSolo() {
 
 /* ======================= Онлайн ======================= */
 function wsSend(o) { if (G.ws && G.ws.readyState === 1) G.ws.send(JSON.stringify(o)); }
-function startNet() {
-  const base = apiBase();
-  if (!base) { $('netStatus').textContent = '⚙️ Сервер ещё не настроен'; return; }
+async function startNet() {
   if (!ACC.token) { showAuth(); return; }
-  $('netStatus').textContent = '⏳ Подключение к серверу… (может просыпаться до минуты)';
-  $('btnNet').disabled = true;
+  const button = $('btnNet');
+  const controls = [button, $('menuServer'), $('btnSolo'), $('btnLogout')];
+  const disable = (disabled) => controls.forEach((element) => { element.disabled = disabled; });
+  disable(true);
+  $('netStatus').textContent = 'Подключение к серверу…';
+  let base;
+  const token = ACC.token;
+  try {
+    if (!manualServer) await serverReady;
+    base = apiBase();
+    if (ACC.server !== base) {
+      logout();
+      $('authErr').textContent = 'Войди в аккаунт выбранного сервера.';
+      return;
+    }
+    await verifyServer(base);
+  } catch (e) {
+    $('netStatus').textContent = e.message;
+    return;
+  } finally {
+    disable(false);
+  }
+  if (ACC.token !== token || G.running) return;
+  disable(true);
   const url = base.replace(/^http/, 'ws') + '/ws';
   let ws;
-  try { ws = new WebSocket(url); } catch (e) { $('netStatus').textContent = '❌ Нет соединения'; $('btnNet').disabled = false; return; }
+  try { ws = new WebSocket(url); } catch (e) {
+    $('netStatus').textContent = 'Не удалось открыть WebSocket игрового сервера.';
+    disable(false);
+    return;
+  }
   G.ws = ws;
   let welcomed = false;
-  const failT = setTimeout(() => { if (!welcomed) { ws.close(); $('netStatus').textContent = '❌ Сервер не ответил — попробуй ещё раз'; $('btnNet').disabled = false; } }, 70000);
-  ws.onopen = () => ws.send(JSON.stringify({ type: 'join', token: ACC.token, team: G.prefTeam, map: G.prefMap }));
+  let failure = 'Не удалось подключиться к матчу. Проверь, что сервер принимает WebSocket.';
+  const failT = setTimeout(() => {
+    failure = 'Сервер не подтвердил вход в матч. Попробуй снова.';
+    ws.close();
+  }, 10000);
+  ws.onopen = () => ws.send(JSON.stringify({ type: 'join', token, team: G.prefTeam, map: G.prefMap }));
   ws.onmessage = (ev) => {
     let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
     if (m.type === 'welcome') {
@@ -1863,7 +1975,8 @@ function startNet() {
       buildMap(m.map || 'sand');
       G.mode = 'net'; G.myId = m.id; G.team = m.team; G.board = m.board || []; G.lastRs = -1;
       if (m.account) saveAccount(null, m.account);
-      $('netStatus').textContent = ''; $('btnNet').disabled = false;
+      $('netStatus').textContent = '';
+      disable(false);
       $('chatMsgs').innerHTML = '';
       enterGame();
       addChat('', 'Ты в комнате #' + m.room + ' · карта «' + MAP.name + '» · команда: ' + TEAM_NAME[m.team], '', false, true);
@@ -1874,16 +1987,16 @@ function startNet() {
     else if (m.type === 'chat') { if (m.sys) addChat('', m.text, '', false, true); else addChat(m.from, m.text, TEAM_COLOR[m.team], m.owner); }
     else if (m.type === 'pong') G.rtt = Math.round(performance.now() - m.t);
     else if (m.type === 'buyerr') toast(m.msg);
-    else if (m.type === 'auth_error') { toast(m.error); logout(); }
+    else if (m.type === 'auth_error') { failure = m.error; logout(); $('authErr').textContent = m.error; ws.close(); }
     else if (m.type === 'kicked') { toast(m.reason); leaveGame(); }
   };
   ws.onclose = () => {
     clearTimeout(failT);
-    $('btnNet').disabled = false;
+    disable(false);
     if (G.ws !== ws) return;
     G.ws = null;
     if (G.mode === 'net' && G.running) { toast('Соединение с сервером потеряно'); leaveGame(); }
-    else if (!welcomed) $('netStatus').textContent = '❌ Не удалось подключиться к серверу';
+    else if (!welcomed) $('netStatus').textContent = failure;
   };
 }
 

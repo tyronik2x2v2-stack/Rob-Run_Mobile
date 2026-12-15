@@ -6,7 +6,7 @@ const path = require('path');
 const root = __dirname.replace(/scripts$/, '');
 const out = path.join(root, 'www');
 
-const files = ['index.html', 'manifest.webmanifest', 'sw.js'];
+const files = ['index.html', 'manifest.webmanifest', 'sw.js', 'server.json'];
 const dirs = ['vendor', 'icons', 'assets', 'js'];
 
 function copyRec(p, dest) {

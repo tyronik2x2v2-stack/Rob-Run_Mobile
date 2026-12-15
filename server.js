@@ -222,7 +222,7 @@ const server = http.createServer((req, res) => {
   const clean = path.normalize(urlPath).replace(/^(\.\.[/\\])+/, '');
   const file = path.join(__dirname, clean);
   const rel = path.relative(__dirname, file);
-  const allowed = ['index.html', 'sw.js', 'manifest.webmanifest', 'version.json'];
+  const allowed = ['index.html', 'sw.js', 'manifest.webmanifest', 'version.json', 'server.json'];
   const dirs = ['vendor', 'assets', 'icons', 'js'];
   const blocked = rel.startsWith('..') || rel.split(path.sep).some((p) => p.startsWith('.'));
   if (blocked || (!allowed.includes(rel) && !dirs.some((d) => rel.startsWith(d + path.sep))) ||

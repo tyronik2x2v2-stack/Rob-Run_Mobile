@@ -191,6 +191,16 @@ input.field:focus{border-color:#f59e0b}
 #rotate{position:fixed;inset:0;z-index:90;background:#07090d;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:20px}
 #rotate .ic{font-size:56px;animation:rot 1.6s infinite}
 @keyframes rot{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(90deg)}}
+
+#serverDialog{width:min(420px,calc(100% - 32px));max-height:90dvh;overflow:auto;background:#18202a;color:#f8fafc;border:1px solid #57616d;border-radius:12px;padding:18px}
+#serverDialog::backdrop{background:#050914bb}
+#serverDialog h2{margin:0 0 8px;font-size:19px}
+#serverDialog label,#serverDialog p{display:block;font-size:12px;margin:6px 0}
+#serverDialog input{padding:9px;width:100%;margin:4px 0;border-radius:6px;border:1px solid #57616d;background:#0e151d;color:white}
+#serverCurrent{overflow-wrap:anywhere;color:#cbd5e1}
+#serverError{color:#fca5a5}
+.serverLink{background:none;border:0;color:#a6d8ff;padding:6px 0;text-align:left;font-size:12px}
+.serverActions{display:flex;gap:8px;margin-top:8px}
 </style>
 </head>
 <body>
@@ -244,8 +254,9 @@ input.field:focus{border-color:#f59e0b}
     <input class="field" id="authNick" maxlength="16" placeholder="Ник" autocomplete="username" autocapitalize="off" spellcheck="false">
     <input class="field" id="authPass" type="password" maxlength="64" placeholder="Пароль" autocomplete="current-password">
     <input class="field hidden" id="authPass2" type="password" maxlength="64" placeholder="Повтори пароль" autocomplete="new-password">
-    <div id="authErr"></div>
+    <div id="authErr" role="status"></div>
     <button class="btn gr" id="authGo"><span id="authGoTxt">ВОЙТИ</span></button>
+    <button class="serverLink" id="authServer">Адрес игрового сервера</button>
     <button class="btn bl" id="btnOffline" style="margin-top:8px">ИГРАТЬ БЕЗ АККАУНТА<small>Офлайн-тренировка с ботами · подключение не нужно</small></button>
     <div style="margin-top:6px;font-size:10px;color:#64748b;font-weight:700" id="authVer"></div>
   </div>
@@ -269,7 +280,8 @@ input.field:focus{border-color:#f59e0b}
     </div>
     <button class="btn or" id="btnNet">▶ ИГРАТЬ ОНЛАЙН<small>Матч 5×5 с живыми игроками · до 8 побед</small></button>
     <button class="btn bl" id="btnSolo">🤖 ТРЕНИРОВКА С БОТАМИ<small>Офлайн · без аккаунта · 5×5</small></button>
-    <div id="netStatus"></div>
+    <div id="netStatus" role="status"></div>
+    <button class="serverLink" id="menuServer">Адрес игрового сервера</button>
     <div style="display:flex;gap:6px">
       <button class="btn dk" id="btnTop" style="flex:1">🏆 Рейтинг</button>
       <button class="btn dk" id="btnSettings" style="flex:1">⚙️ Настройки</button>
@@ -351,6 +363,20 @@ input.field:focus{border-color:#f59e0b}
 <script src="vendor/GLTFLoader.js"></script>
 <script src="vendor/SkeletonUtils.js"></script>
 <script src="js/sim.js"></script>
+
+<dialog id="serverDialog" aria-labelledby="serverTitle">
+  <form id="serverForm">
+    <h2 id="serverTitle">Игровой сервер</h2>
+    <p id="serverCurrent"></p>
+    <label for="serverInput">Адрес сервера. Пустое поле возвращает выбор по умолчанию.</label>
+    <input id="serverInput" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://сервер">
+    <p id="serverError" role="status"></p>
+    <div class="serverActions">
+      <button id="serverCancel" class="btn" type="button">Отмена</button>
+      <button class="btn gr" type="submit">Сохранить</button>
+    </div>
+  </form>
+</dialog>
 <script src="js/game.js"></script>
 </body>
 </html>

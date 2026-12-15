@@ -1,5 +1,5 @@
 // Breach Point — service worker: офлайн-кэш игры
-const VERSION = 'bp-v6.1.2';
+const VERSION = 'bp-v6.1.3';
 const CORE = [
   './',
   './index.html',
@@ -43,7 +43,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;      // Three.js с CDN не кэшируем
-  if (url.pathname === '/ws') return;               // WebSocket не трогаем
+  if (url.pathname === '/ws' || url.pathname.startsWith('/api/')) return;               // WebSocket не трогаем
 
   // version.json всегда из сети — для автообновления
   if (url.pathname.endsWith('/version.json') || url.pathname === '/version.json') {
