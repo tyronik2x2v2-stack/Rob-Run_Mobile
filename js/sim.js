@@ -504,6 +504,16 @@
       if (at === 0 && teamT.length && this.phase === 'live') this.endRound('ct', 'elim');
     }
 
+    forfeit(winningTeam) {
+      if (this.phase === 'wait' || this.phase === 'over') return false;
+      if (winningTeam !== 't' && winningTeam !== 'ct') return false;
+      this.score[winningTeam] = RULES.winRounds;
+      this.phase = 'over';
+      this.timer = RULES.over;
+      this.emit({ e: 'match', win: winningTeam, sc: [this.score.t, this.score.ct], forfeit: true });
+      return true;
+    }
+
     /* ---------- заряд ---------- */
     dropBomb(p) {
       this.bomb.s = 'dropped'; this.bomb.c = 0; this.bomb.x = p.x; this.bomb.z = p.z;
