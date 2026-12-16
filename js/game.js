@@ -1291,7 +1291,7 @@ function tryFire() {
     if (!endP || i === 0) endP = { x: px, y: py, z: pz };
   }
   const list = Object.values(hits);
-  if (list.length) {
+  if (list.length && G.mode !== 'net') {
     const head = list.some((h) => h.head);
     hitMarker(head);
     head ? sfx.head() : sfx.hit();
@@ -1331,7 +1331,7 @@ function meleeAttack(w) {
     if (d < bd) { bd = d; best = a; }
   }
   const hits = best ? [{ id: best.id, head: false, n: 1 }] : [];
-  if (best) { hitMarker(false); sfx.hit(); addImpact(best.x, best.y + 1.2, best.z, true); }
+  if (best && G.mode !== 'net') { hitMarker(false); sfx.hit(); addImpact(best.x, best.y + 1.2, best.z, true); }
   sendShot({ w: 'knife', ya: L.yaw, pi: L.pitch, tx: ox, ty: oy, tz: oz });
 }
 function startReload() {
@@ -1584,6 +1584,10 @@ function handleEvents(list) {
       const a = actors.get(e.id);
       if (a) { a.shotT = 0.4; a.body.play('knife', 0.05); sfx.knife(a.x, a.z); }
     } else if (e.e === 'hit') {
+      if (G.mode === 'net' && e.by === G.myId && e.id !== G.myId) {
+        hitMarker(!!e.h);
+        e.h ? sfx.head() : sfx.hit();
+      }
       if (e.id === G.myId) {
         sfx.hurt();
         const f = $('dmgFlash'); f.classList.add('on'); setTimeout(() => f.classList.remove('on'), 80);
