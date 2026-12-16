@@ -255,7 +255,9 @@ const server = http.createServer((req, res) => {
 const SIM = require('./js/sim.js');
 const TICK = 0.05;                 // 20 раз в секунду
 const ROOM_HUMANS = 10;
-const players = new Map();         // ws -> player
+const players = new Map();         // ws -> active player
+const waiting = new Map();         // ws -> queued player
+const queues = new Map();          // map id -> waiting sockets
 const rooms = new Map();           // id -> room
 let nextId = 1, nextRoom = 1;
 
@@ -264,17 +266,91 @@ function roomCast(room, obj) {
   const data = JSON.stringify(obj);
   room.sockets.forEach((ws) => { if (ws.readyState === 1) ws.send(data); });
 }
-function newRoom(map) {
+function newRoom(map, ranked = false) {
   map = SIM.MAPS[map] ? map : 'sand';
-  const room = { id: nextRoom++, map, sockets: new Set(), match: new SIM.Match({ firstId: 100000, map }), boardT: 0 };
+  const room = { id: nextRoom++, map, ranked, sockets: new Set(), match: new SIM.Match({ firstId: 100000, map, noBots: ranked }), boardT: 0 };
   rooms.set(room.id, room);
   return room;
 }
 function findRoom(map) {
   map = SIM.MAPS[map] ? map : 'sand';
   let best = null;
-  for (const r of rooms.values()) if (r.map === map && r.sockets.size < ROOM_HUMANS && (!best || r.sockets.size > best.sockets.size)) best = r;
+  for (const r of rooms.values()) if (!r.ranked && r.map === map && r.sockets.size < ROOM_HUMANS && (!best || r.sockets.size > best.sockets.size)) best = r;
   return best || newRoom(map);
+}
+
+function queueStatus(map) {
+  const list = queues.get(map) || [];
+  const packet = JSON.stringify({ type: 'queue', state: 'searching', map, players: list.length, required: ROOM_HUMANS });
+  for (const ws of list) if (ws.readyState === 1) ws.send(packet);
+}
+function removeFromQueue(ws) {
+  const entry = waiting.get(ws);
+  if (!entry) return false;
+  waiting.delete(ws);
+  const list = queues.get(entry.map) || [];
+  const next = list.filter((item) => item !== ws);
+  if (next.length) queues.set(entry.map, next); else queues.delete(entry.map);
+  queueStatus(entry.map);
+  return true;
+}
+function startRankedMatch(map) {
+  const list = queues.get(map) || [];
+  if (list.length < ROOM_HUMANS) return;
+  const selected = list.splice(0, ROOM_HUMANS);
+  if (list.length) queues.set(map, list); else queues.delete(map);
+  const room = newRoom(map, true);
+  const members = [];
+  for (const ws of selected) {
+    const entry = waiting.get(ws);
+    if (!entry || ws.readyState !== 1) { waiting.delete(ws); continue; }
+    const id = nextId++;
+    let p = room.match.addHuman(id, entry.acc.nick, 'auto', entry.acc.key === OWNER_NICK);
+    if (!p) p = room.match.addHuman(id, entry.acc.nick, p && p.team === 't' ? 'ct' : 't', entry.acc.key === OWNER_NICK);
+    if (!p) { waiting.delete(ws); send(ws, { type: 'queue', state: 'error', error: 'Не удалось распределить команду. Попробуй снова.' }); continue; }
+    p.key = entry.acc.key;
+    const me = { id, key: entry.acc.key, name: entry.acc.nick, room, lastChat: 0 };
+    players.set(ws, me);
+    waiting.delete(ws);
+    room.sockets.add(ws);
+    members.push({ ws, me, p, entry });
+  }
+  if (members.length !== ROOM_HUMANS) {
+    for (const member of members) {
+      players.delete(member.ws);
+      room.sockets.delete(member.ws);
+      send(member.ws, { type: 'queue', state: 'error', error: 'Поиск матча прерван. Попробуй снова.' });
+    }
+    rooms.delete(room.id);
+    queueStatus(map);
+    return;
+  }
+  room.match.startMatch();
+  for (const member of members) {
+    send(member.ws, {
+      type: 'welcome', id: member.me.id, room: room.id, map: room.map,
+      team: member.p.team, ranked: true, account: publicAccount(member.entry.acc),
+      board: room.match.board()
+    });
+  }
+  roomCast(room, { type: 'chat', sys: true, text: 'Рейтинговый матч найден. 10 игроков · без ботов.' });
+  queueStatus(map);
+  console.log(`🏆 рейтинговый матч #${room.id} «${map}»: 10 игроков`);
+}
+function joinRankedQueue(ws, acc, map) {
+  map = SIM.MAPS[map] ? map : 'sand';
+  if (waiting.has(ws) || players.has(ws)) return;
+  const list = queues.get(map) || [];
+  if (list.some((other) => waiting.get(other)?.acc.key === acc.key)) {
+    send(ws, { type: 'queue', state: 'error', error: 'Этот аккаунт уже ищет матч.' });
+    return;
+  }
+  const entry = { acc, map, joinedAt: Date.now() };
+  waiting.set(ws, entry);
+  list.push(ws);
+  queues.set(map, list);
+  queueStatus(map);
+  startRankedMatch(map);
 }
 function bumpStats(key, fn) {
   const acc = store.get(key);
@@ -329,11 +405,13 @@ wss.on('connection', (ws) => {
     try { m = JSON.parse(raw); } catch (e) { return; }
 
     if (m.type === 'join') {
-      if (me) return;
+      if (me || waiting.has(ws)) return;
       const acc = readToken(m.token);
       if (!acc) { send(ws, { type: 'auth_error', error: 'Войди в аккаунт заново' }); ws.close(); return; }
       // один аккаунт — одно подключение
       for (const [other, p] of players) if (p.key === acc.key) { send(other, { type: 'kicked', reason: 'Вход с другого устройства' }); other.close(); }
+      for (const [other, entry] of waiting) if (entry.acc.key === acc.key) { removeFromQueue(other); other.close(); }
+      if (m.mode === 'ranked') { joinRankedQueue(ws, acc, String(m.map || '')); return; }
       let room = findRoom(String(m.map || ''));
       const id = nextId++;
       let p = room.match.addHuman(id, acc.nick, m.team, acc.key === OWNER_NICK);
@@ -346,6 +424,10 @@ wss.on('connection', (ws) => {
       send(ws, { type: 'welcome', id, room: room.id, map: room.map, team: p.team, account: publicAccount(acc), board: room.match.board() });
       roomCast(room, { type: 'chat', sys: true, text: '🟢 ' + acc.nick + ' в игре (' + (p.team === 't' ? 'налётчики' : 'спецназ') + ')' });
       console.log(`🟢 ${me.name} → комната ${room.id} «${room.map}» (${p.team}). Онлайн: ${players.size}`);
+      return;
+    }
+    if (m.type === 'cancel_queue') {
+      if (removeFromQueue(ws)) send(ws, { type: 'queue', state: 'cancelled' });
       return;
     }
     if (!me) return;
@@ -376,6 +458,7 @@ wss.on('connection', (ws) => {
   });
 
   ws.on('close', () => {
+    if (waiting.has(ws)) removeFromQueue(ws);
     if (!me) return;
     players.delete(ws);
     me.room.sockets.delete(ws);
