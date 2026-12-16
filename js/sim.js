@@ -35,8 +35,15 @@
   };
   WEAPONS.ak = { ...WEAPONS.storm, id:'ak', name:'АК · Феникс', team:'any', price:3150, rate:0.095, reload:2.35, snd:[0.18,2050,175] };
   WEAPONS.awp = { ...WEAPONS.hawk, id:'awp', name:'AWP · Полюс', price:5000, rate:1.32, mag:6, reserve:24, snd:[0.42,1550,118] };
+  // Новые модели используют существующие GLB как базу, но получают свой профиль стрельбы и насадки.
+  WEAPONS.viper = { ...WEAPONS.hornet, id:'viper', name:'Вихрь-9', price:2150, dmg:29, head:3.05, rate:0.095,
+    mag:32, reserve:96, reload:2.15, spread:0.009, moveSpread:0.031, recoil:0.013, range:62, speed:0.99,
+    snd:[0.13,3050,340], killReward:600 };
+  WEAPONS.marksman = { ...WEAPONS.falcon, id:'marksman', name:'Каратель-12', price:3750, dmg:49, head:3.15, rate:0.38,
+    mag:12, reserve:60, reload:2.55, spread:0.003, moveSpread:0.095, recoil:0.042, range:132, speed:0.86,
+    auto:false, scope:true, noScopeSpread:0.035, snd:[0.24,1720,145] };
   const BUY_ORDER = [
-    ['НОВИНКИ', ['ak','awp']],
+    ['НОВИНКИ', ['viper','marksman','ak','awp']],
     ['ПИСТОЛЕТЫ', ['p9', 'grom', 'magnum']],
     ['ПП И ДРОБОВИКИ', ['hornet', 'pulse', 'ram']],
     ['ВИНТОВКИ', ['storm', 'falcon', 'hawk']],
@@ -832,8 +839,10 @@
       const m = p.money;
       const rifle = p.team === 't' ? 'storm' : 'falcon';
       if (!p.inv[1]) {
-        if (m >= 5700 && Math.random() < 0.18) this.buy(p.id, 'hawk');
+        if (m >= 5700 && Math.random() < 0.16) this.buy(p.id, 'hawk');
+        else if (m >= WEAPONS.marksman.price + 900 && Math.random() < 0.18) this.buy(p.id, 'marksman');
         else if (m >= WEAPONS[rifle].price + 1000) this.buy(p.id, rifle);
+        else if (m >= WEAPONS.viper.price + 700 && this.round > 1 && Math.random() < 0.5) this.buy(p.id, 'viper');
         else if (m >= 2200 && this.round > 1) this.buy(p.id, Math.random() < 0.6 ? 'hornet' : 'ram');
       }
       if (p.money >= 1000) this.buy(p.id, 'helmet'); else if (p.money >= 650 && this.round > 1) this.buy(p.id, 'vest');

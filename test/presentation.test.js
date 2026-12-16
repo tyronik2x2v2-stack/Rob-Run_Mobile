@@ -33,7 +33,7 @@ test('native updater ignores partial files, retries and only restarts outside a 
   const updater = src.slice(src.indexOf('const APP_VERSION'), src.indexOf('/* ---------- Онлайн-сервер'));
   const version = '99.0.0', name = 'loot-dash-update-' + version + '.zip';
   const url = 'https://github.com/tyronik2x2v2-stack/Rob-Run_Mobile/releases/download/v' + version + '/' + name;
-  const elements = { updateBar: {style:{setProperty(){}}, classList:{remove(){},toggle(){}}}, updateTitle:{}, updateStatus:{} };
+  const elements = { updateBar: {style:{setProperty(){}}, classList:{remove(){},toggle(){}},setAttribute(){}}, updateTitle:{}, updateStatus:{} };
   const G = {running:true};
   let listener, attempts = 0, next, active;
   const plugin = {
@@ -56,7 +56,7 @@ test('native updater ignores partial files, retries and only restarts outside a 
   vm.runInContext(updater,context);
   await context.checkUpdate(false);
   assert.equal(next,undefined);
-  assert.match(elements.updateStatus.textContent,/повторить/);
+  assert.match(elements.updateStatus.textContent,/повтор/);
   await context.applyUpdate();
   assert.equal(attempts,2);
   assert.equal(listener,null);

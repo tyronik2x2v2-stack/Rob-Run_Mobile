@@ -203,7 +203,8 @@ const wardrobe = (() => {
     return hand;
   }
   function grip(wid, len, team, detail) {
-    const [main, y, second, base, height] = mounts[wid === 'ak' ? 'storm' : wid === 'awp' ? 'hawk' : wid];
+    const mount = wid === 'ak' ? 'storm' : wid === 'awp' ? 'hawk' : wid === 'viper' ? 'hornet' : wid === 'marksman' ? 'falcon' : wid;
+    const [main, y, second, base, height] = mounts[mount] || mounts.storm;
     const root = new THREE.Group();
     const right = wid === 'knife' ? bladeHand(team,false,detail) : glove('right',team,detail);
     root.add(right);

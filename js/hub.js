@@ -5,7 +5,7 @@
 const hub = (() => {
   let page='play', selected, model=0, yaw=0, pitch=0, holding=false;
   let gl, scene, camera, pivot, drift=0;
-  const models=['falcon','storm','hawk','hornet','ram','p9','magnum'];
+  const models=['falcon','marksman','storm','ak','hawk','awp','hornet','viper','ram','p9','magnum'];
   const active=()=>page!=='play';
   const item=()=>collection.skins.find(([id])=>id===selected);
   function drag(node, rotate) {

@@ -29,9 +29,14 @@ for (const map of sim.MAP_IDS) {
   assert.equal(player(10),null);
   assert.equal(last(10,'full').type,'full');
   for(let i=0;i<130;i++) room.tick();
-  room.input(two,{type:'in',x:1,y:0,z:2,ya:1,pi:0,dt:.05});
+  const before=last(0,'s').pl.find(p=>p[0]===two);
+  const direction=before[1]===0?1:Math.sign(-before[1]);
+  const realNow=Date.now; Date.now=()=>100000;
+  try { room.input(two,{type:'in',x:before[1]+direction*100,y:0,z:before[3],ya:1,pi:0,dt:.05}); }
+  finally { Date.now=realNow; }
   room.tick();
-  assert.equal(last(0,'s').pl.find(p=>p[0]===two)[1],1);
+  const moved=last(0,'s').pl.find(p=>p[0]===two)[1]-before[1];
+  assert.ok(moved*direction>0 && Math.abs(moved)<=sim.RULES.walk*1.2*.067+.05);
   room.leave(two);room.tick();
   assert.equal(room.count(),9);
   assert(!last(0,'s').pl.some(p=>p[0]===two));

@@ -60,6 +60,22 @@ test('both teams can purchase the new rifles with distinct snapshot IDs', () => 
 });
 
 
+test('new armory weapons can be purchased and survive the compact network snapshot', () => {
+  const m = new SIM.Match({ map:'sand', firstId:100 });
+  m.addHuman(1,'Arsenal','ct'); m.tick(0.05);
+  const p = m.players.get(1); p.money = 16000;
+  for (const id of ['viper','marksman']) {
+    assert.ok(SIM.BUY_ORDER.some(([, ids]) => ids.includes(id)));
+    assert.equal(m.buy(1,id), null);
+    assert.equal(p.inv[1], id);
+    assert.equal(SIM.WEAPONS[id].slot, 1);
+    assert.equal(SIM.W_IDS[m.snapshot().pl.find(row => row[0]===1)[8]], id);
+  }
+  assert.equal(SIM.WEAPONS.viper.auto, true);
+  assert.equal(SIM.WEAPONS.marksman.auto, false);
+  assert.equal(SIM.WEAPONS.marksman.scope, true);
+});
+
 test('ranked matchmaking simulation waits for ten humans and never adds bots', () => {
   const m = new SIM.Match({ map: 'sand', firstId: 1000, noBots: true });
   for (let i = 1; i <= 9; i++) m.addHuman(i, 'Ranked' + i, 'auto');
@@ -116,8 +132,12 @@ test('server clamps client movement and simulates jump height', () => {
   const p = m.players.get(1);
   m.phase = 'live';
   p.x = 0; p.z = 0; p.y = 0; p.vy = 0; p.ground = true;
-  p.lastInputAt = Date.now() - 50;
-  m.setInput(1, { x: 100, y: 0.5, z: 0, ya: 0, pi: 0, dt: 0.05 });
+  const realNow = Date.now;
+  let clock = 5000;
+  Date.now = () => clock;
+  p.lastInputAt = clock - 50;
+  try { m.setInput(1, { x: 100, y: 0.5, z: 0, ya: 0, pi: 0, dt: 0.05 }); }
+  finally { Date.now = realNow; }
   assert.ok(Math.abs(p.x) <= SIM.RULES.walk * 1.2 * 0.05 + 0.04);
   assert.ok(p.y > 0);
   assert.equal(p.ground, false);

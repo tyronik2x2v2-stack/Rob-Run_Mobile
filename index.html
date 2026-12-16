@@ -181,8 +181,10 @@ input.field:focus{border-color:#f59e0b}
 #chatInput{flex:1;background:rgba(255,255,255,.08);border:1px solid var(--line);color:#fff;border-radius:8px;padding:7px;font-size:14px;outline:none;user-select:text;-webkit-user-select:text}
 #chatForm button{background:#f59e0b;border:none;border-radius:8px;padding:0 12px;font-weight:900}
 
-#updateBar{position:fixed;left:50%;top:calc(8px + env(safe-area-inset-top));transform:translateX(-50%);z-index:60;white-space:nowrap;max-width:96vw;
- background:#111b26f7;border:1px solid #536474;color:#fff;font-weight:800;font-size:13px;padding:8px 15px 10px;border-radius:6px;box-shadow:0 6px 20px #0005}
+#updateBar{position:fixed;left:50%;top:calc(8px + env(safe-area-inset-top));transform:translateX(-50%);z-index:60;display:flex;align-items:center;justify-content:center;gap:10px;white-space:normal;text-align:center;max-width:calc(100vw - 24px);
+ background:linear-gradient(110deg,#111b26f7,#172634f7);border:1px solid #638097;color:#fff;font-weight:800;font-size:13px;padding:9px 15px 11px;border-radius:9px;box-shadow:0 8px 28px #0008;cursor:pointer;backdrop-filter:blur(12px)}
+#updateBar:focus-visible{outline:2px solid #ffad64;outline-offset:2px}
+#updateBar.hidden{display:none}
 #updateBar.inMatch{top:calc(54px + env(safe-area-inset-top));padding:5px 10px 7px;opacity:.85}
 #updateBar.inMatch,#updateBar.inMatch span{font-size:10px}
 #updateBar:disabled{opacity:1;pointer-events:none}
@@ -198,6 +200,22 @@ input.field:focus{border-color:#f59e0b}
 @keyframes rot{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(90deg)}}
 
 #serverDialog{width:min(420px,calc(100% - 32px));max-height:90dvh;overflow:auto;background:#18202a;color:#f8fafc;border:1px solid #57616d;border-radius:12px;padding:18px}
+#workshopDialog{width:min(560px,calc(100% - 28px));max-height:90dvh;overflow:auto;background:#101b25;color:#f8fafc;border:1px solid #588377;border-radius:12px;padding:18px}
+#workshopDialog::backdrop{background:#050914cc}
+#workshopDialog h2{margin:0 0 8px;font-size:20px}
+#workshopDialog h3{margin:16px 0 6px;font-size:14px;color:#8ae4d8}
+#workshopDialog p,#workshopDialog label{display:block;font-size:12px;line-height:1.5;margin:7px 0;color:#cbd5e1}
+#workshopDialog input,#workshopDialog select{box-sizing:border-box;width:100%;padding:9px;background:#0b131b;color:white;border:1px solid #405768;border-radius:6px;margin:3px 0 8px}
+#workshopDialog input[type=file]{font-size:12px}
+#workshopDialog [role=status]{color:#fca5a5;min-height:1em}
+.pluginExample{white-space:pre-wrap;overflow-wrap:anywhere;background:#080e14;border-radius:5px;padding:8px;color:#a6e8d4;font-size:10px}
+#workshopItems{display:grid;gap:6px}
+.workshopItem{display:flex;justify-content:space-between;gap:10px;align-items:center;background:#ffffff0a;border:1px solid #405768;border-radius:6px;padding:8px;font-size:12px}
+.workshopItem small{display:block;color:#91a5b6;margin-top:3px}
+.workshopItem a{color:#8ae4d8;white-space:nowrap}
+.serverBadge{font-size:11px;letter-spacing:.15em;color:#8ae4d8;font-weight:800;margin:8px 0 0}
+.serverBadge i{display:inline-block;width:7px;height:7px;border-radius:50%;background:#55e0a3;box-shadow:0 0 10px #55e0a3;margin-right:6px}
+.serverBadge span{font-weight:500;letter-spacing:0;color:#8da4b5}
 #serverDialog::backdrop{background:#050914bb}
 #serverDialog h2{margin:0 0 8px;font-size:19px}
 #serverDialog label,#serverDialog p{display:block;font-size:12px;margin:6px 0}
@@ -372,8 +390,9 @@ input.field:focus{border-color:#f59e0b}
       <div id="mapPick"></div>
       <div class="kicker">КОМАНДА</div>
       <div id="teamPick"><button data-team="t">Налётчики</button><button data-team="auto">Авто</button><button data-team="ct">Спецназ</button></div>
+      <div class="serverBadge"><i></i> PUBLIC <span>· официальный сервер</span></div>
       <div class="launch">
-        <button class="gold" id="btnNet">Быстрая игра · с ботами</button>
+        <button class="gold" id="btnNet">Public · Быстрая игра</button>
         <button class="gold" id="btnRanked">Рейтинговый матч · 10 игроков</button>
         <select id="level" aria-label="Уровень ботов"><option value="easy">Новичок</option><option value="normal">Обычный</option><option value="hard">Эксперт</option></select>
         <button class="gold" id="btnSolo">Начать тренировку</button>
@@ -402,7 +421,7 @@ input.field:focus{border-color:#f59e0b}
       <small>Облики хранятся на устройстве. За обычный раунд +50 КР при победе и +20 КР при поражении.</small>
     </div>
   </div>
-  <footer><button id="btnHelp">Помощь</button><button id="menuServer">Игровой сервер</button><button id="updateCheck">Обновления · <span id="verLabel">v6.6.0</span></button></footer>
+  <footer><button id="btnHelp">Помощь</button><button id="menuServer">Игровой сервер</button><button id="btnWorkshop" class="hidden">Мастерская Public</button><button id="updateCheck">Обновления · <span id="verLabel">v6.6.0</span></button></footer>
 </div>
 
 <div class="overlay hidden" id="rooms">
@@ -515,6 +534,24 @@ input.field:focus{border-color:#f59e0b}
 <script src="vendor/SkeletonUtils.js"></script>
 <script src="js/sim.js"></script>
 
+<dialog id="workshopDialog" aria-labelledby="workshopTitle">
+  <form id="workshopForm">
+    <h2 id="workshopTitle">Мастерская сервера Public</h2>
+    <p>Загрузка только для владельца <b>YT_Tyronik</b>. GLB-модели хранятся на сервере и доступны для скачивания (автоматически в бой пока не подставляются). JSON-плагин с <code>settings.welcomeMessage</code> добавит объявление в чат при входе. Произвольный код сервера не исполняется.</p>
+    <pre class="pluginExample">{"kind":"plugin","name":"Приветствие","version":"1.0","settings":{"welcomeMessage":"Добро пожаловать на Public!"}}</pre>
+    <label for="workshopType">Тип файла</label>
+    <select id="workshopType"><option value="model">3D-модель · GLB 2.0</option><option value="plugin">Плагин · JSON-манифест</option></select>
+    <label for="workshopName">Название модели (для плагина берётся из JSON)</label>
+    <input id="workshopName" maxlength="48" placeholder="Например, модель оператора">
+    <label for="workshopFile">Файл (максимум 12 МБ)</label>
+    <input id="workshopFile" type="file" accept=".glb,model/gltf-binary">
+    <p id="workshopError" role="status"></p>
+    <button class="btn gr" id="workshopUpload" type="submit">ЗАГРУЗИТЬ НА PUBLIC</button>
+    <h3>Загруженные материалы</h3>
+    <div id="workshopItems"></div>
+    <div class="serverActions"><button id="workshopClose" class="btn" type="button">Закрыть</button></div>
+  </form>
+</dialog>
 <dialog id="serverDialog" aria-labelledby="serverTitle">
   <form id="serverForm">
     <h2 id="serverTitle">Игровой сервер</h2>

@@ -4,7 +4,7 @@
 // Переменные окружения:
 //   PORT            порт (по умолчанию 3000)
 //   SESSION_SECRET  секрет для подписи токенов входа (обязательно задать на хостинге)
-//   OWNER_PASSWORD  пароль владельца: только с ним можно создать аккаунт «Qweeky»
+//   OWNER_PASSWORD  пароль владельца: только с ним можно создать аккаунт «YT_Tyronik»
 //   DATABASE_URL    PostgreSQL (Neon / Render / Supabase). Без него — файл data/accounts.json
 //   DATA_DIR        папка для файла аккаунтов (по умолчанию ./data)
 'use strict';
@@ -15,8 +15,12 @@ const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 3000;
-const OWNER_NICK = 'qweeky';
+const OWNER_NICK = 'yt_tyronik';
+const isOwnerKey = (key) => key === OWNER_NICK;
 const OWNER_PASSWORD = process.env.OWNER_PASSWORD || '';
+const WORKSHOP_DIR = path.join(process.env.DATA_DIR || path.join(__dirname, 'data'), 'workshop');
+const WORKSHOP_MAX_FILE = 12 * 1024 * 1024;
+const WORKSHOP_MAX_TOTAL = 64 * 1024 * 1024;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 let SECRET = process.env.SESSION_SECRET || '';
 
@@ -84,7 +88,7 @@ const store = {
     return [...this.mem.values()]
       .sort((a, b) => score(b) - score(a) || b.stats.wins - a.stats.wins || b.stats.kills - a.stats.kills)
       .slice(0, n)
-      .map((a) => ({ nick: a.nick, score: score(a), rating: score(a), rankedMatches: a.stats.rankedMatches, rankedWins: a.stats.rankedWins, kills: a.stats.kills, deaths: a.stats.deaths, wins: a.stats.wins, matches: a.stats.matches, owner: a.key === OWNER_NICK }));
+      .map((a) => ({ nick: a.nick, score: score(a), rating: score(a), rankedMatches: a.stats.rankedMatches, rankedWins: a.stats.rankedWins, kills: a.stats.kills, deaths: a.stats.deaths, wins: a.stats.wins, matches: a.stats.matches, owner: isOwnerKey(a.key) }));
   }
 };
 
@@ -120,7 +124,7 @@ function readToken(token) {
 }
 function publicAccount(a) {
   normStats(a);
-  return { nick: a.nick, owner: a.key === OWNER_NICK, stats: a.stats, created: a.created };
+  return { nick: a.nick, owner: isOwnerKey(a.key), stats: a.stats, created: a.created };
 }
 
 // защита от перебора паролей: не больше 12 попыток в минуту с одного IP
@@ -144,7 +148,7 @@ async function register(nick, password) {
     if (String(password) !== OWNER_PASSWORD) return { error: 'Этот ник зарезервирован владельцем' };
   }
   if (store.get(key)) return { error: 'Такой ник уже занят' };
-  if (key === OWNER_NICK) nick = 'Qweeky';
+  if (key === OWNER_NICK) nick = 'YT_Tyronik';
   const salt = crypto.randomBytes(16).toString('hex');
   const acc = {
     nick, key, salt, hash: hashPassword(password, salt), created: Date.now(),
@@ -188,6 +192,46 @@ function readBody(req) {
     req.on('error', () => resolve({}));
   });
 }
+function readJsonLimited(req, limit) {
+  return new Promise((resolve, reject) => {
+    const chunks = []; let size = 0, tooLarge = false;
+    req.on('data', chunk => {
+      size += chunk.length;
+      if (size > limit) { tooLarge = true; chunks.length = 0; return; }
+      if (!tooLarge) chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (tooLarge) return reject(Object.assign(new Error('Файл слишком большой'), { status: 413 }));
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); }
+      catch { reject(Object.assign(new Error('Некорректный JSON'), { status: 400 })); }
+    });
+    req.on('error', () => reject(Object.assign(new Error('Ошибка загрузки'), { status: 400 })));
+  });
+}
+function workshopItems() {
+  fs.mkdirSync(WORKSHOP_DIR, { recursive: true });
+  return fs.readdirSync(WORKSHOP_DIR).filter(name => /^[a-f0-9]{24}\.(?:glb|json)$/.test(name)).flatMap(name => {
+    const id = name.split('.')[0], file = path.join(WORKSHOP_DIR, name);
+    try {
+      const meta = JSON.parse(fs.readFileSync(path.join(WORKSHOP_DIR, id + '.meta.json'), 'utf8'));
+      return [{ ...meta, id, size: fs.statSync(file).size, url: '/api/workshop/files/' + id }];
+    } catch { return []; }
+  }).sort((a, b) => a.created - b.created);
+}
+function workshopOwner(req) {
+  const acc = readToken(String(req.headers.authorization || '').replace(/^Bearer /, ''));
+  return !!(acc && isOwnerKey(acc.key));
+}
+function workshopWelcome() {
+  for (const item of workshopItems().filter(entry => entry.type === 'plugin').reverse()) {
+    try {
+      const plugin = JSON.parse(fs.readFileSync(path.join(WORKSHOP_DIR, item.id + '.json'), 'utf8'));
+      const text = plugin.settings?.welcomeMessage;
+      if (typeof text === 'string' && text.trim()) return text.trim().slice(0, 120);
+    } catch {}
+  }
+  return '';
+}
 function clientIp(req) {
   return String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
 }
@@ -208,7 +252,56 @@ async function handleApi(req, res, urlPath) {
       res.writeHead(200,{'Content-Type':'text/xml'});
       return res.end('<Response/>');
     }
-    if (urlPath === '/api/health') return sendJson(res, 200, { ok: true, online: players.size, rooms: rooms.size, app: 'breach-point' });
+    if (urlPath === '/api/health') return sendJson(res, 200, { ok: true, serverName: 'Public', online: players.size, rooms: rooms.size, app: 'breach-point' });
+    if (urlPath === '/api/workshop' && req.method === 'GET') return sendJson(res, 200, { serverName: 'Public', items: workshopItems() });
+    if (urlPath.startsWith('/api/workshop/files/') && req.method === 'GET') {
+      const id = urlPath.slice('/api/workshop/files/'.length);
+      if (!/^[a-f0-9]{24}$/.test(id)) return sendJson(res, 404, { error: 'Файл не найден' });
+      const item = workshopItems().find(entry => entry.id === id);
+      if (!item) return sendJson(res, 404, { error: 'Файл не найден' });
+      const ext = item.type === 'model' ? '.glb' : '.json';
+      res.writeHead(200, Object.assign({
+        'Content-Type': ext === '.glb' ? 'model/gltf-binary' : 'application/json; charset=utf-8',
+        'Content-Disposition': `attachment; filename="${id}${ext}"`, 'Cache-Control': 'public, max-age=300'
+      }, CORS));
+      return fs.createReadStream(path.join(WORKSHOP_DIR, id + ext)).pipe(res);
+    }
+    if (urlPath === '/api/workshop/upload' && req.method === 'POST') {
+      if (!workshopOwner(req)) return sendJson(res, 403, { error: 'Загрузка доступна только владельцу YT_Tyronik' });
+      const body = await readJsonLimited(req, Math.ceil(WORKSHOP_MAX_FILE * 4 / 3) + 128 * 1024);
+      if (!['model', 'plugin'].includes(body.type) || typeof body.data !== 'string') return sendJson(res, 400, { error: 'Выбери GLB-модель или JSON-плагин' });
+      const bytes = Buffer.from(body.data, 'base64');
+      if (!bytes.length || bytes.length > WORKSHOP_MAX_FILE || bytes.toString('base64').replace(/=+$/, '') !== body.data.replace(/=+$/, ''))
+        return sendJson(res, 413, { error: 'Пустой файл, неверный формат или размер больше 12 МБ' });
+      let meta, ext, fileBytes = bytes;
+      if (body.type === 'model') {
+        if (bytes.length < 12 || bytes.toString('ascii', 0, 4) !== 'glTF' || bytes.readUInt32LE(4) !== 2)
+          return sendJson(res, 400, { error: 'Модель должна быть бинарным glTF 2.0 (.glb)' });
+        ext = '.glb';
+        meta = { type: 'model', name: String(body.name || '').trim().slice(0, 48) || 'Модель ' + new Date().toLocaleDateString('ru-RU'), created: Date.now() };
+      } else {
+        if (bytes.length > 64 * 1024) return sendJson(res, 413, { error: 'JSON-плагин не должен превышать 64 КБ' });
+        let plugin;
+        try { plugin = JSON.parse(bytes.toString('utf8')); } catch { return sendJson(res, 400, { error: 'Плагин должен быть корректным JSON' }); }
+        if (!plugin || plugin.kind !== 'plugin' || typeof plugin.name !== 'string' || plugin.name.trim().length < 2 || plugin.name.length > 48 ||
+            typeof plugin.version !== 'string' || plugin.version.length > 24 ||
+            (plugin.description != null && (typeof plugin.description !== 'string' || plugin.description.length > 240)) ||
+            (plugin.settings != null && (!plugin.settings || Array.isArray(plugin.settings) || typeof plugin.settings !== 'object' || Object.keys(plugin.settings).some(k => k !== 'welcomeMessage'))))
+          return sendJson(res, 400, { error: 'Формат плагина: kind="plugin", name, version, description и settings с разрешёнными параметрами' });
+        if (plugin.settings?.welcomeMessage != null && (typeof plugin.settings.welcomeMessage !== 'string' || plugin.settings.welcomeMessage.length > 120))
+          return sendJson(res, 400, { error: 'settings.welcomeMessage: максимум 120 символов' });
+        fileBytes = Buffer.from(JSON.stringify(plugin, null, 2)); ext = '.json';
+        meta = { type: 'plugin', name: plugin.name.trim(), version: plugin.version, description: plugin.description || '', created: Date.now() };
+      }
+      const items = workshopItems();
+      const used = items.reduce((n, item) => n + item.size, 0);
+      if (used + fileBytes.length > WORKSHOP_MAX_TOTAL) return sendJson(res, 413, { error: 'В мастерской Public закончилось место (лимит 64 МБ)' });
+      const id = crypto.randomBytes(12).toString('hex');
+      fs.mkdirSync(WORKSHOP_DIR, { recursive: true });
+      fs.writeFileSync(path.join(WORKSHOP_DIR, id + ext), fileBytes, { flag: 'wx' });
+      fs.writeFileSync(path.join(WORKSHOP_DIR, id + '.meta.json'), JSON.stringify(meta), { flag: 'wx' });
+      return sendJson(res, 201, { item: { ...meta, id, size: fileBytes.length, url: '/api/workshop/files/' + id } });
+    }
     if (urlPath === '/api/top') return sendJson(res, 200, { top: store.top(20) });
     if (urlPath === '/api/me') {
       const acc = readToken(String(req.headers.authorization || '').replace(/^Bearer /, ''));
@@ -222,6 +315,7 @@ async function handleApi(req, res, urlPath) {
     }
     sendJson(res, 404, { error: 'not found' });
   } catch (e) {
+    if (e.status) return sendJson(res, e.status, { error: e.message });
     console.error(e);
     sendJson(res, 500, { error: 'Ошибка сервера' });
   }
@@ -315,7 +409,7 @@ function startRankedMatch(map) {
     const { ws, entry } = item;
     const id = nextId++;
     const preferredTeam = snakeTeams[index];
-    const p = room.match.addHuman(id, entry.acc.nick, preferredTeam, entry.acc.key === OWNER_NICK);
+    const p = room.match.addHuman(id, entry.acc.nick, preferredTeam, isOwnerKey(entry.acc.key));
     if (!p) { waiting.delete(ws); send(ws, { type: 'queue', state: 'error', error: 'Не удалось распределить команду. Попробуй снова.' }); continue; }
     p.key = entry.acc.key;
     const me = { id, key: entry.acc.key, name: entry.acc.nick, room, lastChat: 0 };
@@ -437,8 +531,8 @@ wss.on('connection', (ws) => {
       if (m.mode === 'ranked') { joinRankedQueue(ws, acc, String(m.map || '')); return; }
       let room = findRoom(String(m.map || ''));
       const id = nextId++;
-      let p = room.match.addHuman(id, acc.nick, m.team, acc.key === OWNER_NICK);
-      if (!p) { room = newRoom(room.map); p = room.match.addHuman(id, acc.nick, m.team, acc.key === OWNER_NICK); }
+      let p = room.match.addHuman(id, acc.nick, m.team, isOwnerKey(acc.key));
+      if (!p) { room = newRoom(room.map); p = room.match.addHuman(id, acc.nick, m.team, isOwnerKey(acc.key)); }
       p.key = acc.key;
       me = { id, key: acc.key, name: acc.nick, room, lastChat: 0 };
       players.set(ws, me);
@@ -446,6 +540,8 @@ wss.on('connection', (ws) => {
       normStats(acc);
       send(ws, { type: 'welcome', id, room: room.id, map: room.map, team: p.team, account: publicAccount(acc), board: room.match.board() });
       roomCast(room, { type: 'chat', sys: true, text: '🟢 ' + acc.nick + ' в игре (' + (p.team === 't' ? 'налётчики' : 'спецназ') + ')' });
+      const welcome = workshopWelcome();
+      if (welcome) roomCast(room, { type: 'chat', sys: true, text: welcome });
       console.log(`🟢 ${me.name} → комната ${room.id} «${room.map}» (${p.team}). Онлайн: ${players.size}`);
       return;
     }
@@ -477,7 +573,7 @@ wss.on('connection', (ws) => {
       if (t - me.lastChat < 700) return;   // антиспам
       me.lastChat = t;
       const p = match.players.get(me.id);
-      const msg = { type: 'chat', from: me.name, text, team: p ? p.team : '', owner: me.key === OWNER_NICK, teamOnly: !!m.teamOnly };
+      const msg = { type: 'chat', from: me.name, text, team: p ? p.team : '', owner: isOwnerKey(me.key), teamOnly: !!m.teamOnly };
       if (m.teamOnly && p) {
         const data = JSON.stringify(msg);
         room.sockets.forEach((w2) => { const q = players.get(w2); const qp = q && match.players.get(q.id); if (qp && qp.team === p.team && w2.readyState === 1) w2.send(data); });
@@ -518,7 +614,7 @@ store.init().then(() => {
     console.log(`   Игра:  http://localhost:${PORT}`);
     console.log(`   API:   /api/register  /api/login  /api/me  /api/top  /api/health`);
     console.log(`   Онлайн: ws://localhost:${PORT}/ws`);
-    if (!OWNER_PASSWORD) console.log('   ⚠ OWNER_PASSWORD не задан — ник Qweeky зарегистрировать нельзя');
+    if (!OWNER_PASSWORD) console.log('   ⚠ OWNER_PASSWORD не задан — ник YT_Tyronik зарегистрировать нельзя');
     console.log('');
   });
 }).catch((e) => { console.error('Не удалось открыть хранилище:', e); process.exit(1); });

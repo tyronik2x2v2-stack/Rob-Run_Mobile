@@ -369,15 +369,57 @@ function makeGun(wid, len, detailed = false, skin = SET.finish) {
     o.material.userData.shared = false;
     o.material.metalness = 0.3;
     o.material.roughness = 0.52;
-    if (detailed || ['ak','awp','pulse'].includes(wid)) equipment.finish(o, bb, wid, skin);
+    if (detailed || ['ak','awp','pulse','viper','marksman'].includes(wid)) equipment.finish(o, bb, wid, skin);
   });
   const g = new THREE.Group();
   m.position.set(-bb.max.x * k, -((bb.min.y + bb.max.y) / 2) * k, -((bb.min.z + bb.max.z) / 2) * k);  // дуло в начале координат
   g.add(m);
+  addWeaponDetails(g, wid, len, sz.y * k, sz.z * k, skin);
   g.userData.len = len;
   return g;
 }
-const GUN_LEN = { p9: 0.24, grom: 0.25, magnum: 0.3, hornet: 0.52, pulse: 0.58, ram: 0.85, ak: 0.82, awp: 1.05, storm: 0.82, falcon: 0.84, hawk: 1.05 };
+function addWeaponDetails(root, wid, len, height, depth, skin) {
+  // Small, lightweight custom-built attachments give reused base meshes a distinct silhouette.
+  const alloy = new THREE.MeshStandardMaterial({ color:0x778795, metalness:0.82, roughness:0.28 });
+  const dark = new THREE.MeshStandardMaterial({ color:0x111923, metalness:0.58, roughness:0.42 });
+  const accent = new THREE.MeshStandardMaterial({ color:equipment.tone(skin), metalness:0.66, roughness:0.3 });
+  const lens = new THREE.MeshStandardMaterial({ color:0x53e4ff, emissive:0x087c9a, emissiveIntensity:0.45, metalness:0.42, roughness:0.17 });
+  const put = (geometry, material, x, y, z, rz=0) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x,y,z); mesh.rotation.z=rz; mesh.castShadow=false; mesh.receiveShadow=false;
+    root.add(mesh); return mesh;
+  };
+  const box = (x,y,z,sx,sy,sz,material=dark,rz=0) => put(new THREE.BoxGeometry(sx,sy,sz),material,x,y,z,rz);
+  const tube = (x,y,z,r,length,material,rz=Math.PI/2) => put(new THREE.CylinderGeometry(r,r,length,12),material,x,y,z,rz);
+  const rifle = WEAPONS[wid].slot === 1;
+  const top = height * 0.48, side = depth * 0.46;
+  if (rifle) {
+    // Picatinny rail, cut grooves and a colored receiver pin.
+    box(-len*.52,top+height*.09,0,len*.33,Math.max(.009,height*.07),depth*.24,alloy);
+    box(-len*.45,0,side,len*.17,height*.12,.008,accent);
+    box(-len*.34,-height*.56,0,len*.14,height*.43,depth*.46,dark,.12);
+    // A short side rail and a contrasting receiver pin make the silhouette read at game distance.
+    box(-len*.56,height*.05,side,len*.22,height*.09,.012,alloy);
+  }
+  if (wid === 'hawk' || wid === 'awp' || wid === 'marksman') {
+    const r=Math.max(.014,Math.min(height,depth)*.21), x=-len*.51, y=top+r*1.62;
+    box(x,y-r*1.35,0,len*.25,r*.5,depth*.32,dark);
+    tube(x,y,0,r,len*.24,dark);
+    tube(x-len*.105,y,0,r*1.24,len*.025,alloy);
+    tube(x+len*.105,y,0,r*1.24,len*.025,alloy);
+  } else if (rifle) {
+    // Compact holographic sight with a glowing reticle window.
+    const x=-len*.53, r=Math.max(.012,Math.min(height,depth)*.18), y=top+r*1.5;
+    box(x,y-r*.55,0,len*.09,r*.5,depth*.34,alloy);
+    box(x,y+r*.35,0,len*.065,r*1.45,depth*.16,dark);
+    box(x,y+r*.35,depth*.085,len*.035,r*.9,.006,lens);
+  }
+  // Threaded muzzle device, barrel collar and three machined cooling ribs.
+  const mr=Math.max(.009,Math.min(height,depth)*.14);
+  tube(len*.025,0,0,mr,len*.075,alloy);
+  tube(len*.065,0,0,mr*1.16,len*.022,dark);
+}
+const GUN_LEN = { p9: 0.24, grom: 0.25, magnum: 0.3, hornet: 0.52, viper:0.56, pulse: 0.58, ram: 0.85, ak: 0.82, awp: 1.05, marksman:1.0, storm: 0.82, falcon: 0.84, hawk: 1.05 };
 
 function makeBody(team, variant, pose) {
   
@@ -511,7 +553,7 @@ function makeBombMesh() {
 }
 
 /* ---------- Автообновление ---------- */
-const APP_VERSION = '6.6.0';
+const APP_VERSION = '6.8.0';
 const GH_REPO = 'tyronik2x2v2-stack/Rob-Run_Mobile';
 const RELEASES_API = 'https://api.github.com/repos/' + GH_REPO + '/releases?per_page=15';
 const UPD = { busy: false, ready: null, lastCheck: 0, version: '', progress: 0, registration: null };
@@ -536,22 +578,23 @@ function updateBar(action, progress = 0, enabled = false) {
   bar.classList.toggle('inMatch', G.running);
   bar.disabled = !enabled;
   bar.style.setProperty('--progress', progress + '%');
-  $('updateTitle').textContent = 'Обновите игру · v' + UPD.version;
+  $('updateTitle').textContent = 'ДОСТУПНО ОБНОВЛЕНИЕ · v' + UPD.version;
   $('updateStatus').textContent = action;
+  bar.setAttribute('aria-label', 'Обновление версии ' + UPD.version + '. ' + action);
   bar.classList.remove('hidden');
 }
 function downloading(version, percent = 0) {
   UPD.version = version;
   UPD.progress = Math.max(0, Math.min(99, Math.round(percent)));
-  updateBar('Загрузка файлов · ' + UPD.progress + '%', UPD.progress);
+  updateBar('Скачиваем файлы · ' + UPD.progress + '%', UPD.progress);
 }
 function readyUpdate(bundle) {
   UPD.ready = bundle;
-  updateBar(G.running ? 'Скачано · применить после матча' : 'Скачано · нажмите для перезапуска', 100, !G.running);
+  updateBar(G.running ? 'Готово · применится после матча' : 'Готово · нажми, чтобы перезапустить', 100, !G.running);
 }
 function failedUpdate() {
   UPD.ready = null;
-  if (UPD.version) updateBar('Загрузка прервана · повторить', UPD.progress, true);
+  if (UPD.version) updateBar('Не удалось скачать · нажми для повтора', UPD.progress, true);
 }
 
 async function nativeCheckUpdate(manual) {
@@ -780,9 +823,9 @@ async function api(pathname, body) {
     await verifyServer(base);
     options.headers['Content-Type'] = 'application/json';
     options.body = JSON.stringify(body);
-  } else if (ACC.token && ACC.server === base) {
-    options.headers.Authorization = 'Bearer ' + ACC.token;
   }
+  if (ACC.token && ACC.server === base && !['/api/login', '/api/register'].includes(pathname))
+    options.headers.Authorization = 'Bearer ' + ACC.token;
   return requestApi(base, pathname, options);
 }
 
@@ -819,7 +862,7 @@ function setupServerSettings() {
 }
 
 /* ---------- Аккаунт ---------- */
-const OWNER_NICK = 'Qweeky';
+const OWNER_NICK = 'YT_Tyronik';
 const ACC = { local:false, token: '', server: '', nick: '', owner: false, stats: null };
 function loadAccount() {
   try {
@@ -850,6 +893,7 @@ function applyAccount() {
   $('accNick').textContent = (ACC.owner ? '👑 ' : '') + (ACC.nick || 'Гость');
   $('btnSolo').classList.remove('hidden');
   $('btnLogout').textContent = ACC.local || ACC.token ? 'Выйти' : 'Войти';
+  $('btnWorkshop').classList.toggle('hidden', !(ACC.owner && ACC.token));
   updateMenuHeader();
 }
 function updateAuthScope() {
@@ -1119,7 +1163,7 @@ function buildViewmodel() {
   }
   equipment.pose(vm, wid, len);
   flash = new THREE.Mesh(new THREE.PlaneGeometry(0.19, 0.19), new THREE.MeshBasicMaterial({
-    map: flashTex(), color: wid === 'pulse' ? 0x4effff : 0xffffff,
+    map: flashTex(), color: ['pulse','viper'].includes(wid) ? 0x4effff : wid === 'marksman' ? 0xffc56b : 0xffffff,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
   }));
   flash.position.set(0, 0.041, -len * 0.92 - 0.02);
@@ -1162,7 +1206,8 @@ const tracerMat = new THREE.LineBasicMaterial({ color: 0xffe9a8, transparent: tr
 function addTracer(x1, y1, z1, x2, y2, z2, wid) {
   const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x1, y1, z1), new THREE.Vector3(x2, y2, z2)]);
   const line = new THREE.Line(geo, tracerMat.clone());
-  if (wid === 'pulse') line.material.color.setHex(0x29edff);
+  if (wid === 'pulse' || wid === 'viper') line.material.color.setHex(0x29edff);
+  else if (wid === 'marksman') line.material.color.setHex(0xffb54a);
   scene.add(line);
   fx.push({ o: line, t: 0.07, max: 0.07, kind: 'line' });
 }
@@ -2300,6 +2345,57 @@ function updateMenuHeader() {
   const kd = st.deaths ? (st.kills / st.deaths).toFixed(2) : (st.kills || 0).toFixed(2);
   $('accStats').textContent = (ACC.local ? 'На устройстве · ' : '') + 'ELO ' + (st.rating || 1000) + '  ·  K/D ' + kd + '  ·  Побед ' + (st.wins || 0) + '  ·  Матчей ' + (st.matches || 0);
 }
+async function refreshWorkshop() {
+  const target = $('workshopItems');
+  target.replaceChildren();
+  try {
+    const response = await api('/api/workshop');
+    if (response.serverName) $('workshopTitle').textContent = 'Мастерская сервера ' + response.serverName;
+    if (!response.items?.length) { target.textContent = 'Пока ничего не загружено.'; return; }
+    for (const item of response.items) {
+      const row = document.createElement('div'); row.className = 'workshopItem';
+      const details = document.createElement('div');
+      const title = document.createElement('b'); title.textContent = (item.type === 'model' ? '3D · ' : 'Плагин · ') + item.name;
+      const sub = document.createElement('small');
+      sub.textContent = (item.version ? 'v' + item.version + ' · ' : '') + (item.description || Math.ceil(item.size / 1024) + ' КБ');
+      details.append(title, sub);
+      const link = document.createElement('a'); link.href = apiBase() + item.url; link.target = '_blank'; link.rel = 'noopener'; link.textContent = 'Скачать';
+      row.append(details, link); target.appendChild(row);
+    }
+  } catch (error) { target.textContent = error.message; }
+}
+function setupWorkshop() {
+  const dialog = $('workshopDialog'), type = $('workshopType'), file = $('workshopFile');
+  $('btnWorkshop').onclick = () => {
+    if (!(ACC.owner && ACC.token)) return toast('Войди на сервер под аккаунтом YT_Tyronik');
+    $('workshopError').textContent = '';
+    dialog.showModal(); refreshWorkshop();
+  };
+  $('workshopClose').onclick = () => dialog.close();
+  type.onchange = () => { file.accept = type.value === 'model' ? '.glb,model/gltf-binary' : '.json,application/json'; };
+  $('workshopForm').onsubmit = async event => {
+    event.preventDefault();
+    const selected = file.files[0];
+    if (!selected) { $('workshopError').textContent = 'Выбери файл для загрузки.'; return; }
+    if (selected.size > 12 * 1024 * 1024) { $('workshopError').textContent = 'Файл больше 12 МБ.'; return; }
+    if (type.value === 'model' && !selected.name.toLowerCase().endsWith('.glb')) { $('workshopError').textContent = 'Нужна бинарная модель .glb (glTF 2.0).'; return; }
+    if (type.value === 'plugin' && !selected.name.toLowerCase().endsWith('.json')) { $('workshopError').textContent = 'Нужен JSON-манифест плагина.'; return; }
+    $('workshopUpload').disabled = true; $('workshopError').textContent = 'Загружаю на Public…';
+    try {
+      const bytes = new Uint8Array(await selected.arrayBuffer());
+      let binary = '';
+      for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+      const result = await api('/api/workshop/upload', {
+        type: type.value, name: $('workshopName').value.trim(), data: btoa(binary)
+      });
+      $('workshopError').textContent = 'Загружено: ' + result.item.name;
+      file.value = ''; $('workshopName').value = '';
+      await refreshWorkshop();
+    } catch (error) { $('workshopError').textContent = error.message; }
+    finally { $('workshopUpload').disabled = false; }
+  };
+}
+
 function showMenu() {
   if (UPD.ready) readyUpdate(UPD.ready);
   $('auth').classList.add('hidden');
@@ -2352,6 +2448,7 @@ function setupMenu() {
     mp.appendChild(b);
   });
   hub.init();
+  setupWorkshop();
   selectMap(G.prefMap, true);
 
   $('btnNet').onclick = () => { sfx.click(); audio(); startNet('casual'); };
