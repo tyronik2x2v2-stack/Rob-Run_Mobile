@@ -4,6 +4,9 @@
 // space, so the markings stay aligned across all the separate GLB materials.
 const equipment = (() => {
   const finishes = {
+    tide: ['#041537','#185ead','#43dcdb','#e0fffb'],
+    ruby: ['#250e1e','#7f102a','#fb2350','#ffd1a1'],
+    solar: ['#271345','#69169b','#ff8339','#ffe876'],
     orchid: ['#201138','#6531ad','#f444c9','#62f5ff'],
     toxic: ['#142321','#176950','#a4f522','#efff82'],
     sunset: ['#331437','#88204b','#fb5035','#ffd487'],
@@ -29,6 +32,25 @@ const equipment = (() => {
       p.fillStyle = '#090f1888'; p.fillRect(x, 62, 5, 28); p.fillRect(x, 319, 5, 12);
     }
     p.restore();
+    if (id === 'tide') {
+      for (let i=-80;i<540;i+=16) {
+        p.beginPath(); p.strokeStyle=colors[i%64===0 ? 3 : 2]; p.lineWidth=5;
+        for (let x=0;x<=1024;x+=4) p.lineTo(x,i+48*Math.sin(x/68+i/95));
+        p.stroke();
+      }
+    } else if (id === 'ruby') {
+      for (let i=0;i<45;i++) {
+        const x=i*179%1024,y=i*53%435;
+        p.fillStyle=colors[i%4]; p.beginPath(); p.moveTo(x,y);
+        p.lineTo(x+230,y-135); p.lineTo(x+62,y+20); p.fill();
+      }
+    } else if (id === 'solar') {
+      for(let x=80;x<1100;x+=340) {
+        p.fillStyle=colors[3]; p.beginPath(); p.arc(x,195,135,0,2*Math.PI); p.fill();
+        p.fillStyle=colors[1];
+        for(let y=150;y<323;y+=19) p.fillRect(x-140,y,280,(y-105)/13);
+      }
+    }
     p.fillStyle = '#070e18'; p.fillRect(0, 236, 1024, 17); p.fillRect(0, 388, 1024, 113);
     p.fillStyle = colors[3]; p.fillRect(0, 234, 1024, 2);
     p.fillStyle = '#e0eaef'; p.font = 'bold italic 30px sans-serif'; p.fillText('BP  //  63', 366, 213);
@@ -43,7 +65,7 @@ const equipment = (() => {
     maps.set(id, texture);
     return texture;
   }
-  function finish(mesh, bounds, wid) {
+  function finish(mesh, bounds, wid, skin = SET.finish) {
     const source = mesh.geometry;
     if (!projections.has(source)) {
       const geometry = source.clone();
@@ -60,7 +82,7 @@ const equipment = (() => {
     }
     mesh.geometry = projections.get(source);
     const mat = mesh.material;
-    mat.map = pattern(wid === 'pulse' ? 'ice' : SET.finish === 'ember' && wid === 'ak' ? 'sunset' : SET.finish === 'ember' && wid === 'awp' ? 'ice' : SET.finish);
+    mat.map = pattern(skin);
     const dark = /Dark|Black|Wood/i.test(mat.name);
     mat.color.setScalar(dark ? 0.48 : 0.86);
     mat.metalness = dark ? 0.35 : 0.17;
@@ -217,7 +239,7 @@ const equipment = (() => {
     m.follow();
     L.kick = Math.max(0, L.kick - dt * (m.blade ? 4.1 : 8.6));
   }
-  return { pattern, finish, pose, animate, inspect, remove, visor };
+  return { tone: id => finishes[id][2], pattern, finish, pose, animate, inspect, remove, visor };
 })();
 
 // Animation clips provide the gait. A two-bone solve on each arm keeps both

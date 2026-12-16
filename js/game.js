@@ -353,7 +353,7 @@ function combineMotion(legs, arms) {
   return motionClips.get(legs);
 }
 
-function makeGun(wid, len, detailed = false) {
+function makeGun(wid, len, detailed = false, skin = SET.finish) {
   const w = WEAPONS[wid];
   if (!w || !w.model || !modelReady(w.model)) return null;
   const m = MODEL[w.model].clone(true);
@@ -369,7 +369,7 @@ function makeGun(wid, len, detailed = false) {
     o.material.userData.shared = false;
     o.material.metalness = 0.3;
     o.material.roughness = 0.52;
-    if (detailed || ['ak','awp','pulse'].includes(wid)) equipment.finish(o, bb, wid);
+    if (detailed || ['ak','awp','pulse'].includes(wid)) equipment.finish(o, bb, wid, skin);
   });
   const g = new THREE.Group();
   m.position.set(-bb.max.x * k, -((bb.min.y + bb.max.y) / 2) * k, -((bb.min.z + bb.max.z) / 2) * k);  // дуло в начале координат
@@ -511,7 +511,7 @@ function makeBombMesh() {
 }
 
 /* ---------- Автообновление ---------- */
-const APP_VERSION = '6.5.0';
+const APP_VERSION = '6.6.0';
 const GH_REPO = 'tyronik2x2v2-stack/Rob-Run_Mobile';
 const RELEASES_API = 'https://api.github.com/repos/' + GH_REPO + '/releases?per_page=15';
 const UPD = { busy: false, ready: null, lastCheck: 0, version: '', progress: 0, registration: null };
@@ -663,6 +663,7 @@ function setupAutoUpdate() {
   $('verLabel').textContent = 'v' + APP_VERSION;
   $('updateBar').onclick = () => { sfx.click(); applyUpdate(); };
   $('updateCheck').onclick = () => { sfx.click(); checkUpdate(true); };
+  if (location.hostname.endsWith('.githack.com')) return;
   if (isNativeApp()) {
     updaterPlugin()?.notifyAppReady().catch(() => {});
   } else if ('serviceWorker' in navigator) {
@@ -684,8 +685,8 @@ function setupAutoUpdate() {
 
 
 /* ---------- Онлайн-сервер ---------- */
-const DEFAULT_SERVER = 'https://breach-point-rob-run-mobile.onrender.com';
-const REMOTE_SERVER_CFG = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/Rob-Run_Mobile/release/breach-point-6.5.0/server.json';
+const DEFAULT_SERVER = '';
+const REMOTE_SERVER_CFG = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/Rob-Run_Mobile/release/breach-point-6.6.0/server.json';
 const SERVER_KEY = 'bp_server';
 const SERVER_QUERY = new URLSearchParams(location.search).get('server');
 
@@ -739,11 +740,11 @@ async function loadServerConfig() {
   const candidates = [...new Set([remote, bundled, DEFAULT_SERVER].filter(Boolean))];
   const results = await Promise.all(candidates.map(healthy));
   // Keep the preferred endpoint on cold starts. Login verifies it again with a longer timeout.
-  configuredServer = candidates[results.indexOf(true)] || candidates[0];
+  configuredServer = candidates[results.indexOf(true)] || candidates[0] || '';
 }
 
 async function requestApi(base, pathname, options = {}) {
-  if (!base) throw new Error('Проверь адрес сервера в настройках.');
+  if (!base) throw new Error('Сервер не настроен. Выбери профиль «На устройстве» или укажи адрес своего сервера.');
   let response;
   try {
     response = await fetch(base + pathname, {
@@ -752,7 +753,7 @@ async function requestApi(base, pathname, options = {}) {
   } catch (e) {
     throw new Error(e.name === 'TimeoutError'
       ? 'Сервер долго не отвечает. Попробуй снова.'
-      : 'Нет связи с игровым сервером. Проверь интернет и адрес сервера.');
+      : 'Сервер аккаунтов не отвечает. Выбери «На устройстве» для входа без сервера.');
   }
   const json = await response.json().catch(() => null);
   if (!response.ok || !json) {
@@ -774,7 +775,7 @@ async function verifyServer(base) {
 async function api(pathname, body) {
   if (!manualServer) await serverReady;
   const base = apiBase();
-  const options = { method: body ? 'POST' : 'GET', headers: {} };
+  const options = { method: body ? 'POST' : 'GET', headers: {}, redirect: 'error' };
   if (body) {
     await verifyServer(base);
     options.headers['Content-Type'] = 'application/json';
@@ -788,7 +789,7 @@ async function api(pathname, body) {
 function setupServerSettings() {
   function open() {
     $('serverInput').value = manualServer;
-    $('serverCurrent').textContent = 'Сейчас используется ' + (apiBase() || 'некорректный адрес');
+    $('serverCurrent').textContent = apiBase() ? 'Сейчас используется ' + apiBase() : 'Выделенный сервер не настроен. Для профиля на устройстве и игры с друзьями он не нужен.';
     $('serverError').textContent = '';
     $('serverDialog').showModal();
   }
@@ -807,7 +808,11 @@ function setupServerSettings() {
     if (value) localStorage.setItem(SERVER_KEY, value);
     else localStorage.removeItem(SERVER_KEY);
     $('serverDialog').close();
-    if (previous !== apiBase() && ACC.token) logout();
+    if (previous !== apiBase()) {
+      $('authPass').value=''; $('authPass2').value='';
+      if (ACC.token) logout();
+    }
+    updateAuthScope();
     $('netStatus').textContent = '';
     $('authErr').textContent = '';
   };
@@ -815,11 +820,18 @@ function setupServerSettings() {
 
 /* ---------- Аккаунт ---------- */
 const OWNER_NICK = 'Qweeky';
-const ACC = { token: '', server: '', nick: '', owner: false, stats: null };
+const ACC = { local:false, token: '', server: '', nick: '', owner: false, stats: null };
 function loadAccount() {
-  try { Object.assign(ACC, JSON.parse(localStorage.getItem('ld_account') || '{}')); } catch (e) {}
+  try {
+    const local=deviceProfiles.restore();
+    const remote=JSON.parse(localStorage.getItem('ld_account') || '{}');
+    if (local) Object.assign(ACC,local);
+    else if (remote.token) Object.assign(ACC,remote,{local:false});
+  } catch {}
 }
 function saveAccount(token, account) {
+  deviceProfiles.logout();
+  ACC.local=false;
   ACC.token = token || ACC.token;
   ACC.server = apiBase();
   ACC.nick = account.nick; ACC.owner = !!account.owner; ACC.stats = account.stats || null;
@@ -827,29 +839,48 @@ function saveAccount(token, account) {
   applyAccount();
 }
 function logout() {
+  const local=ACC.local;
+  deviceProfiles.logout();
+  ACC.local=false;
   ACC.token = ''; ACC.server = ''; ACC.nick = ''; ACC.owner = false; ACC.stats = null;
   localStorage.removeItem('ld_account');
-  showAuth();
+  showAuth(local ? 'local' : 'server');
 }
 function applyAccount() {
   $('accNick').textContent = (ACC.owner ? '👑 ' : '') + (ACC.nick || 'Гость');
   $('btnSolo').classList.remove('hidden');
-  $('btnLogout').textContent = ACC.token ? 'Выйти' : 'Войти';
+  $('btnLogout').textContent = ACC.local || ACC.token ? 'Выйти' : 'Войти';
   updateMenuHeader();
 }
-function showAuth() {
+function updateAuthScope() {
+  const local=$('authScope').value==='local';
+  $('scopeHint').textContent=local
+    ? 'Ник и статистика сохраняются только здесь. Используй отдельный пароль для игры.'
+    : apiBase() ? 'Сервер аккаунтов — ' + apiBase() : 'Для серверного профиля укажи адрес через «Игровой сервер».';
+  $('authServer').classList.toggle('hidden',local);
+}
+function showAuth(scope='local') {
+  $('authScope').value=scope;
+  $('tabLogin').click();
+  $('authPass').value=''; $('authPass2').value='';
+  updateAuthScope();
   $('menu').classList.add('hidden');
   $('auth').classList.remove('hidden');
+  $('auth').querySelector('.panel').scrollTop=0;
   $('authErr').textContent = '';
 }
 function showMenuAfterAuth() { showMenu(); }
 function setupAuth() {
   let reg = false;
+  $('authScope').onchange=()=>{
+    $('authPass').value=''; $('authPass2').value=''; $('authErr').textContent='';
+    updateAuthScope();
+  };
   const setTab = (r) => {
     reg = r;
     $('tabLogin').classList.toggle('sel', !r); $('tabReg').classList.toggle('sel', r);
     $('authPass2').classList.toggle('hidden', !r);
-    $('authGoTxt').textContent = r ? 'СОЗДАТЬ АККАУНТ' : 'ВОЙТИ';
+    $('authGoTxt').textContent = r ? 'СОЗДАТЬ ПРОФИЛЬ' : 'ВОЙТИ';
     $('authPass').autocomplete = r ? 'new-password' : 'current-password';
     $('authErr').textContent = '';
   };
@@ -862,20 +893,31 @@ function setupAuth() {
     if (nick.length < 3) { $('authErr').textContent = 'Введи ник (минимум 3 символа)'; return; }
     if (pass.length < (reg ? 6 : 1)) { $('authErr').textContent = reg ? 'Пароль — минимум 6 символов' : 'Введи пароль'; return; }
     if (reg && pass !== $('authPass2').value) { $('authErr').textContent = 'Пароли не совпадают'; return; }
-    $('authErr').textContent = '⏳ ' + (reg ? 'Создаю аккаунт…' : 'Вхожу…') + ' (сервер может просыпаться до 1 минуты)';
+    const local=$('authScope').value==='local';
+    $('authErr').textContent = local ? 'Проверяю профиль…' : 'Подключаюсь к серверу…';
+    for (const id of ['authScope','tabReg','tabLogin','authNick','authPass','authPass2']) $(id).disabled=true;
     $('authGo').disabled = true;
     $('authServer').disabled = true;
     $('btnOffline').disabled = true;
     try {
-      const r = await api(reg ? '/api/register' : '/api/login', { nick, password: pass });
+      if (local) {
+        const profile=await deviceProfiles.authenticate(nick,pass,reg);
+        localStorage.removeItem('ld_account');
+        Object.assign(ACC,profile);
+      } else {
+        const r = await api(reg ? '/api/register' : '/api/login', { nick, password: pass });
+        saveAccount(r.token, r.account);
+      }
       $('authPass').value = ''; $('authPass2').value = '';
-      saveAccount(r.token, r.account);
       sfx.cash();
       showMenuAfterAuth();
       toast((reg ? 'Добро пожаловать, ' : 'С возвращением, ') + ACC.nick + (ACC.owner ? ' 👑' : '') + '!');
     } catch (e) {
-      $('authErr').textContent = '❌ ' + e.message;
+      $('authErr').textContent = e.name==='QuotaExceededError' || e.name==='SecurityError'
+        ? 'Хранилище недоступно. Разреши сохранение данных на устройстве.' : e.message;
+      $('authErr').scrollIntoView({block:'nearest'});
     } finally {
+      for (const id of ['authScope','tabReg','tabLogin','authNick','authPass','authPass2']) $(id).disabled=false;
       $('authGo').disabled = false;
       $('authServer').disabled = false;
       $('btnOffline').disabled = false;
@@ -885,26 +927,28 @@ function setupAuth() {
   $('authPass2').onkeydown = $('authPass').onkeydown = (e) => { if (e.key === 'Enter') go(); };
   $('btnOffline').onclick = () => {
     sfx.click(); audio();
+    $('authPass').value=''; $('authPass2').value='';
+    if (ACC.local) {showMenu();return;}
     ACC.token = ''; ACC.nick = 'Гость'; ACC.owner = false; ACC.stats = null;
     showMenu();
 
   };
-  $('btnLogout').onclick = () => { sfx.click(); if (ACC.token) logout(); else showAuth(); };
+  $('btnLogout').onclick = () => { sfx.click(); if (ACC.token || ACC.local) logout(); else showAuth(); };
   loadAccount();
   setupServerSettings();
-  serverReady = loadServerConfig();
+  serverReady = loadServerConfig().then(updateAuthScope);
   if (ACC.token && ACC.nick) {
     showMenuAfterAuth();
     const token = ACC.token;
     serverReady.then(() => {
-      if (ACC.token !== token) return;
+      if (ACC.token !== token || G.running || !$('rooms').classList.contains('hidden')) return;
       if (!ACC.server) ACC.server = sameOriginServer() || DEFAULT_SERVER;
-      if (ACC.server !== apiBase()) { logout(); return; }
+      if (!apiBase() || ACC.server !== apiBase()) return;
       return api('/api/me').then((r) => {
         if (ACC.token === token) saveAccount(null, r.account);
-      }).catch((e) => { if (ACC.token === token && e.status === 401) logout(); });
+      }).catch((e) => { if (!G.running && $('rooms').classList.contains('hidden') && ACC.token === token && e.status === 401) logout(); });
     });
-  } else showAuth();
+  } else showMenu();
 }
 
 
@@ -918,7 +962,7 @@ const G = {
   phase: 'wait', timer: 0, score: [0, 0], round: 0,
   bomb: { s: 'none', x: 0, z: 0, c: 0, prog: 0, by: 0 },
   match: null,         // SIM.Match (одиночная игра)
-  ws: null, sendT: 0, pingT: 0, rtt: 0,
+  ws: null, sendT: 0, pingT: 0, rtt: 0, queueMode: false,
   spectate: 0, lastRs: -1, prefTeam: 'auto', beepT: 0, matchOver: false
 };
 const L = {           // локальный игрок
@@ -1014,6 +1058,11 @@ function applyMe(me) {
     $('deathCam').classList.add('hidden');
   }
   L.alive = me.al;
+  if (G.mode === 'net' && !spawn) {
+    const error = Math.hypot(me.x - L.x, me.z - L.z);
+    if (error > 1.4) { L.x = me.x; L.z = me.z; L.y = me.y; }
+    else if (error > 0.12) { L.x = lerp(L.x, me.x, 0.28); L.z = lerp(L.z, me.z, 0.28); L.y = lerp(L.y, me.y, 0.25); }
+  }
   const changedSlot = me.inv.findIndex((id, i) => id && id !== L.inv[i]);
   L.inv = me.inv;
   [me.inv[0], me.inv[1], 'knife'].forEach((w) => { if (w && !L.ammo[w]) { const W = WEAPONS[w]; L.ammo[w] = { mag: W.mag || 0, res: W.reserve || 0 }; } });
@@ -1026,6 +1075,8 @@ function applyMe(me) {
     L.ammo[bought.id] = { mag: bought.mag, res: bought.reserve };
     L.reloadT = 0; L.drawT = 0.45; L.aim = false;
   } else if (L.slot !== 3 && !L.inv[L.slot - 1]) L.slot = L.inv[0] ? 1 : L.inv[1] ? 2 : 3;
+  if (G.mode === 'net' && me.ammo) for (const [wid, ammo] of Object.entries(me.ammo)) L.ammo[wid] = { mag: ammo.mag, res: ammo.res };
+  if (G.mode === 'net' && me.reload > 0 && me.reloadWeapon === curWeapon()) L.reloadT = me.reload;
   if (G.running && (spawn || vm?.userData.wid !== curWeapon())) {
     buildViewmodel();
     updateSlotsUI();
@@ -1219,9 +1270,11 @@ function tryFire() {
   const ox = L.x, oy = eyeH(), oz = L.z;
   const pellets = w.pellets || 1;
   const hits = {};
+  const rays = [];
   let endP = null;
   for (let i = 0; i < pellets; i++) {
     const d = aimDir(spread);
+    rays.push({ x: d.x, y: d.y, z: d.z });
     const wallT = SIM.rayBoxes(ox, oy, oz, d.x, d.y, d.z, w.range + 40);
     let best = null;
     for (const a of actors.values()) {
@@ -1239,12 +1292,12 @@ function tryFire() {
     if (!endP || i === 0) endP = { x: px, y: py, z: pz };
   }
   const list = Object.values(hits);
-  if (list.length) {
+  if (list.length && G.mode !== 'net') {
     const head = list.some((h) => h.head);
     hitMarker(head);
     head ? sfx.head() : sfx.hit();
   }
-  sendShot({ w: wid, hits: list, tx: endP.x, ty: endP.y, tz: endP.z });
+  sendShot({ w: wid, rays, ya: L.yaw, pi: L.pitch, aim: L.aim, tx: endP.x, ty: endP.y, tz: endP.z });
   // отдача и эффекты
   L.recoil = Math.min(0.09, L.recoil + w.recoil);
   L.pitch = clamp(L.pitch + w.recoil * (L.aim && w.scope ? 0.5 : 1) * rand(0.7, 1.1), -1.45, 1.45);
@@ -1279,16 +1332,18 @@ function meleeAttack(w) {
     if (d < bd) { bd = d; best = a; }
   }
   const hits = best ? [{ id: best.id, head: false, n: 1 }] : [];
-  if (best) { hitMarker(false); sfx.hit(); addImpact(best.x, best.y + 1.2, best.z, true); }
-  sendShot({ w: 'knife', hits, tx: ox, ty: oy, tz: oz });
+  if (best && G.mode !== 'net') { hitMarker(false); sfx.hit(); addImpact(best.x, best.y + 1.2, best.z, true); }
+  sendShot({ w: 'knife', ya: L.yaw, pi: L.pitch, tx: ox, ty: oy, tz: oz });
 }
 function startReload() {
   const wid = curWeapon(), w = WEAPONS[wid], am = L.ammo[wid];
   if (!w || w.melee || !am || L.reloadT > 0 || am.mag >= w.mag || am.res <= 0) return;
+  if (G.mode === 'net') { wsSend({ type: 'reload', w: wid }); return; }
   L.reloadT = w.reload; L.aim = false;
   sfx.reload('release', w);
 }
 function finishReload() {
+  if (G.mode === 'net') return; // multiplayer ammunition is committed by the server snapshot
   const wid = curWeapon(), w = WEAPONS[wid], am = L.ammo[wid];
   if (!am) return;
   const need = w.mag - am.mag, take = Math.min(need, am.res);
@@ -1490,7 +1545,7 @@ function updateLocal(dt) {
 
 /* ---------- Отправка состояния ---------- */
 function sendInput(dt) {
-  const s = { x: +L.x.toFixed(2), y: +L.y.toFixed(2), z: +L.z.toFixed(2), ya: +L.yaw.toFixed(3), pi: +L.pitch.toFixed(3), c: L.crouch ? 1 : 0, u: L.use ? 1 : 0, g: L.ground ? 1 : 0, sl: L.slot, dt };
+  const s = { x: +L.x.toFixed(2), y: +L.y.toFixed(2), z: +L.z.toFixed(2), ya: +L.yaw.toFixed(3), pi: +L.pitch.toFixed(3), a: L.aim ? 1 : 0, c: L.crouch ? 1 : 0, u: L.use ? 1 : 0, g: L.ground ? 1 : 0, sl: L.slot, dt };
   if (G.mode === 'solo' && G.match) G.match.setInput(G.myId, s);
   else if (G.mode === 'net') wsSend(Object.assign({ type: 'in' }, s));
 }
@@ -1513,6 +1568,10 @@ function onPhase(prev, ph) {
 function handleEvents(list) {
   for (const e of list) {
     lobby.event(e);
+    if (ACC.local && !(G.mode==='solo' && (G.match?.infinite || G.match?.headsOnly))) {
+      try { deviceProfiles.record(ACC,e,G.myId,G.team); }
+      catch { toast('Не удалось сохранить статистику профиля'); }
+    }
     if (e.e === 'shot') {
       if (e.id === G.myId) continue;
       const a = actors.get(e.id);
@@ -1526,6 +1585,10 @@ function handleEvents(list) {
       const a = actors.get(e.id);
       if (a) { a.shotT = 0.4; a.body.play('knife', 0.05); sfx.knife(a.x, a.z); }
     } else if (e.e === 'hit') {
+      if (G.mode === 'net' && e.by === G.myId && e.id !== G.myId) {
+        hitMarker(!!e.h);
+        e.h ? sfx.head() : sfx.hit();
+      }
       if (e.id === G.myId) {
         sfx.hurt();
         const f = $('dmgFlash'); f.classList.add('on'); setTimeout(() => f.classList.remove('on'), 80);
@@ -1585,7 +1648,7 @@ function killFeed(e) {
   const d = document.createElement('div');
   if (e.k === G.myId || e.v === G.myId) d.className = 'me';
   const wn = e.w === 'bomb' ? '💥' : (WEAPONS[e.w] ? WEAPONS[e.w].name : '');
-  d.innerHTML = (e.kn ? '<span class="' + e.kt + '">' + esc(e.kn) + '</span> ' : '') + '<span style="opacity:.8">[' + esc(wn) + (e.h ? ' ⦿' : '') + ']</span> <span class="' + e.vt + '">' + esc(e.vn) + '</span>';
+  d.innerHTML = (e.kn ? '<span class="' + esc(e.kt) + '">' + esc(e.kn) + '</span> ' : '') + '<span style="opacity:.8">[' + esc(wn) + (e.h ? ' ⦿' : '') + ']</span> <span class="' + esc(e.vt) + '">' + esc(e.vn) + '</span>';
   box.prepend(d);
   while (box.children.length > 5) box.lastChild.remove();
   setTimeout(() => d.remove(), 7000);
@@ -1659,7 +1722,10 @@ function updateHud() {
     $('actionFill').style.width = Math.round(G.bomb.prog * 100) + '%';
   }
   $('buyBtn').classList.toggle('hidden', !me.buy);
-  if (!me.buy && !$('buyMenu').classList.contains('hidden')) closeBuy();
+  if (!$('buyMenu').classList.contains('hidden')) {
+    if (!me.buy) closeBuy();
+    else $('buySeconds').textContent = Math.ceil(RULES.buyTime + (G.phase === 'freeze' ? G.timer : -G.snap.el)) + ' с';
+  }
   // прицел
   const spread = (w.spread || 0) + (w.moveSpread || 0) * Math.min(1, L.moving / RULES.walk) + L.recoil * 0.6;
   const gap = SET.sight === 'dynamic' ? 4 + spread * 400 : 4;
@@ -1747,7 +1813,8 @@ function renderBuy() {
   $('buyMoney').textContent = money(me.m);
   const grid = $('buyGrid'); grid.innerHTML = '';
   BUY_ORDER.forEach(([cat, ids]) => {
-    const h = document.createElement('div'); h.className = 'buyCat'; h.textContent = cat; grid.appendChild(h);
+    const column = document.createElement('section'); grid.appendChild(column);
+    const h = document.createElement('div'); h.className = 'buyCat'; h.textContent = cat; column.appendChild(h);
     ids.forEach((id) => {
       const it = WEAPONS[id] || GEAR[id];
       if (it.team && it.team !== 'any' && it.team !== G.team) return;
@@ -1760,7 +1827,7 @@ function renderBuy() {
       const desc = w ? ('урон ' + w.dmg + (w.pellets ? '×' + w.pellets : '') + ' · магазин ' + w.mag + (w.auto ? ' · авто' : '') + (w.scope ? ' · прицел' : '')) : it.desc;
       b.innerHTML = '<span class="p">' + (own ? '✔' : money(price)) + '</span><b>' + esc(it.name) + '</b><span>' + esc(desc) + '</span>';
       b.onclick = () => buyItem(id);
-      grid.appendChild(b);
+      column.appendChild(b);
     });
   });
 }
@@ -1781,7 +1848,7 @@ function showBoard(on) {
   $('bScoreT').textContent = G.score[0]; $('bScoreCT').textContent = G.score[1];
   const rows = [...G.board].sort((a, b) => (a.t === b.t ? b.k - a.k : a.t === 't' ? -1 : 1));
   $('boardBody').innerHTML = rows.map((p) => '<tr class="' + (p.id === G.myId ? 'me ' : '') + (p.a ? '' : 'dead') + '"><td class="' + (p.t === 't' ? 'tt' : 'ctt') + '">' +
-    (p.o ? '👑 ' : '') + (p.b ? 'BOT ' : '') + esc(p.n) + '</td><td>' + p.k + '</td><td>' + (p.assists ?? '–') + '</td><td>' + p.d + '</td><td>' + (p.adr ?? '–') + '</td><td>' + (p.hs ?? '–') + '</td><td>' + (p.stars ?? '–') + '</td><td>' + (p.t === G.team ? money(p.m) : '—') + '</td><td>' + (p.b ? '—' : (p.pg || 0)) + '</td></tr>').join('');
+    (p.o ? '👑 ' : '') + (p.b ? 'BOT ' : '') + esc(p.n) + '</td><td>' + Number(p.k) + '</td><td>' + (p.assists == null ? '–' : Number(p.assists)) + '</td><td>' + Number(p.d) + '</td><td>' + (p.adr == null ? '–' : Number(p.adr)) + '</td><td>' + (p.hs == null ? '–' : Number(p.hs)) + '</td><td>' + (p.stars == null ? '–' : Number(p.stars)) + '</td><td>' + (p.t === G.team ? money(p.m) : '—') + '</td><td>' + (p.b ? '—' : Number(p.pg || 0)) + '</td></tr>').join('');
   $('board').classList.remove('hidden');
 }
 
@@ -1791,7 +1858,7 @@ function showMatchEnd(e) {
   const win = e.win === G.team;
   $('meTitle').textContent = win ? 'ПОБЕДА' : 'ПОРАЖЕНИЕ';
   $('meTitle').style.color = win ? '#4ade80' : '#f87171';
-  const my = e.win === 't' ? e.sc : e.sc;
+  const my = e.sc.map(Number);
   $('meScore').innerHTML = '<span style="color:var(--t)">' + my[0] + '</span> : <span style="color:var(--ct)">' + my[1] + '</span>';
   const b = G.board.find((p) => p.id === G.myId);
   $('meStats').textContent = b ? ('Убийства: ' + b.k + ' · Смерти: ' + b.d) : '';
@@ -1977,10 +2044,25 @@ function startSolo() {
 
 /* ======================= Онлайн ======================= */
 function wsSend(o) { if (G.ws && G.ws.readyState === 1) G.ws.send(JSON.stringify(o)); }
-async function startNet() {
-  if (!ACC.token) { showAuth(); return; }
+function acceptMatch(m) {
+  buildMap(m.map || 'sand');
+  lobby.reset(); G.mode = 'net'; G.myId = m.id; G.team = m.team; G.board = m.board || []; G.lastRs = -1;
+  if (m.account) saveAccount(null, m.account);
+  $('netStatus').textContent = '';
+  $('chatMsgs').innerHTML = '';
+  enterGame();
+  addChat('', 'Ты в комнате #' + m.room + ' · карта «' + MAP.name + '» · команда: ' + TEAM_NAME[m.team], '', false, true);
+}
+async function startNet(mode = 'casual') {
+  if (mode === 'ranked' && G.ws && G.ws.readyState === 1 && G.queueMode) {
+    wsSend({ type: 'cancel_queue' });
+    return;
+  }
+  if (G.ws && G.ws.readyState === 1) return;
+  if (!ACC.token) { showAuth('server'); return; }
   const button = $('btnNet');
-  const controls = [button, $('menuServer'), $('btnSolo'), $('btnLogout')];
+  const rankedButton = $('btnRanked');
+  const controls = [button, rankedButton, $('menuServer'), $('btnSolo'), $('btnLogout')];
   const disable = (disabled) => controls.forEach((element) => { element.disabled = disabled; });
   disable(true);
   $('netStatus').textContent = 'Подключение к серверу…';
@@ -2017,25 +2099,43 @@ async function startNet() {
     failure = 'Сервер не подтвердил вход в матч. Попробуй снова.';
     ws.close();
   }, 10000);
-  ws.onopen = () => ws.send(JSON.stringify({ type: 'join', token, team: G.prefTeam, map: G.prefMap }));
+  G.queueMode = mode === 'ranked';
+  if (rankedButton) rankedButton.textContent = G.queueMode ? 'Отменить поиск' : 'Рейтинговый матч';
+  ws.onopen = () => ws.send(JSON.stringify({ type: 'join', token, team: G.prefTeam, map: G.prefMap, mode }));
   ws.onmessage = (ev) => {
     let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
-    if (m.type === 'welcome') {
-      welcomed = true; clearTimeout(failT);
-      buildMap(m.map || 'sand');
-      lobby.reset(); G.mode = 'net'; G.myId = m.id; G.team = m.team; G.board = m.board || []; G.lastRs = -1;
-      if (m.account) saveAccount(null, m.account);
-      $('netStatus').textContent = '';
+    if (m.type === 'queue' && m.state === 'searching') {
+      clearTimeout(failT);
+      G.queueMode = true;
       disable(false);
-      $('chatMsgs').innerHTML = '';
-      enterGame();
-      addChat('', 'Ты в комнате #' + m.room + ' · карта «' + MAP.name + '» · команда: ' + TEAM_NAME[m.team], '', false, true);
+      button.disabled = true;
+      $('btnSolo').disabled = true;
+      $('menuServer').disabled = true;
+      $('btnLogout').disabled = true;
+      if (rankedButton) rankedButton.textContent = 'Отменить поиск';
+      $('netStatus').textContent = 'Поиск рейтингового матча · ' + m.players + ' / ' + m.required + ' игроков';
+    } else if (m.type === 'queue' && (m.state === 'cancelled' || m.state === 'error')) {
+      G.queueMode = false;
+      if (rankedButton) rankedButton.textContent = 'Рейтинговый матч';
+      $('netStatus').textContent = m.state === 'cancelled' ? 'Поиск отменён.' : (m.error || 'Не удалось найти матч.');
+      disable(false);
+      if (G.ws === ws) { G.ws = null; ws.close(); }
+    } else if (m.type === 'welcome') {
+      G.queueMode = false;
+      if (rankedButton) rankedButton.textContent = 'Рейтинговый матч';
+      welcomed = true; clearTimeout(failT);
+      disable(false);
+      acceptMatch(m);
     } else if (m.type === 's') {
       applySnapshot(m, m.me);
     } else if (m.type === 'ev') handleEvents(m.l);
     else if (m.type === 'board') G.board = m.l;
     else if (m.type === 'chat') { if (m.sys) addChat('', m.text, '', false, true); else addChat(m.from, m.text, TEAM_COLOR[m.team], m.owner); }
     else if (m.type === 'pong') G.rtt = Math.round(performance.now() - m.t);
+    else if (m.type === 'reload') {
+      const w = WEAPONS[m.w];
+      if (w && m.w === curWeapon()) { L.reloadT = Number(m.duration) || w.reload; L.aim = false; sfx.reload('release', w); }
+    }
     else if (m.type === 'buyerr') toast(m.msg);
     else if (m.type === 'auth_error') { failure = m.error; logout(); $('authErr').textContent = m.error; ws.close(); }
     else if (m.type === 'kicked') { toast(m.reason); leaveGame(); }
@@ -2045,6 +2145,8 @@ async function startNet() {
     disable(false);
     if (G.ws !== ws) return;
     G.ws = null;
+    G.queueMode = false;
+    if (rankedButton) rankedButton.textContent = 'Рейтинговый матч';
     if (G.mode === 'net' && G.running) { toast('Соединение с сервером потеряно'); leaveGame(); }
     else if (!welcomed) $('netStatus').textContent = failure;
   };
@@ -2091,7 +2193,7 @@ function leaveGame() {
 }
 
 /* ======================= Главное меню ======================= */
-const showcase = { group: null, body: null, idx: 0, t: 0 };
+const showcase = { group: null, body: null, yaw: 0, idx: 0, t: 0 };
 const SHOW_LIST = [['ct', 0], ['t', 0], ['ct', 1], ['t', 1], ['ct', 2], ['t', 2]];
 function scRot(x, z) { const a = MAP.showcase.a; return [x * Math.cos(a) + z * Math.sin(a), -x * Math.sin(a) + z * Math.cos(a)]; }
 function buildShowcase() {
@@ -2121,7 +2223,7 @@ function menuCamera(dt) {
   camera.lookAt(sx + l[0], 1.18, sz + l[1]);
   if (showcase.body) {
     showcase.group.position.set(sx, 0, sz);
-    showcase.group.rotation.y = -Math.PI / 2 + 0.72 + S0.a + Math.sin(showcase.t * 0.35) * 0.16;
+    showcase.group.rotation.y = showcase.yaw - Math.PI / 2 + 0.72 + S0.a + Math.sin(showcase.t * 0.35) * 0.16;
     showcase.body.update(dt);
   }
 }
@@ -2129,7 +2231,8 @@ function menuCamera(dt) {
 const collection = (() => {
   const skins = [
     ['ember','Янтарь',0], ['ice','Лёд',0], ['graphite','Графит',0],
-    ['orchid','Неон',200], ['toxic','Кислота',350], ['sunset','Закат',500]
+    ['orchid','Неон',200], ['toxic','Кислота',350], ['sunset','Закат',500],
+    ['tide','Прилив',150], ['ruby','Разлом',400], ['solar','Зенит',600]
   ];
   const data = Object.assign({credits:250, owned:[], training:null}, JSON.parse(localStorage.getItem('bp_collection') || '{}'));
   const save = () => localStorage.setItem('bp_collection',JSON.stringify(data));
@@ -2138,38 +2241,22 @@ const collection = (() => {
       .map(([id,name]) => '<option value="'+id+'">'+name+'</option>').join('');
     $('setFinish').value = SET.finish;
   }
-  function market() {
-    const cards = skins.map(([id,name,price]) => {
-      const owned = !price || data.owned.includes(id);
-      const selected = SET.finish === id;
-      const label = selected ? 'Выбрано' : owned ? 'Надеть' : 'Купить · '+price;
-      const sale = owned && price ? '<button data-sell="'+id+'">Продать · '+Math.floor(price*.7)+'</button>' : '';
-      return '<div class="skinCard"><canvas width="270" height="70" data-pattern="'+id+'"></canvas><b>'+name+'</b>'+
-        '<button data-id="'+id+'" '+(selected || (!owned && price>data.credits) ? 'disabled':'')+'>'+label+'</button>'+sale+'</div>';
-    }).join('');
-    info('РЫНОК   /   '+data.credits+' КР', '<div>Личная коллекция на этом устройстве · +50 за победу в раунде, +20 за поражение</div><div class="skinGrid">'+cards+'</div>');
-    const body = $('infoBody');
-    body.querySelectorAll('canvas').forEach(c=>c.getContext('2d').drawImage(equipment.pattern(c.dataset.pattern).image,0,85,1024,260,0,0,270,70));
-    body.querySelectorAll('button').forEach(button=>button.onclick=()=>{
-      const id = button.dataset.sell || button.dataset.id;
-      const price = skins.find(s=>s[0]===id)[2];
-      if (button.dataset.sell) {
-        if (!data.owned.includes(id)) return;
-        if (!button.dataset.confirm) {
-          button.dataset.confirm='1'; button.textContent='Подтвердить продажу';return;
-        }
-        data.owned.splice(data.owned.indexOf(id),1);
-        data.credits+=Math.floor(price*.7);
-        if(SET.finish===id) SET.finish='ember';
-      } else {
-        if(price && !data.owned.includes(id)){
-          if(price>data.credits)return;
-          data.credits-=price; data.owned.push(id);
-        }
-        SET.finish=id;
-      }
-      save(); saveSettings(); options(); buildShowcase(); sfx.buy(); market();
-    });
+  const owns = id => skins.some(([key,,price]) => key === id && (!price || data.owned.includes(id)));
+  function trade(id, action) {
+    const item = skins.find(([key])=>key===id);
+    if (!item) return;
+    const price = item[2];
+    if (action === 'sell' && price && owns(id)) {
+      data.owned = data.owned.filter(key=>key!==id);
+      data.credits += Math.floor(price * .7);
+      if (SET.finish === id) SET.finish = 'ember';
+    } else if (action === 'buy' && !owns(id) && price <= data.credits) {
+      data.credits -= price;
+      data.owned.push(id);
+      SET.finish = id;
+    } else if (action === 'equip' && owns(id)) SET.finish = id;
+    else return;
+    save(); saveSettings(); options(); buildShowcase(); sfx.buy();
   }
   function reward(win) {
     if (G.mode === 'solo' && (G.match.infinite || G.match.headsOnly)) return 0;
@@ -2185,18 +2272,18 @@ const collection = (() => {
   }
   function rows(list) {
     return list.map((p,i)=>'<div class="rankRow" '+(p.me?'style="color:#ffb044"':'')+'><b>'+(i+1)+'</b><span>'+
-      (p.bot?'BOT · ':'')+esc(p.nick)+'</span><span>'+p.kills+' / '+p.deaths+'</span><b>'+p.score+' очк.</b></div>').join('');
+      (p.bot?'BOT · ':'')+esc(p.nick)+'</span><span>'+p.kills+' / '+p.deaths+'</span><b>'+(p.rating??p.score)+' ELO</b></div>').join('');
   }
   async function ranking(){
     const local = data.training ? rows(data.training) : 'Заверши раунд с ботами, чтобы увидеть места игроков.';
-    info('РЕЙТИНГ', '<b>СЕРВЕР · ТОП 20</b><div id="netRanks">Загрузка…</div><br><b>ПОСЛЕДНЯЯ ТРЕНИРОВКА</b><div>Убийства / смерти · +10 за убийство, −3 за смерть</div>'+local);
+    info('РЕЙТИНГ', '<b>СЕРВЕР · ТОП 20</b><div id="netRanks">Загрузка…</div><br><b>ПОСЛЕДНЯЯ ТРЕНИРОВКА</b><div>Тренировочная статистика не влияет на соревновательный рейтинг.</div>'+local);
     const target=$('netRanks');
     try {
       const r=await api('/api/top');
-      target.innerHTML=r.top.length ? '<div>+100 за победу в матче, +5 за раунд с победой, +10 за убийство</div>'+rows(r.top.slice(0,20).map(p=>({...p,me:p.nick===ACC.nick,score:p.score??(p.wins*100+p.kills*10)}))) : 'На сервере пока нет игроков.';
+      target.innerHTML=r.top.length ? '<div>ELO · старт 1000 · учитываются только рейтинговые матчи 5×5</div>'+rows(r.top.slice(0,20).map(p=>({...p,me:p.nick===ACC.nick,score:p.rating??p.score??1000}))) : 'На сервере пока нет игроков.';
     } catch { target.textContent='Сервер недоступен. Таблица тренировок работает без сети.'; }
   }
-  return {options,market,reward,ranking};
+  return {options,skins,owns,trade,get credits(){return data.credits;},reward,ranking};
 })();
 
 function levelOf(st) {
@@ -2211,7 +2298,7 @@ function updateMenuHeader() {
   $('lvlNum').textContent = lv.lvl;
   $('xpBar').style.width = Math.round(lv.frac * 100) + '%';
   const kd = st.deaths ? (st.kills / st.deaths).toFixed(2) : (st.kills || 0).toFixed(2);
-  $('accStats').textContent = 'K/D ' + kd + '  ·  Побед ' + (st.wins || 0) + '  ·  Матчей ' + (st.matches || 0);
+  $('accStats').textContent = (ACC.local ? 'На устройстве · ' : '') + 'ELO ' + (st.rating || 1000) + '  ·  K/D ' + kd + '  ·  Побед ' + (st.wins || 0) + '  ·  Матчей ' + (st.matches || 0);
 }
 function showMenu() {
   if (UPD.ready) readyUpdate(UPD.ready);
@@ -2219,6 +2306,7 @@ function showMenu() {
   $('menu').classList.remove('hidden');
   if (showcase.group) showcase.group.visible = true; else buildShowcase();
   applyAccount();
+  hub.open("play");
 }
 function info(title, html) {
   $('infoTitle').textContent = title;
@@ -2257,26 +2345,24 @@ function setupMenu() {
   SIM.MAP_IDS.forEach((id) => {
     const b = document.createElement('button');
     b.dataset.map = id;
-    const {w,d,walls} = SIM.MAPS[id];
-    const plan = document.createElementNS('http://www.w3.org/2000/svg','svg');
-    plan.setAttribute('viewBox',[-w-1,-d-1,2*w+2,2*d+2].join(' '));
-    plan.setAttribute('aria-hidden','true');
-    plan.innerHTML = walls.map(([x,x1,z,z1]) =>
-      '<rect fill="currentColor" x="'+x+'" y="'+z+'" width="'+(x1-x)+'" height="'+(z1-z)+'"/>').join('');
-    b.innerHTML = '<b>' + SIM.MAPS[id].name + '</b><small>' + SIM.MAPS[id].desc + '</small>';
+    b.innerHTML = '<img alt="" src="assets/fps/'+id+'-view.jpg"><b>'+SIM.MAPS[id].name+'</b>';
+    b.title = SIM.MAPS[id].desc;
     b.onclick = () => { sfx.click(); selectMap(id); };
-    b.prepend(plan);
+
     mp.appendChild(b);
   });
+  hub.init();
   selectMap(G.prefMap, true);
-  $('btnNet').onclick = () => { sfx.click(); audio(); startNet(); };
+
+  $('btnNet').onclick = () => { sfx.click(); audio(); startNet('casual'); };
+  $('btnRanked').onclick = () => { sfx.click(); audio(); startNet('ranked'); };
   $('btnSolo').onclick = () => { sfx.click(); audio(); startSolo(); };
-  $('opNext').onclick = () => { sfx.click(); showcase.idx++; buildShowcase(); };
+
   $('btnHelp').onclick = () => { sfx.click(); info('КАК ИГРАТЬ', HELP); };
   $('infoClose').onclick = () => { sfx.click(); $('infoOv').classList.add('hidden'); };
   collection.options();
   $('btnTop').onclick = () => { sfx.click(); collection.ranking(); };
-  $('btnMarket').onclick = () => { sfx.click(); collection.market(); };
+
   const openSettings = () => {
     $('setSight').value = SET.sight;
     $('setRadar').checked = SET.rotateRadar;
@@ -2294,7 +2380,7 @@ function setupMenu() {
     SET.finish = $('setFinish').value;
     saveSettings();
     if (G.running) buildViewmodel();
-    else buildShowcase();
+    else { buildShowcase(); hub.sync(); }
   };
   $('setHQ').onchange = () => { SET.hq = $('setHQ').checked; saveSettings(); applyQuality(); };
   $('setLeftFire').onchange = () => { SET.leftFire = $('setLeftFire').checked; saveSettings(); if (G.running) $('fireBtnL').classList.toggle('hidden', !SET.leftFire || !isTouch); };
@@ -2317,6 +2403,7 @@ function frame() {
   const dt = Math.min(0.1, (t - lastT) / 1000);
   lastT = t;
   if (!$('auth').classList.contains('hidden')) return;
+  if (!G.running && hub.active()) { hub.frame(dt); return; }
   if (G.running) {
     if (!(G.mode === 'solo' && G.paused)) updateLocal(dt);
     if (G.mode === 'solo' && !G.paused) soloStep(dt);
@@ -2354,6 +2441,7 @@ async function boot() {
   setupMenu();
   setupChat();
   setupAuth();
+  directRooms.init();
   setupAutoUpdate();
   $('loader').classList.add('hidden');
   frame();

@@ -347,6 +347,8 @@
       this.lossStreak = { t: 0, ct: 0 };
       this.bomb = { s: 'none', x: 0, z: 0, c: 0, site: null, t: 0, prog: 0, by: 0 };
       this.nextId = opts.firstId || 1000;
+      this.noBots = !!opts.noBots;
+      this.serverShots = !!opts.serverShots;
       this.botSkill = opts.botSkill || [0.55, 0.85];
       this.time = 0;
       this.usedNames = new Set();
@@ -362,7 +364,7 @@
       const p = {
         id, name, team, bot: !!bot, owner: false, x: 0, y: 0, z: 0, vy: 0, yaw: 0, pitch: 0, crouch: false, use: false,
         hp: 100, armor: 0, helmet: false, kit: false, alive: false, money: RULES.startMoney,
-        inv: { 1: null, 2: defaultPistol(team), 3: 'knife' }, slot: 2, kills: 0, deaths: 0, rs: 0, lastShot: 0, ping: 0,
+        inv: { 1: null, 2: defaultPistol(team), 3: 'knife' }, ammo: {}, reloadUntil: 0, reloadWeapon: '', slot: 2, kills: 0, deaths: 0, rs: 0, lastShot: 0, ping: 0,
         assists: 0, heads: 0, stars: 0, damageDone: 0, rounds: 0, roundDamage: 0, roundKills: 0, hits: new Map(), moved: 0, lastHurt: -9, hurtBy: 0
       };
       if (bot) {
@@ -401,6 +403,7 @@
       this.emit({ e: 'left', id, n: p.name });
     }
     fillBots() {
+      if (this.noBots) return;
       for (const team of ['t', 'ct']) {
         let list = this.list(team);
         while (list.length > RULES.teamSize && list.some((p) => p.bot)) { this.removePlayer(list.find((p) => p.bot).id); list = this.list(team); }
@@ -411,10 +414,14 @@
 
     spawn(p, idx) {
       const sp = MAP.spawn[p.team][idx % 5];
-      p.x = sp[0] + rand(-0.4, 0.4); p.z = sp[1] + rand(-0.4, 0.4); p.y = 0; p.vy = 0;
+      p.x = sp[0] + rand(-0.4, 0.4); p.z = sp[1] + rand(-0.4, 0.4); p.y = 0; p.vy = 0; p.ground = true; p.aim = false; p.moved = 0;
       p.yaw = MAP.spawnYaw[p.team]; p.pitch = 0;
       p.hp = 100; p.alive = true; p.crouch = false; p.use = false; p.rs++;
       if (!p.inv[2]) p.inv[2] = defaultPistol(p.team);
+      for (const sl of [1,2]) {
+        const wid = p.inv[sl], weapon = wid && WEAPONS[wid];
+        if (weapon && !p.ammo[wid]) p.ammo[wid] = { mag: weapon.mag, res: weapon.reserve };
+      }
       p.slot = p.inv[1] ? 1 : 2;
       if (p.ai) Object.assign(p.ai, { path: [], goal: null, target: 0, mag: WEAPONS[p.inv[p.slot]].mag || 0, reload: 0, hold: 0, post: null, buy: false });
     }
@@ -427,6 +434,7 @@
         p.assists = p.heads = p.stars = p.rounds = p.damageDone = 0;
         p.money = RULES.startMoney; p.kills = 0; p.deaths = 0; p.armor = 0; p.helmet = false; p.kit = false;
         p.inv = { 1: null, 2: defaultPistol(p.team), 3: 'knife' };
+        p.ammo = {}; p.reloadUntil = 0; p.reloadWeapon = '';
       }
       this.emit({ e: 'matchstart' });
       this.startRound();
@@ -442,7 +450,7 @@
       this.bomb = { s: 'none', x: 0, z: 0, c: 0, site: null, t: 0, prog: 0, by: 0 };
       for (const team of ['t', 'ct']) {
         this.list(team).forEach((p, i) => {
-          if (!p.alive) { p.inv = { 1: null, 2: defaultPistol(team), 3: 'knife' }; p.armor = 0; p.helmet = false; p.kit = false; }
+          if (!p.alive) { p.inv = { 1: null, 2: defaultPistol(team), 3: 'knife' }; p.ammo = {}; p.reloadUntil = 0; p.reloadWeapon = ''; p.armor = 0; p.helmet = false; p.kit = false; }
           this.spawn(p, i);
         });
       }
@@ -488,9 +496,22 @@
     }
     checkElim() {
       if (this.phase !== 'live' && this.phase !== 'planted') return;
+      const teamT = this.list('t'), teamCT = this.list('ct');
+      if (!teamCT.length && teamT.length) { this.endRound('t', 'elim'); return; }
+      if (!teamT.length && teamCT.length) { this.endRound('ct', 'elim'); return; }
       const at = this.alive('t').length, act = this.alive('ct').length;
-      if (act === 0 && this.list('ct').length) { this.endRound('t', 'elim'); return; }
-      if (at === 0 && this.list('t').length && this.phase === 'live') this.endRound('ct', 'elim');
+      if (act === 0 && teamCT.length) { this.endRound('t', 'elim'); return; }
+      if (at === 0 && teamT.length && this.phase === 'live') this.endRound('ct', 'elim');
+    }
+
+    forfeit(winningTeam) {
+      if (this.phase === 'wait' || this.phase === 'over') return false;
+      if (winningTeam !== 't' && winningTeam !== 'ct') return false;
+      this.score[winningTeam] = RULES.winRounds;
+      this.phase = 'over';
+      this.timer = RULES.over;
+      this.emit({ e: 'match', win: winningTeam, sc: [this.score.t, this.score.ct], forfeit: true });
+      return true;
     }
 
     /* ---------- заряд ---------- */
@@ -577,7 +598,7 @@
       if (this.bomb.s === 'carried' && this.bomb.c === v.id) this.dropBomb(v);
       if (this.bomb.by === v.id) { this.bomb.by = 0; this.bomb.prog = 0; }
       // теряем основное оружие при смерти
-      v.inv = { 1: null, 2: null, 3: 'knife' }; v.armor = 0; v.helmet = false; v.kit = false;
+      v.inv = { 1: null, 2: null, 3: 'knife' }; v.ammo = {}; v.reloadUntil = 0; v.reloadWeapon = ''; v.armor = 0; v.helmet = false; v.kit = false;
       if (by && by !== v && by.team !== v.team) {
         by.kills++;
         by.roundKills++;
@@ -597,14 +618,38 @@
     setInput(id, s) {
       this.u();
       const p = this.players.get(id);
-      if (!p || p.bot) return;
+      if (!p || p.bot || !s) return;
+      const now = Date.now();
+      const elapsed = clamp((now - (p.lastInputAt || now - 67)) / 1000, 0.025, 0.2);
+      p.lastInputAt = now;
       if (p.alive && this.phase !== 'freeze') {
-        const nx = clamp(+s.x || 0, -MAP.w, MAP.w), nz = clamp(+s.z || 0, -MAP.d, MAP.d);
-        p.moved = Math.hypot(nx - p.x, nz - p.z) / Math.max(0.03, (s.dt || 0.05));
-        p.x = nx; p.z = nz; p.y = clamp(+s.y || 0, 0, 6);
-        p.ground = !!s.g;
+        const tx = clamp(Number.isFinite(+s.x) ? +s.x : p.x, -MAP.w + RULES.radius, MAP.w - RULES.radius);
+        const tz = clamp(Number.isFinite(+s.z) ? +s.z : p.z, -MAP.d + RULES.radius, MAP.d - RULES.radius);
+        let dx = tx - p.x, dz = tz - p.z;
+        const distance = Math.hypot(dx, dz);
+        const maxStep = RULES.walk * 1.2 * elapsed + 0.035;
+        if (distance > maxStep) { dx *= maxStep / distance; dz *= maxStep / distance; }
+        const oldX = p.x, oldZ = p.z;
+        const nx = p.x + dx, nz = p.z + dz;
+        if (!blockedAt(nx, p.z, RULES.radius, p.y)) p.x = nx;
+        if (!blockedAt(p.x, nz, RULES.radius, p.y)) p.z = nz;
+        const floor = groundAt(p.x, p.z, RULES.radius - 0.05, p.y);
+        const requestedY = Number.isFinite(+s.y) ? +s.y : p.y;
+        // The client may request a jump, but vertical motion is simulated here.
+        if (p.ground && requestedY > floor + 0.08) p.vy = RULES.jump;
+        p.vy = (p.vy || 0) - RULES.gravity * elapsed;
+        const nextY = p.y + p.vy * elapsed;
+        if (nextY <= floor) { p.y = floor; p.vy = 0; p.ground = true; }
+        else { p.y = Math.min(2.8, nextY); p.ground = false; }
+        p.moved = Math.hypot(p.x - oldX, p.z - oldZ) / elapsed;
       } else p.moved = 0;
-      p.yaw = +s.ya || 0; p.pitch = clamp(+s.pi || 0, -1.5, 1.5);
+      if (Number.isFinite(+s.ya)) {
+        const delta = angDiff(p.yaw, +s.ya);
+        const maxTurn = 14 * elapsed + 0.08;
+        p.yaw += clamp(delta, -maxTurn, maxTurn);
+      }
+      if (Number.isFinite(+s.pi)) p.pitch = clamp(p.pitch + clamp(+s.pi - p.pitch, -10 * elapsed - 0.08, 10 * elapsed + 0.08), -1.5, 1.5);
+      p.aim = !!s.a;
       p.crouch = !!s.c; p.use = !!s.u;
       if (s.sl === 1 || s.sl === 2 || s.sl === 3) { if (p.inv[s.sl]) p.slot = s.sl; }
     }
@@ -612,29 +657,115 @@
     shot(id, s) {
       this.u();
       const p = this.players.get(id);
-      if (!p || !p.alive || !this.canFight()) return;
+      if (!p || !p.alive || !this.canFight() || !s) return;
       if (s.w) { for (const sl of [1, 2, 3]) if (p.inv[sl] === s.w) p.slot = sl; }
       const wid = p.inv[p.slot];
       const w = WEAPONS[wid];
       if (!w || (s.w && s.w !== wid)) return;
       if (this.time - p.lastShot < w.rate * 0.7) return;
+      if (!w.melee) {
+        const ammo = p.ammo[wid];
+        if (!ammo || ammo.mag <= 0 || this.time < p.reloadUntil) return;
+      }
       p.lastShot = this.time;
-      const ey = eyeY(p);
-      if (!w.melee) this.emit({ e: 'shot', id: p.id, w: wid, x: r2(p.x), y: r2(ey - 0.15), z: r2(p.z), tx: r2(+s.tx || p.x), ty: r2(+s.ty || ey), tz: r2(+s.tz || p.z) });
-      else this.emit({ e: 'slash', id: p.id });
-      const hits = Array.isArray(s.hits) ? s.hits.slice(0, 4) : [];
-      for (const h of hits) {
-        const v = this.players.get(h.id);
-        if (!v || !v.alive || v.team === p.team) continue;
-        const d = Math.hypot(v.x - p.x, v.z - p.z);
-        if (d > (w.melee ? 3.2 : w.range + 6)) continue;
-        const ok = w.melee || lineOfSight(p.x, ey, p.z, v.x, eyeY(v), v.z) || lineOfSight(p.x, ey, p.z, v.x, v.y + 1.0, v.z) || lineOfSight(p.x, ey, p.z, v.x, v.y + 0.4, v.z);
-        if (!ok) continue;
-        const n = clamp(h.n | 0 || 1, 1, w.pellets || 1);
-        let dmg = w.dmg * n * (h.head ? w.head : 1);
-        if (w.pellets) dmg *= clamp(1 - d / (w.range * 1.4), 0.25, 1);
-        else if (!w.melee) dmg *= clamp(1 - Math.max(0, d - 20) / 400, 0.75, 1);
-        this.damage(v, p, dmg, !!h.head, wid);
+      const ox = p.x, oy = eyeY(p), oz = p.z;
+
+      if (w.melee) {
+        this.emit({ e: 'slash', id: p.id });
+        const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw);
+        let best = null, bestD = w.range;
+        for (const v of this.players.values()) {
+          if (!v.alive || v.team === p.team) continue;
+          const dx = v.x - p.x, dz = v.z - p.z, d = Math.hypot(dx, dz);
+          if (d > bestD) continue;
+          const facing = Math.atan2(-dx, -dz);
+          if (Math.abs(angDiff(p.yaw, facing)) > 0.7) continue;
+          if (!lineOfSight(ox, oy, oz, v.x, eyeY(v), v.z)) continue;
+          best = v; bestD = d;
+        }
+        if (best) this.damage(best, p, w.dmg, false, wid);
+        return;
+      }
+
+      const pelletCount = w.pellets || 1;
+      const moving = clamp((p.moved || 0) / RULES.walk, 0, 1);
+      let maxSpread = w.spread + w.moveSpread * moving + (p.ground ? 0 : 0.08) + 0.045;
+      if (w.scope && !p.aim) maxSpread += w.noScopeSpread || 0;
+      if (p.crouch) maxSpread *= 0.7;
+      maxSpread = Math.min(0.32, maxSpread + 0.02);
+      const rays = [];
+      if (this.serverShots) {
+        for (let i = 0; i < pelletCount; i++) {
+          const yaw = p.yaw + (Math.random() * 2 - 1) * maxSpread;
+          const pitch = p.pitch + (Math.random() * 2 - 1) * maxSpread;
+          rays.push({ x: -Math.sin(yaw) * Math.cos(pitch), y: Math.sin(pitch), z: -Math.cos(yaw) * Math.cos(pitch) });
+        }
+      } else if (Array.isArray(s.rays)) {
+        rays.push(...s.rays.slice(0, pelletCount));
+      }
+      if (rays.length !== pelletCount) return;
+      p.ammo[wid].mag--;
+      const hits = new Map();
+      let firstEnd = null;
+
+      for (const ray of rays) {
+        if (!ray || !Number.isFinite(+ray.x) || !Number.isFinite(+ray.y) || !Number.isFinite(+ray.z)) continue;
+        const length = Math.hypot(+ray.x, +ray.y, +ray.z);
+        if (length < 0.95 || length > 1.05) continue;
+        const dx = +ray.x / length, dy = +ray.y / length, dz = +ray.z / length;
+
+        const wallT = rayBoxes(ox, oy, oz, dx, dy, dz, w.range);
+        let best = null;
+        for (const v of this.players.values()) {
+          if (!v.alive || v.team === p.team) continue;
+          const hit = rayActor(v, ox, oy, oz, dx, dy, dz, Math.min(wallT, w.range));
+          if (hit && (!best || hit.t < best.t)) best = { t: hit.t, head: hit.head, player: v };
+        }
+        const distance = best ? best.t : wallT;
+        if (!firstEnd) firstEnd = { x: r2(ox + dx * distance), y: r2(oy + dy * distance), z: r2(oz + dz * distance) };
+        if (best) {
+          const current = hits.get(best.player.id) || { player: best.player, count: 0, head: false };
+          current.count++;
+          current.head = current.head || best.head;
+          hits.set(best.player.id, current);
+        }
+      }
+
+      const end = firstEnd || { x: r2(ox), y: r2(oy), z: r2(oz) };
+      this.emit({ e: 'shot', id: p.id, w: wid, x: r2(ox), y: r2(oy - 0.15), z: r2(oz), tx: end.x, ty: end.y, tz: end.z });
+      for (const hit of hits.values()) {
+        let dmg = w.dmg * hit.count * (hit.head ? w.head : 1);
+        if (w.pellets) {
+          const d = Math.hypot(hit.player.x - p.x, hit.player.z - p.z);
+          dmg *= clamp(1 - d / (w.range * 1.4), 0.25, 1);
+        } else {
+          const d = Math.hypot(hit.player.x - p.x, hit.player.z - p.z);
+          dmg *= clamp(1 - Math.max(0, d - 20) / 400, 0.75, 1);
+        }
+        this.damage(hit.player, p, dmg, hit.head, wid);
+      }
+    }
+    reload(id, wid) {
+      const p = this.players.get(id);
+      const w = WEAPONS[wid];
+      const ammo = p && p.ammo[wid];
+      if (!p || p.bot || !p.alive || !w || w.melee || !ammo || (p.inv[1] !== wid && p.inv[2] !== wid)) return 'Перезарядка недоступна';
+      if (this.time < p.reloadUntil || ammo.mag >= w.mag || ammo.res <= 0) return 'Перезарядка недоступна';
+      p.reloadUntil = this.time + w.reload;
+      p.reloadWeapon = wid;
+      return null;
+    }
+    finishReloads() {
+      for (const p of this.players.values()) {
+        if (p.bot || !p.reloadUntil || this.time < p.reloadUntil) continue;
+        const wid = p.reloadWeapon, w = WEAPONS[wid], ammo = p.ammo[wid];
+        if (w && ammo) {
+          const take = Math.min(w.mag - ammo.mag, ammo.res);
+          ammo.mag += take;
+          ammo.res -= take;
+        }
+        p.reloadUntil = 0;
+        p.reloadWeapon = '';
       }
     }
     canBuy(p) {
@@ -659,7 +790,7 @@
       if (item === 'helmet' && p.armor >= 100) price = 350;
       if (p.money < price) return 'Не хватает денег';
       p.money -= price;
-      if (w) { p.inv[w.slot] = w.id; p.slot = w.slot; if (p.ai) p.ai.mag = w.mag; }
+      if (w) { p.inv[w.slot] = w.id; p.slot = w.slot; p.ammo[w.id] = { mag: w.mag, res: w.reserve }; if (p.ai) p.ai.mag = w.mag; }
       else if (item === 'vest') p.armor = 100;
       else if (item === 'helmet') { p.armor = 100; p.helmet = true; }
       else if (item === 'kit') p.kit = true;
@@ -671,7 +802,11 @@
     tick(dt) {
       this.u();
       this.time += dt;
-      if (this.phase === 'wait') { if (this.players.size) this.startMatch(); return; }
+      this.finishReloads();
+      if (this.phase === 'wait') {
+        if (this.players.size && (!this.noBots || this.humansCount() >= RULES.teamSize * 2)) this.startMatch();
+        return;
+      }
       this.timer -= dt;
       if (this.phase === 'freeze') {
         if (this.timer <= 0) { this.phase = 'live'; this.timer = RULES.roundTime; this.elapsed = 0; this.emit({ e: 'live' }); }
@@ -684,7 +819,7 @@
       } else if (this.phase === 'post') {
         if (this.timer <= 0) this.startRound();
       } else if (this.phase === 'over') {
-        if (this.timer <= 0) this.startMatch();
+        if (this.timer <= 0 && !this.noBots) this.startMatch();
       }
       this.updateBomb(dt);
       for (const p of this.players.values()) if (p.bot && p.alive) this.botThink(p, dt);
@@ -893,7 +1028,9 @@
     meState(id) {
       const p = this.players.get(id);
       if (!p) return null;
-      return { id, team: p.team, hp: p.hp, ar: p.armor, hm: p.helmet, kit: p.kit, m: p.money, inv: [p.inv[1], p.inv[2]], sl: p.slot, al: p.alive, rs: p.rs, buy: this.canBuy(p), x: r2(p.x), z: r2(p.z), y: r2(p.y), ya: r2(p.yaw) };
+      const ammo = {};
+      for (const wid of [p.inv[1], p.inv[2]]) if (wid && p.ammo[wid]) ammo[wid] = { mag: p.ammo[wid].mag, res: p.ammo[wid].res };
+      return { id, team: p.team, hp: p.hp, ar: p.armor, hm: p.helmet, kit: p.kit, m: p.money, inv: [p.inv[1], p.inv[2]], ammo, reload: Math.max(0, p.reloadUntil - this.time), reloadWeapon: p.reloadWeapon, sl: p.slot, al: p.alive, rs: p.rs, buy: this.canBuy(p), x: r2(p.x), z: r2(p.z), y: r2(p.y), ya: r2(p.yaw) };
     }
     board() {
       return this.list().map((p) => ({ id: p.id, n: p.name, t: p.team, k: p.kills, assists:p.assists, stars:p.stars, adr:Math.round(p.damageDone/Math.max(1,p.rounds)), hs:Math.round(100*p.heads/Math.max(1,p.kills)), d: p.deaths, m: p.money, b: p.bot ? 1 : 0, o: p.owner ? 1 : 0, pg: p.ping, a: p.alive ? 1 : 0 }));

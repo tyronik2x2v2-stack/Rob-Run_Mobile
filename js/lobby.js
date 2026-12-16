@@ -169,6 +169,7 @@ const lobby = (() => {
     state.textContent='Проверяем доступность…';
     try {
       await serverReady;
+      if (!apiBase()) throw Error();
       const res=await fetch(apiBase()+'/api/sms',{signal:AbortSignal.timeout(4500)});
       const {number}=await res.json();
       if (!/^\+[1-9]\d{7,14}$/.test(number)) throw Error();

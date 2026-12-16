@@ -80,19 +80,20 @@ const store = {
     fs.renameSync(tmp, this.file);
   },
   top(n) {
-    const score = (a) => normStats(a).wins * 100 + a.stats.kills * 10 + a.stats.roundWins * 5;
+    const score = (a) => normStats(a).rating;
     return [...this.mem.values()]
-      .sort((a, b) => score(b) - score(a))
+      .sort((a, b) => score(b) - score(a) || b.stats.wins - a.stats.wins || b.stats.kills - a.stats.kills)
       .slice(0, n)
-      .map((a) => ({ nick: a.nick, score: score(a), kills: a.stats.kills, deaths: a.stats.deaths, wins: a.stats.wins, matches: a.stats.matches, owner: a.key === OWNER_NICK }));
+      .map((a) => ({ nick: a.nick, score: score(a), rating: score(a), rankedMatches: a.stats.rankedMatches, rankedWins: a.stats.rankedWins, kills: a.stats.kills, deaths: a.stats.deaths, wins: a.stats.wins, matches: a.stats.matches, owner: a.key === OWNER_NICK }));
   }
 };
 
 // статистика шутера (старые аккаунты получают недостающие поля)
-const STAT_KEYS = ['kills', 'deaths', 'heads', 'wins', 'matches', 'rounds', 'roundWins', 'plants', 'defuses'];
+const STAT_KEYS = ['kills', 'deaths', 'heads', 'wins', 'matches', 'rounds', 'roundWins', 'plants', 'defuses', 'rating', 'rankedMatches', 'rankedWins'];
 function normStats(acc) {
   acc.stats = acc.stats || {};
   STAT_KEYS.forEach((k) => { if (typeof acc.stats[k] !== 'number') acc.stats[k] = 0; });
+  if (acc.stats.rating === 0 && !acc.stats.rankedMatches) acc.stats.rating = 1000;
   return acc.stats;
 }
 
@@ -255,7 +256,9 @@ const server = http.createServer((req, res) => {
 const SIM = require('./js/sim.js');
 const TICK = 0.05;                 // 20 раз в секунду
 const ROOM_HUMANS = 10;
-const players = new Map();         // ws -> player
+const players = new Map();         // ws -> active player
+const waiting = new Map();         // ws -> queued player
+const queues = new Map();          // map id -> waiting sockets
 const rooms = new Map();           // id -> room
 let nextId = 1, nextRoom = 1;
 
@@ -264,17 +267,100 @@ function roomCast(room, obj) {
   const data = JSON.stringify(obj);
   room.sockets.forEach((ws) => { if (ws.readyState === 1) ws.send(data); });
 }
-function newRoom(map) {
+function newRoom(map, ranked = false) {
   map = SIM.MAPS[map] ? map : 'sand';
-  const room = { id: nextRoom++, map, sockets: new Set(), match: new SIM.Match({ firstId: 100000, map }), boardT: 0 };
+  const room = { id: nextRoom++, map, ranked, sockets: new Set(), match: new SIM.Match({ firstId: 100000, map, noBots: ranked, serverShots: true }), boardT: 0 };
   rooms.set(room.id, room);
   return room;
 }
 function findRoom(map) {
   map = SIM.MAPS[map] ? map : 'sand';
   let best = null;
-  for (const r of rooms.values()) if (r.map === map && r.sockets.size < ROOM_HUMANS && (!best || r.sockets.size > best.sockets.size)) best = r;
+  for (const r of rooms.values()) if (!r.ranked && r.match.phase !== 'over' && r.map === map && r.sockets.size < ROOM_HUMANS && (!best || r.sockets.size > best.sockets.size)) best = r;
   return best || newRoom(map);
+}
+
+function queueStatus(map) {
+  const list = queues.get(map) || [];
+  const packet = JSON.stringify({ type: 'queue', state: 'searching', map, players: list.length, required: ROOM_HUMANS });
+  for (const ws of list) if (ws.readyState === 1) ws.send(packet);
+}
+function removeFromQueue(ws) {
+  const entry = waiting.get(ws);
+  if (!entry) return false;
+  waiting.delete(ws);
+  const list = queues.get(entry.map) || [];
+  const next = list.filter((item) => item !== ws);
+  if (next.length) queues.set(entry.map, next); else queues.delete(entry.map);
+  queueStatus(entry.map);
+  return true;
+}
+function startRankedMatch(map) {
+  const list = queues.get(map) || [];
+  if (list.length < ROOM_HUMANS) return;
+  const selected = list.splice(0, ROOM_HUMANS);
+  if (list.length) queues.set(map, list); else queues.delete(map);
+  const room = newRoom(map, true);
+  const members = [];
+  const rankedEntries = selected
+    .map((ws) => ({ ws, entry: waiting.get(ws) }))
+    .filter((item) => {
+      const valid = item.entry && item.ws.readyState === 1;
+      if (!valid) waiting.delete(item.ws);
+      return valid;
+    })
+    .sort((a, b) => normStats(b.entry.acc).rating - normStats(a.entry.acc).rating);
+  const snakeTeams = ['t', 'ct', 'ct', 't', 't', 'ct', 'ct', 't', 't', 'ct'];
+  for (const [index, item] of rankedEntries.entries()) {
+    const { ws, entry } = item;
+    const id = nextId++;
+    const preferredTeam = snakeTeams[index];
+    const p = room.match.addHuman(id, entry.acc.nick, preferredTeam, entry.acc.key === OWNER_NICK);
+    if (!p) { waiting.delete(ws); send(ws, { type: 'queue', state: 'error', error: 'Не удалось распределить команду. Попробуй снова.' }); continue; }
+    p.key = entry.acc.key;
+    const me = { id, key: entry.acc.key, name: entry.acc.nick, room, lastChat: 0 };
+    players.set(ws, me);
+    waiting.delete(ws);
+    room.sockets.add(ws);
+    members.push({ ws, me, p, entry });
+  }
+  if (members.length !== ROOM_HUMANS) {
+    for (const member of members) {
+      players.delete(member.ws);
+      room.sockets.delete(member.ws);
+      send(member.ws, { type: 'queue', state: 'error', error: 'Поиск матча прерван. Попробуй снова.' });
+    }
+    rooms.delete(room.id);
+    queueStatus(map);
+    return;
+  }
+  room.match.startMatch();
+  for (const member of members) {
+    send(member.ws, {
+      type: 'welcome', id: member.me.id, room: room.id, map: room.map,
+      team: member.p.team, ranked: true, account: publicAccount(member.entry.acc),
+      board: room.match.board()
+    });
+  }
+  roomCast(room, { type: 'chat', sys: true, text: 'Рейтинговый матч найден. 10 игроков · без ботов.' });
+  queueStatus(map);
+  console.log(`🏆 рейтинговый матч #${room.id} «${map}»: 10 игроков`);
+  if ((queues.get(map) || []).length >= ROOM_HUMANS) startRankedMatch(map);
+}
+function joinRankedQueue(ws, acc, map) {
+  map = SIM.MAPS[map] ? map : 'sand';
+  if (waiting.has(ws) || players.has(ws)) return;
+  const list = queues.get(map) || [];
+  if (list.some((other) => waiting.get(other)?.acc.key === acc.key)) {
+    send(ws, { type: 'queue', state: 'error', error: 'Этот аккаунт уже ищет матч.' });
+    return;
+  }
+  const entry = { acc, map, joinedAt: Date.now() };
+  waiting.set(ws, entry);
+  list.push(ws);
+  queues.set(map, list);
+  queueStatus(map);
+  startRankedMatch(map);
 }
 function bumpStats(key, fn) {
   const acc = store.get(key);
@@ -294,6 +380,19 @@ function handleEvents(room, evs) {
       for (const p of m.players.values()) if (p.key) bumpStats(p.key, (st) => { st.rounds++; if (p.team === e.win) st.roundWins++; });
     } else if (e.e === 'match') {
       for (const p of m.players.values()) if (p.key) bumpStats(p.key, (st) => { st.matches++; if (p.team === e.win) st.wins++; });
+      if (room.ranked) {
+        const humans = [...m.players.values()].filter((p) => p.key && !p.bot);
+        const t = humans.filter((p) => p.team === 't'), ct = humans.filter((p) => p.team === 'ct');
+        const average = (team) => team.length ? team.reduce((sum, p) => sum + normStats(store.get(p.key)).rating, 0) / team.length : 1000;
+        const rt = average(t), rct = average(ct);
+        const expectedT = 1 / (1 + Math.pow(10, (rct - rt) / 400));
+        const actualT = e.win === 't' ? 1 : 0;
+        const deltaT = Math.round(32 * (actualT - expectedT));
+        for (const p of humans) {
+          const change = p.team === 't' ? deltaT : -deltaT;
+          bumpStats(p.key, (st) => { st.rating = Math.max(100, st.rating + change); st.rankedMatches++; if (p.team === e.win) st.rankedWins++; });
+        }
+      }
     } else if (e.e === 'plant' || e.e === 'defused') {
       const p = m.players.get(e.id);
       if (p && p.key) bumpStats(p.key, (st) => { if (e.e === 'plant') st.plants++; else st.defuses++; });
@@ -329,11 +428,13 @@ wss.on('connection', (ws) => {
     try { m = JSON.parse(raw); } catch (e) { return; }
 
     if (m.type === 'join') {
-      if (me) return;
+      if (me || waiting.has(ws)) return;
       const acc = readToken(m.token);
       if (!acc) { send(ws, { type: 'auth_error', error: 'Войди в аккаунт заново' }); ws.close(); return; }
       // один аккаунт — одно подключение
       for (const [other, p] of players) if (p.key === acc.key) { send(other, { type: 'kicked', reason: 'Вход с другого устройства' }); other.close(); }
+      for (const [other, entry] of waiting) if (entry.acc.key === acc.key) { removeFromQueue(other); other.close(); }
+      if (m.mode === 'ranked') { joinRankedQueue(ws, acc, String(m.map || '')); return; }
       let room = findRoom(String(m.map || ''));
       const id = nextId++;
       let p = room.match.addHuman(id, acc.nick, m.team, acc.key === OWNER_NICK);
@@ -348,6 +449,10 @@ wss.on('connection', (ws) => {
       console.log(`🟢 ${me.name} → комната ${room.id} «${room.map}» (${p.team}). Онлайн: ${players.size}`);
       return;
     }
+    if (m.type === 'cancel_queue') {
+      if (removeFromQueue(ws)) send(ws, { type: 'queue', state: 'cancelled' });
+      return;
+    }
     if (!me) return;
     const room = me.room, match = room.match;
 
@@ -356,6 +461,11 @@ wss.on('connection', (ws) => {
     else if (m.type === 'buy') {
       const err = match.buy(me.id, String(m.it || ''));
       if (err) send(ws, { type: 'buyerr', msg: err });
+    } else if (m.type === 'reload') {
+      const wid = String(m.w || '');
+      const err = match.reload(me.id, wid);
+      if (err) send(ws, { type: 'buyerr', msg: err });
+      else send(ws, { type: 'reload', w: wid, duration: SIM.WEAPONS[wid].reload });
     } else if (m.type === 'ping') {
       const p = match.players.get(me.id);
       if (p && m.rtt) p.ping = Math.max(0, Math.min(999, m.rtt | 0));
@@ -376,10 +486,17 @@ wss.on('connection', (ws) => {
   });
 
   ws.on('close', () => {
+    if (waiting.has(ws)) removeFromQueue(ws);
     if (!me) return;
     players.delete(ws);
     me.room.sockets.delete(ws);
     me.room.match.removePlayer(me.id);
+    if (me.room.ranked && me.room.match.phase !== 'over') {
+      const humansT = me.room.match.list('t').filter((p) => p.key && !p.bot).length;
+      const humansCT = me.room.match.list('ct').filter((p) => p.key && !p.bot).length;
+      if (humansT < 5) me.room.match.forfeit('ct');
+      else if (humansCT < 5) me.room.match.forfeit('t');
+    }
     roomCast(me.room, { type: 'chat', sys: true, text: '🔴 ' + me.name + ' вышел' });
     console.log(`🔴 ${me.name} вышел. Онлайн: ${players.size}`);
   });

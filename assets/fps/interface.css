@@ -4,7 +4,7 @@
 button{cursor:pointer;transition:background-color .15s,filter .15s}
 button:active{filter:brightness(1.35)}
 .panel,#serverDialog,#chatPanel{border-radius:5px;background:#0a141ef5}
-.panel,#menuLeft,#chatMsgs,#serverDialog{touch-action:pan-y;overscroll-behavior:contain}
+.panel,#chatMsgs,#serverDialog{touch-action:pan-y;overscroll-behavior:contain}
 .title,.btn,#mapPick b,#teamPick button,#topBar,#roundMsg,.stat,#opName,#buyBtn{
   font-family:var(--condensed);font-weight:700;letter-spacing:.045em
 }
@@ -38,11 +38,6 @@ button:active{filter:brightness(1.35)}
 #authErr:empty,#netStatus:empty{display:none}
 #authErr{line-height:1.3}
 #auth .btn{letter-spacing:.075em}
-#menu{background:linear-gradient(90deg,#050c15f7 0%,#04121fd9 36%,#050f1855 57%,transparent 75%),linear-gradient(0deg,#020c14b8,transparent 28%)}
-#menuLeft{width:clamp(360px,48vw,515px);padding:calc(12px + env(safe-area-inset-top)) 12px calc(6px + env(safe-area-inset-bottom)) calc(4vw + env(safe-area-inset-left));margin:auto 0;max-height:100%}
-#menuLeft>*{flex-shrink:0}
-#menuLeft .title{font-size:clamp(30px,min(5.4vw,9vh),56px);line-height:1.15;letter-spacing:0}
-#menuLeft .sub{font-size:10px;letter-spacing:.19em;color:#e5e9ec}
 #profile{background:linear-gradient(95deg,#22394b88,#121f2b66);border:0;border-left:2px solid var(--accent);border-radius:0}
 #lvl{background:#ff9325;color:#111923}
 #mapPick button,#teamPick button{border:1px solid var(--line);border-radius:3px;background:#1423328a}
@@ -52,8 +47,6 @@ button:active{filter:brightness(1.35)}
 #mapPick button.sel{box-shadow:inset 0 -3px var(--accent);border-color:#ff992eaa;background:#cd721827;color:#ffb95e}
 #teamPick button.sel{background:#c9e6ff24}
 #teamPick button{font-size:13px}
-#menuLeft .btn.dk{font-family:inherit;font-size:12px;letter-spacing:0;padding:9px 2px}
-#menuRight{padding:10px;text-shadow:0 1px 5px #111}
 #opName{text-transform:uppercase;font-size:20px}
 #opNext{background:#0b141add}
 #setFinish{border:1px solid var(--line);border-radius:3px;background:#162737;color:white;padding:6px 10px}
@@ -94,26 +87,20 @@ button:active{filter:brightness(1.35)}
   .tabs button{padding:6px}
   #auth input.field{padding:7px 11px;margin-top:7px}
   #auth .btn{padding:7px;margin-top:7px;font-size:15px}
-  #menuLeft{padding-top:6px;padding-bottom:calc(3px + env(safe-area-inset-bottom))}
-  #menuLeft .sub,#mapPick button small{display:none}
-  #profile,#teamPick,#mapPick,#menuLeft .btn,.service{margin-top:6px}
+  #profile,#teamPick,#mapPick,.service{margin-top:6px}
   #profile{padding:5px 8px}
   #lvl{width:34px;height:34px}
   #profile .nm{font-size:14px}
   #profile .xp{height:2px;margin-top:2px}
   #profile .st{font-size:10px}
-  #mapPick button,#teamPick button,#menuLeft .btn,#menuLeft .btn.dk{padding:6px 2px}
+  #mapPick button,#teamPick button{padding:6px 2px}
   #mapPick button b{font-size:15px}
-  #menuLeft .service{margin:0}
   .serverLink,.service .link{font-size:11px}
 }
 @media(max-height:375px){
   #auth .title{font-size:34px}
   #auth .tagline{display:none}
   #auth .btn,.tabs button{padding:5px}
-  #menuLeft .title{font-size:27px}
-  #menuLeft{width:max(328px,51vw);padding-left:calc(2.5vw + env(safe-area-inset-left))}
-  #menuLeft .btn,#profile,#teamPick,#mapPick{margin-top:4px}
   #profile .xp{display:none}
   #profile{padding:4px}
   #fireBtnL{top:32%}
