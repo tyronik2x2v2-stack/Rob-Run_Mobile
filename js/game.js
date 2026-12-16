@@ -2272,15 +2272,15 @@ const collection = (() => {
   }
   function rows(list) {
     return list.map((p,i)=>'<div class="rankRow" '+(p.me?'style="color:#ffb044"':'')+'><b>'+(i+1)+'</b><span>'+
-      (p.bot?'BOT · ':'')+esc(p.nick)+'</span><span>'+p.kills+' / '+p.deaths+'</span><b>'+p.score+' очк.</b></div>').join('');
+      (p.bot?'BOT · ':'')+esc(p.nick)+'</span><span>'+p.kills+' / '+p.deaths+'</span><b>'+(p.rating??p.score)+' ELO</b></div>').join('');
   }
   async function ranking(){
     const local = data.training ? rows(data.training) : 'Заверши раунд с ботами, чтобы увидеть места игроков.';
-    info('РЕЙТИНГ', '<b>СЕРВЕР · ТОП 20</b><div id="netRanks">Загрузка…</div><br><b>ПОСЛЕДНЯЯ ТРЕНИРОВКА</b><div>Убийства / смерти · +10 за убийство, −3 за смерть</div>'+local);
+    info('РЕЙТИНГ', '<b>СЕРВЕР · ТОП 20</b><div id="netRanks">Загрузка…</div><br><b>ПОСЛЕДНЯЯ ТРЕНИРОВКА</b><div>Тренировочная статистика не влияет на соревновательный рейтинг.</div>'+local);
     const target=$('netRanks');
     try {
       const r=await api('/api/top');
-      target.innerHTML=r.top.length ? '<div>+100 за победу в матче, +5 за раунд с победой, +10 за убийство</div>'+rows(r.top.slice(0,20).map(p=>({...p,me:p.nick===ACC.nick,score:p.score??(p.wins*100+p.kills*10)}))) : 'На сервере пока нет игроков.';
+      target.innerHTML=r.top.length ? '<div>ELO · старт 1000 · учитываются только рейтинговые матчи 5×5</div>'+rows(r.top.slice(0,20).map(p=>({...p,me:p.nick===ACC.nick,score:p.rating??p.score??1000}))) : 'На сервере пока нет игроков.';
     } catch { target.textContent='Сервер недоступен. Таблица тренировок работает без сети.'; }
   }
   return {options,skins,owns,trade,get credits(){return data.credits;},reward,ranking};
@@ -2298,7 +2298,7 @@ function updateMenuHeader() {
   $('lvlNum').textContent = lv.lvl;
   $('xpBar').style.width = Math.round(lv.frac * 100) + '%';
   const kd = st.deaths ? (st.kills / st.deaths).toFixed(2) : (st.kills || 0).toFixed(2);
-  $('accStats').textContent = (ACC.local ? 'На устройстве · ' : '') + 'K/D ' + kd + '  ·  Побед ' + (st.wins || 0) + '  ·  Матчей ' + (st.matches || 0);
+  $('accStats').textContent = (ACC.local ? 'На устройстве · ' : '') + 'ELO ' + (st.rating || 1000) + '  ·  K/D ' + kd + '  ·  Побед ' + (st.wins || 0) + '  ·  Матчей ' + (st.matches || 0);
 }
 function showMenu() {
   if (UPD.ready) readyUpdate(UPD.ready);
