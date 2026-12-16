@@ -962,7 +962,7 @@ const G = {
   phase: 'wait', timer: 0, score: [0, 0], round: 0,
   bomb: { s: 'none', x: 0, z: 0, c: 0, prog: 0, by: 0 },
   match: null,         // SIM.Match (одиночная игра)
-  ws: null, sendT: 0, pingT: 0, rtt: 0,
+  ws: null, sendT: 0, pingT: 0, rtt: 0, queueMode: false,
   spectate: 0, lastRs: -1, prefTeam: 'auto', beepT: 0, matchOver: false
 };
 const L = {           // локальный игрок
@@ -1263,9 +1263,11 @@ function tryFire() {
   const ox = L.x, oy = eyeH(), oz = L.z;
   const pellets = w.pellets || 1;
   const hits = {};
+  const rays = [];
   let endP = null;
   for (let i = 0; i < pellets; i++) {
     const d = aimDir(spread);
+    rays.push({ x: d.x, y: d.y, z: d.z });
     const wallT = SIM.rayBoxes(ox, oy, oz, d.x, d.y, d.z, w.range + 40);
     let best = null;
     for (const a of actors.values()) {
@@ -1288,7 +1290,7 @@ function tryFire() {
     hitMarker(head);
     head ? sfx.head() : sfx.hit();
   }
-  sendShot({ w: wid, hits: list, tx: endP.x, ty: endP.y, tz: endP.z });
+  sendShot({ w: wid, rays, ya: L.yaw, pi: L.pitch, aim: L.aim, tx: endP.x, ty: endP.y, tz: endP.z });
   // отдача и эффекты
   L.recoil = Math.min(0.09, L.recoil + w.recoil);
   L.pitch = clamp(L.pitch + w.recoil * (L.aim && w.scope ? 0.5 : 1) * rand(0.7, 1.1), -1.45, 1.45);
@@ -1324,7 +1326,7 @@ function meleeAttack(w) {
   }
   const hits = best ? [{ id: best.id, head: false, n: 1 }] : [];
   if (best) { hitMarker(false); sfx.hit(); addImpact(best.x, best.y + 1.2, best.z, true); }
-  sendShot({ w: 'knife', hits, tx: ox, ty: oy, tz: oz });
+  sendShot({ w: 'knife', ya: L.yaw, pi: L.pitch, tx: ox, ty: oy, tz: oz });
 }
 function startReload() {
   const wid = curWeapon(), w = WEAPONS[wid], am = L.ammo[wid];
@@ -2038,10 +2040,16 @@ function acceptMatch(m) {
   enterGame();
   addChat('', 'Ты в комнате #' + m.room + ' · карта «' + MAP.name + '» · команда: ' + TEAM_NAME[m.team], '', false, true);
 }
-async function startNet() {
+async function startNet(mode = 'casual') {
+  if (mode === 'ranked' && G.ws && G.ws.readyState === 1 && G.queueMode) {
+    wsSend({ type: 'cancel_queue' });
+    return;
+  }
+  if (G.ws && G.ws.readyState === 1) return;
   if (!ACC.token) { showAuth('server'); return; }
   const button = $('btnNet');
-  const controls = [button, $('menuServer'), $('btnSolo'), $('btnLogout')];
+  const rankedButton = $('btnRanked');
+  const controls = [button, rankedButton, $('menuServer'), $('btnSolo'), $('btnLogout')];
   const disable = (disabled) => controls.forEach((element) => { element.disabled = disabled; });
   disable(true);
   $('netStatus').textContent = 'Подключение к серверу…';
@@ -2078,10 +2086,25 @@ async function startNet() {
     failure = 'Сервер не подтвердил вход в матч. Попробуй снова.';
     ws.close();
   }, 10000);
-  ws.onopen = () => ws.send(JSON.stringify({ type: 'join', token, team: G.prefTeam, map: G.prefMap }));
+  G.queueMode = mode === 'ranked';
+  if (rankedButton) rankedButton.textContent = G.queueMode ? 'Отменить поиск' : 'Рейтинговый матч';
+  ws.onopen = () => ws.send(JSON.stringify({ type: 'join', token, team: G.prefTeam, map: G.prefMap, mode }));
   ws.onmessage = (ev) => {
     let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
-    if (m.type === 'welcome') {
+    if (m.type === 'queue' && m.state === 'searching') {
+      G.queueMode = true;
+      disable(false);
+      if (rankedButton) rankedButton.textContent = 'Отменить поиск';
+      $('netStatus').textContent = 'Поиск рейтингового матча · ' + m.players + ' / ' + m.required + ' игроков';
+    } else if (m.type === 'queue' && (m.state === 'cancelled' || m.state === 'error')) {
+      G.queueMode = false;
+      if (rankedButton) rankedButton.textContent = 'Рейтинговый матч';
+      $('netStatus').textContent = m.state === 'cancelled' ? 'Поиск отменён.' : (m.error || 'Не удалось найти матч.');
+      disable(false);
+      if (G.ws === ws) { G.ws = null; ws.close(); }
+    } else if (m.type === 'welcome') {
+      G.queueMode = false;
+      if (rankedButton) rankedButton.textContent = 'Рейтинговый матч';
       welcomed = true; clearTimeout(failT);
       disable(false);
       acceptMatch(m);
@@ -2100,6 +2123,8 @@ async function startNet() {
     disable(false);
     if (G.ws !== ws) return;
     G.ws = null;
+    G.queueMode = false;
+    if (rankedButton) rankedButton.textContent = 'Рейтинговый матч';
     if (G.mode === 'net' && G.running) { toast('Соединение с сервером потеряно'); leaveGame(); }
     else if (!welcomed) $('netStatus').textContent = failure;
   };
@@ -2307,6 +2332,8 @@ function setupMenu() {
   hub.init();
   selectMap(G.prefMap, true);
 
+  $('btnNet').onclick = () => { sfx.click(); audio(); startNet('casual'); };
+  $('btnRanked').onclick = () => { sfx.click(); audio(); startNet('ranked'); };
   $('btnSolo').onclick = () => { sfx.click(); audio(); startSolo(); };
 
   $('btnHelp').onclick = () => { sfx.click(); info('КАК ИГРАТЬ', HELP); };
