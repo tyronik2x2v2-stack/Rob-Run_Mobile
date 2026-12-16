@@ -302,11 +302,15 @@ function startRankedMatch(map) {
   if (list.length) queues.set(map, list); else queues.delete(map);
   const room = newRoom(map, true);
   const members = [];
-  for (const ws of selected) {
-    const entry = waiting.get(ws);
-    if (!entry || ws.readyState !== 1) { waiting.delete(ws); continue; }
+  const rankedEntries = selected
+    .map((ws) => ({ ws, entry: waiting.get(ws) }))
+    .filter((item) => item.entry && item.ws.readyState === 1)
+    .sort((a, b) => normStats(b.entry.acc).rating - normStats(a.entry.acc).rating);
+  for (const [index, item] of rankedEntries.entries()) {
+    const { ws, entry } = item;
     const id = nextId++;
-    const p = room.match.addHuman(id, entry.acc.nick, 'auto', entry.acc.key === OWNER_NICK);
+    const preferredTeam = index % 2 === 0 ? 't' : 'ct';
+    const p = room.match.addHuman(id, entry.acc.nick, preferredTeam, entry.acc.key === OWNER_NICK);
     if (!p) { waiting.delete(ws); send(ws, { type: 'queue', state: 'error', error: 'Не удалось распределить команду. Попробуй снова.' }); continue; }
     p.key = entry.acc.key;
     const me = { id, key: entry.acc.key, name: entry.acc.nick, room, lastChat: 0 };
