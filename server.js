@@ -438,6 +438,9 @@ wss.on('connection', (ws) => {
     else if (m.type === 'buy') {
       const err = match.buy(me.id, String(m.it || ''));
       if (err) send(ws, { type: 'buyerr', msg: err });
+    } else if (m.type === 'reload') {
+      const err = match.reload(me.id, String(m.w || ''));
+      if (err) send(ws, { type: 'buyerr', msg: err });
     } else if (m.type === 'ping') {
       const p = match.players.get(me.id);
       if (p && m.rtt) p.ping = Math.max(0, Math.min(999, m.rtt | 0));
