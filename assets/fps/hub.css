@@ -51,7 +51,11 @@
 #menu #teamPick .sel[data-team=ct]{color:var(--ct)}
 #menu .gold,#menu #trade .gold{flex:1;background:linear-gradient(110deg,#ffcb5c,#ff992e);color:#151c24;letter-spacing:.04em;padding:.47em .25em;font-size:calc(var(--type)*1.15);border:0}
 #menu .launch .gold:after{content:' »';margin-left:1em}
-.launch{align-items:stretch}
+.launch{align-items:stretch;flex-wrap:wrap}
+#menu .launch #btnNet,#menu .launch #btnRanked{flex:1 1 46%;min-width:0;font-size:clamp(10px,1.25vw,15px);white-space:normal;line-height:1.15}
+#menu .launch #level,#menu .launch #btnSolo{flex:1 1 46%;min-width:0}
+#menu #btnRanked{background:linear-gradient(110deg,#d7e7f5,#9bb8d2);color:#102033;border:0}
+#menu #btnRanked:after{content:' »';margin-left:.5em}
 #menu[data-mode=net] :is(#level,#btnSolo),#menu[data-mode=solo] #btnNet{display:none}
 #operatorStage,#preview{touch-action:none;cursor:grab}
 #operatorStage{flex:1;display:flex;align-items:flex-end;justify-content:center;padding-bottom:3vh}
