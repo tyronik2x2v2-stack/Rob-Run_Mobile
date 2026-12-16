@@ -347,6 +347,7 @@
       this.lossStreak = { t: 0, ct: 0 };
       this.bomb = { s: 'none', x: 0, z: 0, c: 0, site: null, t: 0, prog: 0, by: 0 };
       this.nextId = opts.firstId || 1000;
+      this.noBots = !!opts.noBots;
       this.botSkill = opts.botSkill || [0.55, 0.85];
       this.time = 0;
       this.usedNames = new Set();
@@ -401,6 +402,7 @@
       this.emit({ e: 'left', id, n: p.name });
     }
     fillBots() {
+      if (this.noBots) return;
       for (const team of ['t', 'ct']) {
         let list = this.list(team);
         while (list.length > RULES.teamSize && list.some((p) => p.bot)) { this.removePlayer(list.find((p) => p.bot).id); list = this.list(team); }
@@ -597,14 +599,29 @@
     setInput(id, s) {
       this.u();
       const p = this.players.get(id);
-      if (!p || p.bot) return;
+      if (!p || p.bot || !s) return;
+      const now = Date.now();
+      const elapsed = clamp((now - (p.lastInputAt || now - 67)) / 1000, 0.025, 0.2);
+      p.lastInputAt = now;
       if (p.alive && this.phase !== 'freeze') {
-        const nx = clamp(+s.x || 0, -MAP.w, MAP.w), nz = clamp(+s.z || 0, -MAP.d, MAP.d);
-        p.moved = Math.hypot(nx - p.x, nz - p.z) / Math.max(0.03, (s.dt || 0.05));
-        p.x = nx; p.z = nz; p.y = clamp(+s.y || 0, 0, 6);
-        p.ground = !!s.g;
+        const tx = clamp(Number.isFinite(+s.x) ? +s.x : p.x, -MAP.w + RULES.radius, MAP.w - RULES.radius);
+        const tz = clamp(Number.isFinite(+s.z) ? +s.z : p.z, -MAP.d + RULES.radius, MAP.d - RULES.radius);
+        let dx = tx - p.x, dz = tz - p.z;
+        const distance = Math.hypot(dx, dz);
+        const maxStep = RULES.walk * 1.28 * elapsed + 0.14;
+        if (distance > maxStep) { dx *= maxStep / distance; dz *= maxStep / distance; }
+        const nx = p.x + dx, nz = p.z + dz;
+        if (!blockedAt(nx, p.z, RULES.radius, p.y)) p.x = nx;
+        if (!blockedAt(p.x, nz, RULES.radius, p.y)) p.z = nz;
+        const floor = groundAt(p.x, p.z, RULES.radius - 0.05, p.y);
+        const wantedY = Number.isFinite(+s.y) ? +s.y : p.y;
+        p.y = clamp(wantedY, Math.max(0, p.y - 14 * elapsed - 0.12), Math.min(2.8, p.y + 10 * elapsed + 0.12));
+        p.y = Math.max(floor, p.y);
+        p.ground = p.y <= floor + 0.04;
+        p.moved = Math.hypot(p.x - (tx - dx), p.z - (tz - dz)) / elapsed;
       } else p.moved = 0;
-      p.yaw = +s.ya || 0; p.pitch = clamp(+s.pi || 0, -1.5, 1.5);
+      if (Number.isFinite(+s.ya)) p.yaw = +s.ya;
+      if (Number.isFinite(+s.pi)) p.pitch = clamp(+s.pi, -1.5, 1.5);
       p.crouch = !!s.c; p.use = !!s.u;
       if (s.sl === 1 || s.sl === 2 || s.sl === 3) { if (p.inv[s.sl]) p.slot = s.sl; }
     }
@@ -612,29 +629,87 @@
     shot(id, s) {
       this.u();
       const p = this.players.get(id);
-      if (!p || !p.alive || !this.canFight()) return;
+      if (!p || !p.alive || !this.canFight() || !s) return;
+      if (Number.isFinite(+s.ya)) {
+        const turn = Math.atan2(Math.sin(+s.ya - p.yaw), Math.cos(+s.ya - p.yaw));
+        if (Math.abs(turn) <= 1.25) p.yaw = +s.ya;
+      }
+      if (Number.isFinite(+s.pi) && Math.abs(+s.pi - p.pitch) <= 0.9) p.pitch = clamp(+s.pi, -1.5, 1.5);
       if (s.w) { for (const sl of [1, 2, 3]) if (p.inv[sl] === s.w) p.slot = sl; }
       const wid = p.inv[p.slot];
       const w = WEAPONS[wid];
       if (!w || (s.w && s.w !== wid)) return;
       if (this.time - p.lastShot < w.rate * 0.7) return;
       p.lastShot = this.time;
-      const ey = eyeY(p);
-      if (!w.melee) this.emit({ e: 'shot', id: p.id, w: wid, x: r2(p.x), y: r2(ey - 0.15), z: r2(p.z), tx: r2(+s.tx || p.x), ty: r2(+s.ty || ey), tz: r2(+s.tz || p.z) });
-      else this.emit({ e: 'slash', id: p.id });
-      const hits = Array.isArray(s.hits) ? s.hits.slice(0, 4) : [];
-      for (const h of hits) {
-        const v = this.players.get(h.id);
-        if (!v || !v.alive || v.team === p.team) continue;
-        const d = Math.hypot(v.x - p.x, v.z - p.z);
-        if (d > (w.melee ? 3.2 : w.range + 6)) continue;
-        const ok = w.melee || lineOfSight(p.x, ey, p.z, v.x, eyeY(v), v.z) || lineOfSight(p.x, ey, p.z, v.x, v.y + 1.0, v.z) || lineOfSight(p.x, ey, p.z, v.x, v.y + 0.4, v.z);
-        if (!ok) continue;
-        const n = clamp(h.n | 0 || 1, 1, w.pellets || 1);
-        let dmg = w.dmg * n * (h.head ? w.head : 1);
-        if (w.pellets) dmg *= clamp(1 - d / (w.range * 1.4), 0.25, 1);
-        else if (!w.melee) dmg *= clamp(1 - Math.max(0, d - 20) / 400, 0.75, 1);
-        this.damage(v, p, dmg, !!h.head, wid);
+      const ox = p.x, oy = eyeY(p), oz = p.z;
+
+      if (w.melee) {
+        this.emit({ e: 'slash', id: p.id });
+        const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw);
+        let best = null, bestD = w.range;
+        for (const v of this.players.values()) {
+          if (!v.alive || v.team === p.team) continue;
+          const dx = v.x - p.x, dz = v.z - p.z, d = Math.hypot(dx, dz);
+          if (d > bestD) continue;
+          const facing = Math.atan2(-dx, -dz);
+          if (Math.abs(angDiff(p.yaw, facing)) > 0.7) continue;
+          if (!lineOfSight(ox, oy, oz, v.x, eyeY(v), v.z)) continue;
+          best = v; bestD = d;
+        }
+        if (best) this.damage(best, p, w.dmg, false, wid);
+        return;
+      }
+
+      const rays = Array.isArray(s.rays) ? s.rays.slice(0, w.pellets || 1) : [];
+      if (!rays.length || rays.length !== (w.pellets || 1)) return;
+      const moving = clamp((p.moved || 0) / RULES.walk, 0, 1);
+      let maxSpread = w.spread + w.moveSpread * moving + (p.ground ? 0 : 0.08) + 0.075;
+      if (w.scope && !s.aim) maxSpread += w.noScopeSpread || 0;
+      if (p.crouch) maxSpread *= 0.7;
+      maxSpread = Math.min(0.32, maxSpread + 0.025);
+      const baseX = -Math.sin(p.yaw) * Math.cos(p.pitch);
+      const baseY = Math.sin(p.pitch);
+      const baseZ = -Math.cos(p.yaw) * Math.cos(p.pitch);
+      const hits = new Map();
+      let firstEnd = null;
+
+      for (const ray of rays) {
+        if (!ray || !Number.isFinite(+ray.x) || !Number.isFinite(+ray.y) || !Number.isFinite(+ray.z)) continue;
+        const length = Math.hypot(+ray.x, +ray.y, +ray.z);
+        if (length < 0.95 || length > 1.05) continue;
+        const dx = +ray.x / length, dy = +ray.y / length, dz = +ray.z / length;
+        const dot = dx * baseX + dy * baseY + dz * baseZ;
+        if (dot < Math.cos(maxSpread)) continue;
+
+        const wallT = rayBoxes(ox, oy, oz, dx, dy, dz, w.range);
+        let best = null;
+        for (const v of this.players.values()) {
+          if (!v.alive || v.team === p.team) continue;
+          const hit = rayActor(v, ox, oy, oz, dx, dy, dz, Math.min(wallT, w.range));
+          if (hit && (!best || hit.t < best.t)) best = { t: hit.t, head: hit.head, player: v };
+        }
+        const distance = best ? best.t : wallT;
+        if (!firstEnd) firstEnd = { x: r2(ox + dx * distance), y: r2(oy + dy * distance), z: r2(oz + dz * distance) };
+        if (best) {
+          const current = hits.get(best.player.id) || { player: best.player, count: 0, head: false };
+          current.count++;
+          current.head = current.head || best.head;
+          hits.set(best.player.id, current);
+        }
+      }
+
+      const end = firstEnd || { x: r2(ox), y: r2(oy), z: r2(oz) };
+      this.emit({ e: 'shot', id: p.id, w: wid, x: r2(ox), y: r2(oy - 0.15), z: r2(oz), tx: end.x, ty: end.y, tz: end.z });
+      for (const hit of hits.values()) {
+        let dmg = w.dmg * hit.count * (hit.head ? w.head : 1);
+        if (w.pellets) {
+          const d = Math.hypot(hit.player.x - p.x, hit.player.z - p.z);
+          dmg *= clamp(1 - d / (w.range * 1.4), 0.25, 1);
+        } else {
+          const d = Math.hypot(hit.player.x - p.x, hit.player.z - p.z);
+          dmg *= clamp(1 - Math.max(0, d - 20) / 400, 0.75, 1);
+        }
+        this.damage(hit.player, p, dmg, hit.head, wid);
       }
     }
     canBuy(p) {
@@ -671,7 +746,10 @@
     tick(dt) {
       this.u();
       this.time += dt;
-      if (this.phase === 'wait') { if (this.players.size) this.startMatch(); return; }
+      if (this.phase === 'wait') {
+        if (this.players.size && (!this.noBots || this.humansCount() >= RULES.teamSize * 2)) this.startMatch();
+        return;
+      }
       this.timer -= dt;
       if (this.phase === 'freeze') {
         if (this.timer <= 0) { this.phase = 'live'; this.timer = RULES.roundTime; this.elapsed = 0; this.emit({ e: 'live' }); }
