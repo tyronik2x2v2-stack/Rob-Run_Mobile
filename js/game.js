@@ -1545,7 +1545,7 @@ function updateLocal(dt) {
 
 /* ---------- Отправка состояния ---------- */
 function sendInput(dt) {
-  const s = { x: +L.x.toFixed(2), y: +L.y.toFixed(2), z: +L.z.toFixed(2), ya: +L.yaw.toFixed(3), pi: +L.pitch.toFixed(3), c: L.crouch ? 1 : 0, u: L.use ? 1 : 0, g: L.ground ? 1 : 0, sl: L.slot, dt };
+  const s = { x: +L.x.toFixed(2), y: +L.y.toFixed(2), z: +L.z.toFixed(2), ya: +L.yaw.toFixed(3), pi: +L.pitch.toFixed(3), a: L.aim ? 1 : 0, c: L.crouch ? 1 : 0, u: L.use ? 1 : 0, g: L.ground ? 1 : 0, sl: L.slot, dt };
   if (G.mode === 'solo' && G.match) G.match.setInput(G.myId, s);
   else if (G.mode === 'net') wsSend(Object.assign({ type: 'in' }, s));
 }
