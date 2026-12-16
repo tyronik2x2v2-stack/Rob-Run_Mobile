@@ -620,14 +620,16 @@
       const p = this.players.get(id);
       if (!p || p.bot || !s) return;
       const now = Date.now();
-      const elapsed = clamp((now - (p.lastInputAt || now - 67)) / 1000, 0.025, 0.2);
+      const rawElapsed = (now - (p.lastInputAt || now - 67)) / 1000;
+      if (rawElapsed < 0.035) return; // ignore packet floods; accept at most ~28 movement updates per second
+      const elapsed = clamp(rawElapsed, 0.035, 0.2);
       p.lastInputAt = now;
       if (p.alive && this.phase !== 'freeze') {
         const tx = clamp(Number.isFinite(+s.x) ? +s.x : p.x, -MAP.w + RULES.radius, MAP.w - RULES.radius);
         const tz = clamp(Number.isFinite(+s.z) ? +s.z : p.z, -MAP.d + RULES.radius, MAP.d - RULES.radius);
         let dx = tx - p.x, dz = tz - p.z;
         const distance = Math.hypot(dx, dz);
-        const maxStep = RULES.walk * 1.2 * elapsed + 0.035;
+        const maxStep = RULES.walk * 1.35 * elapsed;
         if (distance > maxStep) { dx *= maxStep / distance; dz *= maxStep / distance; }
         const oldX = p.x, oldZ = p.z;
         const nx = p.x + dx, nz = p.z + dz;
@@ -645,7 +647,7 @@
       } else p.moved = 0;
       if (Number.isFinite(+s.ya)) {
         const delta = angDiff(p.yaw, +s.ya);
-        const maxTurn = 14 * elapsed + 0.08;
+        const maxTurn = 12 * elapsed + 0.03;
         p.yaw += clamp(delta, -maxTurn, maxTurn);
       }
       if (Number.isFinite(+s.pi)) p.pitch = clamp(p.pitch + clamp(+s.pi - p.pitch, -10 * elapsed - 0.08, 10 * elapsed + 0.08), -1.5, 1.5);
