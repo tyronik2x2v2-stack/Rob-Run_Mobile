@@ -58,3 +58,67 @@ test('both teams can purchase the new rifles with distinct snapshot IDs', () => 
     }
   }
 });
+
+
+test('ranked matchmaking simulation waits for ten humans and never adds bots', () => {
+  const m = new SIM.Match({ map: 'sand', firstId: 1000, noBots: true });
+  for (let i = 1; i <= 9; i++) m.addHuman(i, 'Ranked' + i, 'auto');
+  m.tick(0.05);
+  assert.equal(m.phase, 'wait');
+  assert.equal(m.snapshot().pl.length, 9);
+  m.addHuman(10, 'Ranked10', 'auto');
+  m.tick(0.05);
+  assert.equal(m.phase, 'freeze');
+  assert.equal(m.snapshot().pl.length, 10);
+  assert.equal(m.list().filter(p => p.bot).length, 0);
+  assert.equal(m.list('t').length, 5);
+  assert.equal(m.list('ct').length, 5);
+});
+
+test('server validates aim rays and consumes authoritative ammunition', () => {
+  const m = new SIM.Match({ map: 'sand', firstId: 1000, noBots: true });
+  m.addHuman(1, 'Shooter', 'ct');
+  m.addHuman(2, 'Target', 't');
+  const shooter = m.players.get(1), target = m.players.get(2);
+  m.phase = 'live';
+  m.time = 1;
+  shooter.x = 0; shooter.y = 0; shooter.z = 0;
+  shooter.yaw = 0; shooter.pitch = 0; shooter.slot = 2;
+  shooter.inv[2] = 'p9';
+  shooter.ammo = { p9: { mag: 1, res: 12 } };
+  shooter.lastShot = 0;
+  target.x = 0; target.y = 0; target.z = -4;
+  target.alive = true;
+  const hp = target.hp;
+  m.shot(1, { w: 'p9', rays: [{ x: 0, y: 0, z: -1 }], ya: 0, pi: 0 });
+  assert.ok(target.hp < hp);
+  assert.equal(shooter.ammo.p9.mag, 0);
+  const afterValidShot = target.hp;
+  m.shot(1, { w: 'p9', hits: [{ id: 2, head: true, n: 1 }] });
+  assert.equal(target.hp, afterValidShot);
+});
+
+test('server reload refills magazine and preserves reserve ammunition', () => {
+  const m = new SIM.Match({ map: 'sand', firstId: 1000, noBots: true });
+  m.addHuman(1, 'Shooter', 'ct');
+  const p = m.players.get(1);
+  p.alive = true;
+  p.inv[2] = 'p9';
+  p.ammo = { p9: { mag: 2, res: 20 } };
+  assert.equal(m.reload(1, 'p9'), null);
+  m.tick(SIM.WEAPONS.p9.reload + 0.1);
+  assert.deepEqual(p.ammo.p9, { mag: 13, res: 9 });
+});
+
+test('server clamps client movement and simulates jump height', () => {
+  const m = new SIM.Match({ map: 'sand', firstId: 1000, noBots: true });
+  m.addHuman(1, 'Runner', 'ct');
+  const p = m.players.get(1);
+  m.phase = 'live';
+  p.x = 0; p.z = 0; p.y = 0; p.vy = 0; p.ground = true;
+  p.lastInputAt = Date.now() - 50;
+  m.setInput(1, { x: 100, y: 0.5, z: 0, ya: 0, pi: 0, dt: 0.05 });
+  assert.ok(Math.abs(p.x) <= SIM.RULES.walk * 1.2 * 0.05 + 0.04);
+  assert.ok(p.y > 0);
+  assert.equal(p.ground, false);
+});
