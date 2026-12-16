@@ -818,7 +818,7 @@
       } else if (this.phase === 'post') {
         if (this.timer <= 0) this.startRound();
       } else if (this.phase === 'over') {
-        if (this.timer <= 0) this.startMatch();
+        if (this.timer <= 0 && !this.noBots) this.startMatch();
       }
       this.updateBomb(dt);
       for (const p of this.players.values()) if (p.bot && p.alive) this.botThink(p, dt);
