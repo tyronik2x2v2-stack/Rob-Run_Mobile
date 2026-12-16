@@ -363,7 +363,7 @@
       const p = {
         id, name, team, bot: !!bot, owner: false, x: 0, y: 0, z: 0, vy: 0, yaw: 0, pitch: 0, crouch: false, use: false,
         hp: 100, armor: 0, helmet: false, kit: false, alive: false, money: RULES.startMoney,
-        inv: { 1: null, 2: defaultPistol(team), 3: 'knife' }, slot: 2, kills: 0, deaths: 0, rs: 0, lastShot: 0, ping: 0,
+        inv: { 1: null, 2: defaultPistol(team), 3: 'knife' }, ammo: {}, reloadUntil: 0, reloadWeapon: '', slot: 2, kills: 0, deaths: 0, rs: 0, lastShot: 0, ping: 0,
         assists: 0, heads: 0, stars: 0, damageDone: 0, rounds: 0, roundDamage: 0, roundKills: 0, hits: new Map(), moved: 0, lastHurt: -9, hurtBy: 0
       };
       if (bot) {
@@ -417,6 +417,10 @@
       p.yaw = MAP.spawnYaw[p.team]; p.pitch = 0;
       p.hp = 100; p.alive = true; p.crouch = false; p.use = false; p.rs++;
       if (!p.inv[2]) p.inv[2] = defaultPistol(p.team);
+      for (const sl of [1,2]) {
+        const wid = p.inv[sl], weapon = wid && WEAPONS[wid];
+        if (weapon && !p.ammo[wid]) p.ammo[wid] = { mag: weapon.mag, res: weapon.reserve };
+      }
       p.slot = p.inv[1] ? 1 : 2;
       if (p.ai) Object.assign(p.ai, { path: [], goal: null, target: 0, mag: WEAPONS[p.inv[p.slot]].mag || 0, reload: 0, hold: 0, post: null, buy: false });
     }
@@ -429,6 +433,7 @@
         p.assists = p.heads = p.stars = p.rounds = p.damageDone = 0;
         p.money = RULES.startMoney; p.kills = 0; p.deaths = 0; p.armor = 0; p.helmet = false; p.kit = false;
         p.inv = { 1: null, 2: defaultPistol(p.team), 3: 'knife' };
+        p.ammo = {}; p.reloadUntil = 0; p.reloadWeapon = '';
       }
       this.emit({ e: 'matchstart' });
       this.startRound();
@@ -444,7 +449,7 @@
       this.bomb = { s: 'none', x: 0, z: 0, c: 0, site: null, t: 0, prog: 0, by: 0 };
       for (const team of ['t', 'ct']) {
         this.list(team).forEach((p, i) => {
-          if (!p.alive) { p.inv = { 1: null, 2: defaultPistol(team), 3: 'knife' }; p.armor = 0; p.helmet = false; p.kit = false; }
+          if (!p.alive) { p.inv = { 1: null, 2: defaultPistol(team), 3: 'knife' }; p.ammo = {}; p.reloadUntil = 0; p.reloadWeapon = ''; p.armor = 0; p.helmet = false; p.kit = false; }
           this.spawn(p, i);
         });
       }
@@ -579,7 +584,7 @@
       if (this.bomb.s === 'carried' && this.bomb.c === v.id) this.dropBomb(v);
       if (this.bomb.by === v.id) { this.bomb.by = 0; this.bomb.prog = 0; }
       // теряем основное оружие при смерти
-      v.inv = { 1: null, 2: null, 3: 'knife' }; v.armor = 0; v.helmet = false; v.kit = false;
+      v.inv = { 1: null, 2: null, 3: 'knife' }; v.ammo = {}; v.reloadUntil = 0; v.reloadWeapon = ''; v.armor = 0; v.helmet = false; v.kit = false;
       if (by && by !== v && by.team !== v.team) {
         by.kills++;
         by.roundKills++;
@@ -640,6 +645,10 @@
       const w = WEAPONS[wid];
       if (!w || (s.w && s.w !== wid)) return;
       if (this.time - p.lastShot < w.rate * 0.7) return;
+      if (!w.melee) {
+        const ammo = p.ammo[wid];
+        if (!ammo || ammo.mag <= 0 || this.time < p.reloadUntil) return;
+      }
       p.lastShot = this.time;
       const ox = p.x, oy = eyeY(p), oz = p.z;
 
@@ -662,6 +671,7 @@
 
       const rays = Array.isArray(s.rays) ? s.rays.slice(0, w.pellets || 1) : [];
       if (!rays.length || rays.length !== (w.pellets || 1)) return;
+      p.ammo[wid].mag--;
       const moving = clamp((p.moved || 0) / RULES.walk, 0, 1);
       let maxSpread = w.spread + w.moveSpread * moving + (p.ground ? 0 : 0.08) + 0.075;
       if (w.scope && !s.aim) maxSpread += w.noScopeSpread || 0;
@@ -712,6 +722,29 @@
         this.damage(hit.player, p, dmg, hit.head, wid);
       }
     }
+    reload(id, wid) {
+      const p = this.players.get(id);
+      const w = WEAPONS[wid];
+      const ammo = p && p.ammo[wid];
+      if (!p || p.bot || !p.alive || !w || w.melee || !ammo || (p.inv[1] !== wid && p.inv[2] !== wid)) return 'Перезарядка недоступна';
+      if (this.time < p.reloadUntil || ammo.mag >= w.mag || ammo.res <= 0) return 'Перезарядка недоступна';
+      p.reloadUntil = this.time + w.reload;
+      p.reloadWeapon = wid;
+      return null;
+    }
+    finishReloads() {
+      for (const p of this.players.values()) {
+        if (p.bot || !p.reloadUntil || this.time < p.reloadUntil) continue;
+        const wid = p.reloadWeapon, w = WEAPONS[wid], ammo = p.ammo[wid];
+        if (w && ammo) {
+          const take = Math.min(w.mag - ammo.mag, ammo.res);
+          ammo.mag += take;
+          ammo.res -= take;
+        }
+        p.reloadUntil = 0;
+        p.reloadWeapon = '';
+      }
+    }
     canBuy(p) {
       this.u();
       if (!p || !p.alive) return false;
@@ -734,7 +767,7 @@
       if (item === 'helmet' && p.armor >= 100) price = 350;
       if (p.money < price) return 'Не хватает денег';
       p.money -= price;
-      if (w) { p.inv[w.slot] = w.id; p.slot = w.slot; if (p.ai) p.ai.mag = w.mag; }
+      if (w) { p.inv[w.slot] = w.id; p.slot = w.slot; p.ammo[w.id] = { mag: w.mag, res: w.reserve }; if (p.ai) p.ai.mag = w.mag; }
       else if (item === 'vest') p.armor = 100;
       else if (item === 'helmet') { p.armor = 100; p.helmet = true; }
       else if (item === 'kit') p.kit = true;
@@ -746,6 +779,7 @@
     tick(dt) {
       this.u();
       this.time += dt;
+      this.finishReloads();
       if (this.phase === 'wait') {
         if (this.players.size && (!this.noBots || this.humansCount() >= RULES.teamSize * 2)) this.startMatch();
         return;
