@@ -2092,8 +2092,13 @@ async function startNet(mode = 'casual') {
   ws.onmessage = (ev) => {
     let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
     if (m.type === 'queue' && m.state === 'searching') {
+      clearTimeout(failT);
       G.queueMode = true;
       disable(false);
+      button.disabled = true;
+      $('btnSolo').disabled = true;
+      $('menuServer').disabled = true;
+      $('btnLogout').disabled = true;
       if (rankedButton) rankedButton.textContent = 'Отменить поиск';
       $('netStatus').textContent = 'Поиск рейтингового матча · ' + m.players + ' / ' + m.required + ' игроков';
     } else if (m.type === 'queue' && (m.state === 'cancelled' || m.state === 'error')) {
