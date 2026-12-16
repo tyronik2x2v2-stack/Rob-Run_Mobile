@@ -269,7 +269,7 @@ function roomCast(room, obj) {
 }
 function newRoom(map, ranked = false) {
   map = SIM.MAPS[map] ? map : 'sand';
-  const room = { id: nextRoom++, map, ranked, sockets: new Set(), match: new SIM.Match({ firstId: 100000, map, noBots: ranked, serverShots: true }), boardT: 0 };
+  const room = { id: nextRoom++, map, ranked, rankedRoster: new Map(), sockets: new Set(), match: new SIM.Match({ firstId: 100000, map, noBots: ranked, serverShots: true }), boardT: 0 };
   rooms.set(room.id, room);
   return room;
 }
@@ -293,6 +293,7 @@ function removeFromQueue(ws) {
   const next = list.filter((item) => item !== ws);
   if (next.length) queues.set(entry.map, next); else queues.delete(entry.map);
   queueStatus(entry.map);
+  if ((queues.get(entry.map) || []).length >= ROOM_HUMANS) startRankedMatch(entry.map);
   return true;
 }
 function startRankedMatch(map) {
@@ -322,6 +323,7 @@ function startRankedMatch(map) {
     players.set(ws, me);
     waiting.delete(ws);
     room.sockets.add(ws);
+    room.rankedRoster.set(entry.acc.key, { team: p.team, nick: entry.acc.nick });
     members.push({ ws, me, p, entry });
   }
   if (members.length !== ROOM_HUMANS) {
@@ -379,19 +381,21 @@ function handleEvents(room, evs) {
     } else if (e.e === 'end') {
       for (const p of m.players.values()) if (p.key) bumpStats(p.key, (st) => { st.rounds++; if (p.team === e.win) st.roundWins++; });
     } else if (e.e === 'match') {
-      for (const p of m.players.values()) if (p.key) bumpStats(p.key, (st) => { st.matches++; if (p.team === e.win) st.wins++; });
       if (room.ranked) {
-        const humans = [...m.players.values()].filter((p) => p.key && !p.bot);
-        const t = humans.filter((p) => p.team === 't'), ct = humans.filter((p) => p.team === 'ct');
+        const roster = [...room.rankedRoster.entries()].map(([key, info]) => ({ key, team: info.team }));
+        for (const p of roster) bumpStats(p.key, (st) => { st.matches++; if (p.team === e.win) st.wins++; });
+        const t = roster.filter((p) => p.team === 't'), ct = roster.filter((p) => p.team === 'ct');
         const average = (team) => team.length ? team.reduce((sum, p) => sum + normStats(store.get(p.key)).rating, 0) / team.length : 1000;
         const rt = average(t), rct = average(ct);
         const expectedT = 1 / (1 + Math.pow(10, (rct - rt) / 400));
         const actualT = e.win === 't' ? 1 : 0;
         const deltaT = Math.round(32 * (actualT - expectedT));
-        for (const p of humans) {
+        for (const p of roster) {
           const change = p.team === 't' ? deltaT : -deltaT;
           bumpStats(p.key, (st) => { st.rating = Math.max(100, st.rating + change); st.rankedMatches++; if (p.team === e.win) st.rankedWins++; });
         }
+      } else {
+        for (const p of m.players.values()) if (p.key) bumpStats(p.key, (st) => { st.matches++; if (p.team === e.win) st.wins++; });
       }
     } else if (e.e === 'plant' || e.e === 'defused') {
       const p = m.players.get(e.id);
@@ -494,8 +498,8 @@ wss.on('connection', (ws) => {
     if (me.room.ranked && me.room.match.phase !== 'over') {
       const humansT = me.room.match.list('t').filter((p) => p.key && !p.bot).length;
       const humansCT = me.room.match.list('ct').filter((p) => p.key && !p.bot).length;
-      if (humansT < 5) me.room.match.forfeit('ct');
-      else if (humansCT < 5) me.room.match.forfeit('t');
+      if (humansT === 0) me.room.match.forfeit('ct');
+      else if (humansCT === 0) me.room.match.forfeit('t');
     }
     roomCast(me.room, { type: 'chat', sys: true, text: '🔴 ' + me.name + ' вышел' });
     console.log(`🔴 ${me.name} вышел. Онлайн: ${players.size}`);
