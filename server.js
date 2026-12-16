@@ -80,19 +80,20 @@ const store = {
     fs.renameSync(tmp, this.file);
   },
   top(n) {
-    const score = (a) => normStats(a).wins * 100 + a.stats.kills * 10 + a.stats.roundWins * 5;
+    const score = (a) => normStats(a).rating;
     return [...this.mem.values()]
-      .sort((a, b) => score(b) - score(a))
+      .sort((a, b) => score(b) - score(a) || b.stats.wins - a.stats.wins || b.stats.kills - a.stats.kills)
       .slice(0, n)
-      .map((a) => ({ nick: a.nick, score: score(a), kills: a.stats.kills, deaths: a.stats.deaths, wins: a.stats.wins, matches: a.stats.matches, owner: a.key === OWNER_NICK }));
+      .map((a) => ({ nick: a.nick, score: score(a), rating: score(a), rankedMatches: a.stats.rankedMatches, rankedWins: a.stats.rankedWins, kills: a.stats.kills, deaths: a.stats.deaths, wins: a.stats.wins, matches: a.stats.matches, owner: a.key === OWNER_NICK }));
   }
 };
 
 // статистика шутера (старые аккаунты получают недостающие поля)
-const STAT_KEYS = ['kills', 'deaths', 'heads', 'wins', 'matches', 'rounds', 'roundWins', 'plants', 'defuses'];
+const STAT_KEYS = ['kills', 'deaths', 'heads', 'wins', 'matches', 'rounds', 'roundWins', 'plants', 'defuses', 'rating', 'rankedMatches', 'rankedWins'];
 function normStats(acc) {
   acc.stats = acc.stats || {};
   STAT_KEYS.forEach((k) => { if (typeof acc.stats[k] !== 'number') acc.stats[k] = 0; });
+  if (acc.stats.rating === 0 && !acc.stats.rankedMatches) acc.stats.rating = 1000;
   return acc.stats;
 }
 
@@ -370,6 +371,19 @@ function handleEvents(room, evs) {
       for (const p of m.players.values()) if (p.key) bumpStats(p.key, (st) => { st.rounds++; if (p.team === e.win) st.roundWins++; });
     } else if (e.e === 'match') {
       for (const p of m.players.values()) if (p.key) bumpStats(p.key, (st) => { st.matches++; if (p.team === e.win) st.wins++; });
+      if (room.ranked) {
+        const humans = [...m.players.values()].filter((p) => p.key && !p.bot);
+        const t = humans.filter((p) => p.team === 't'), ct = humans.filter((p) => p.team === 'ct');
+        const average = (team) => team.length ? team.reduce((sum, p) => sum + normStats(store.get(p.key)).rating, 0) / team.length : 1000;
+        const rt = average(t), rct = average(ct);
+        const expectedT = 1 / (1 + Math.pow(10, (rct - rt) / 400));
+        const actualT = e.win === 't' ? 1 : 0;
+        const deltaT = Math.round(32 * (actualT - expectedT));
+        for (const p of humans) {
+          const change = p.team === 't' ? deltaT : -deltaT;
+          bumpStats(p.key, (st) => { st.rating = Math.max(100, st.rating + change); st.rankedMatches++; if (p.team === e.win) st.rankedWins++; });
+        }
+      }
     } else if (e.e === 'plant' || e.e === 'defused') {
       const p = m.players.get(e.id);
       if (p && p.key) bumpStats(p.key, (st) => { if (e.e === 'plant') st.plants++; else st.defuses++; });
