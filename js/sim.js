@@ -495,9 +495,12 @@
     }
     checkElim() {
       if (this.phase !== 'live' && this.phase !== 'planted') return;
+      const teamT = this.list('t'), teamCT = this.list('ct');
+      if (!teamCT.length && teamT.length) { this.endRound('t', 'elim'); return; }
+      if (!teamT.length && teamCT.length) { this.endRound('ct', 'elim'); return; }
       const at = this.alive('t').length, act = this.alive('ct').length;
-      if (act === 0 && this.list('ct').length) { this.endRound('t', 'elim'); return; }
-      if (at === 0 && this.list('t').length && this.phase === 'live') this.endRound('ct', 'elim');
+      if (act === 0 && teamCT.length) { this.endRound('t', 'elim'); return; }
+      if (at === 0 && teamT.length && this.phase === 'live') this.endRound('ct', 'elim');
     }
 
     /* ---------- заряд ---------- */
