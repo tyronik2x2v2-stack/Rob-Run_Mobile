@@ -414,7 +414,7 @@
 
     spawn(p, idx) {
       const sp = MAP.spawn[p.team][idx % 5];
-      p.x = sp[0] + rand(-0.4, 0.4); p.z = sp[1] + rand(-0.4, 0.4); p.y = 0; p.vy = 0;
+      p.x = sp[0] + rand(-0.4, 0.4); p.z = sp[1] + rand(-0.4, 0.4); p.y = 0; p.vy = 0; p.ground = true; p.aim = false; p.moved = 0;
       p.yaw = MAP.spawnYaw[p.team]; p.pitch = 0;
       p.hp = 100; p.alive = true; p.crouch = false; p.use = false; p.rs++;
       if (!p.inv[2]) p.inv[2] = defaultPistol(p.team);
@@ -629,6 +629,7 @@
         const distance = Math.hypot(dx, dz);
         const maxStep = RULES.walk * 1.2 * elapsed + 0.035;
         if (distance > maxStep) { dx *= maxStep / distance; dz *= maxStep / distance; }
+        const oldX = p.x, oldZ = p.z;
         const nx = p.x + dx, nz = p.z + dz;
         if (!blockedAt(nx, p.z, RULES.radius, p.y)) p.x = nx;
         if (!blockedAt(p.x, nz, RULES.radius, p.y)) p.z = nz;
@@ -640,7 +641,7 @@
         const nextY = p.y + p.vy * elapsed;
         if (nextY <= floor) { p.y = floor; p.vy = 0; p.ground = true; }
         else { p.y = Math.min(2.8, nextY); p.ground = false; }
-        p.moved = Math.hypot(dx, dz) / elapsed;
+        p.moved = Math.hypot(p.x - oldX, p.z - oldZ) / elapsed;
       } else p.moved = 0;
       if (Number.isFinite(+s.ya)) {
         const delta = angDiff(p.yaw, +s.ya);
