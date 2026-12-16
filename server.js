@@ -453,8 +453,10 @@ wss.on('connection', (ws) => {
       const err = match.buy(me.id, String(m.it || ''));
       if (err) send(ws, { type: 'buyerr', msg: err });
     } else if (m.type === 'reload') {
-      const err = match.reload(me.id, String(m.w || ''));
+      const wid = String(m.w || '');
+      const err = match.reload(me.id, wid);
       if (err) send(ws, { type: 'buyerr', msg: err });
+      else send(ws, { type: 'reload', w: wid, duration: SIM.WEAPONS[wid].reload });
     } else if (m.type === 'ping') {
       const p = match.players.get(me.id);
       if (p && m.rtt) p.ping = Math.max(0, Math.min(999, m.rtt | 0));
