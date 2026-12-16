@@ -276,7 +276,7 @@ function newRoom(map, ranked = false) {
 function findRoom(map) {
   map = SIM.MAPS[map] ? map : 'sand';
   let best = null;
-  for (const r of rooms.values()) if (!r.ranked && r.map === map && r.sockets.size < ROOM_HUMANS && (!best || r.sockets.size > best.sockets.size)) best = r;
+  for (const r of rooms.values()) if (!r.ranked && r.match.phase !== 'over' && r.map === map && r.sockets.size < ROOM_HUMANS && (!best || r.sockets.size > best.sockets.size)) best = r;
   return best || newRoom(map);
 }
 
@@ -489,8 +489,8 @@ wss.on('connection', (ws) => {
     if (me.room.ranked && me.room.match.phase !== 'over') {
       const humansT = me.room.match.list('t').filter((p) => p.key && !p.bot).length;
       const humansCT = me.room.match.list('ct').filter((p) => p.key && !p.bot).length;
-      if (!humansT) me.room.match.forfeit('ct');
-      else if (!humansCT) me.room.match.forfeit('t');
+      if (humansT < 5) me.room.match.forfeit('ct');
+      else if (humansCT < 5) me.room.match.forfeit('t');
     }
     roomCast(me.room, { type: 'chat', sys: true, text: '🔴 ' + me.name + ' вышел' });
     console.log(`🔴 ${me.name} вышел. Онлайн: ${players.size}`);
