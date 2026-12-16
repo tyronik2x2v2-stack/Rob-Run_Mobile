@@ -122,3 +122,38 @@ test('server clamps client movement and simulates jump height', () => {
   assert.ok(p.y > 0);
   assert.equal(p.ground, false);
 });
+
+
+test('ranked server generates its own shot spread and ignores client trajectories', () => {
+  const m = new SIM.Match({ map: 'sand', firstId: 1000, noBots: true, serverShots: true });
+  m.addHuman(1, 'Shooter', 'ct');
+  m.addHuman(2, 'Target', 't');
+  const shooter = m.players.get(1), target = m.players.get(2);
+  m.phase = 'live'; m.time = 1;
+  shooter.x = 0; shooter.y = 0; shooter.z = 0;
+  shooter.yaw = 0; shooter.pitch = 0; shooter.aim = true; shooter.ground = true;
+  shooter.slot = 2; shooter.inv[2] = 'p9'; shooter.ammo = { p9: { mag: 2, res: 12 } };
+  target.x = 0; target.y = 0; target.z = -4; target.alive = true;
+  const before = target.hp;
+  const originalRandom = Math.random;
+  Math.random = () => 0.5;
+  try {
+    m.shot(1, { w: 'p9', rays: [{ x: 1, y: 0, z: 0 }], hits: [{ id: 2, head: true, n: 1 }] });
+  } finally {
+    Math.random = originalRandom;
+  }
+  assert.ok(target.hp < before, 'server-generated centre ray should hit the target');
+  assert.equal(shooter.ammo.p9.mag, 1, 'server consumes one round');
+});
+
+test('ranked match remains finished instead of restarting after result timer', () => {
+  const m = new SIM.Match({ map: 'sand', firstId: 1000, noBots: true });
+  m.addHuman(1, 'One', 't');
+  m.addHuman(2, 'Two', 'ct');
+  m.startMatch();
+  m.forfeit('t');
+  const finalScore = { ...m.score };
+  m.tick(SIM.RULES.over + 0.1);
+  assert.equal(m.phase, 'over');
+  assert.deepEqual(m.score, finalScore);
+});
