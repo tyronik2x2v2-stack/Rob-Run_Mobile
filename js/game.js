@@ -686,7 +686,7 @@ function setupAutoUpdate() {
 
 /* ---------- Онлайн-сервер ---------- */
 const DEFAULT_SERVER = '';
-const REMOTE_SERVER_CFG = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/Rob-Run_Mobile/release/breach-point-6.6.0/server.json';
+const REMOTE_SERVER_CFG = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/Rob-Run_Mobile/server/public-matchmaking-6.7.0/server.json';
 const SERVER_KEY = 'bp_server';
 const SERVER_QUERY = new URLSearchParams(location.search).get('server');
 
