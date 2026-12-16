@@ -304,7 +304,11 @@ function startRankedMatch(map) {
   const members = [];
   const rankedEntries = selected
     .map((ws) => ({ ws, entry: waiting.get(ws) }))
-    .filter((item) => item.entry && item.ws.readyState === 1)
+    .filter((item) => {
+      const valid = item.entry && item.ws.readyState === 1;
+      if (!valid) waiting.delete(item.ws);
+      return valid;
+    })
     .sort((a, b) => normStats(b.entry.acc).rating - normStats(a.entry.acc).rating);
   const snakeTeams = ['t', 'ct', 'ct', 't', 't', 'ct', 'ct', 't', 't', 'ct'];
   for (const [index, item] of rankedEntries.entries()) {
@@ -341,6 +345,7 @@ function startRankedMatch(map) {
   roomCast(room, { type: 'chat', sys: true, text: 'Рейтинговый матч найден. 10 игроков · без ботов.' });
   queueStatus(map);
   console.log(`🏆 рейтинговый матч #${room.id} «${map}»: 10 игроков`);
+  if ((queues.get(map) || []).length >= ROOM_HUMANS) startRankedMatch(map);
 }
 function joinRankedQueue(ws, acc, map) {
   map = SIM.MAPS[map] ? map : 'sand';
