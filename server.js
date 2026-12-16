@@ -269,7 +269,7 @@ function roomCast(room, obj) {
 }
 function newRoom(map, ranked = false) {
   map = SIM.MAPS[map] ? map : 'sand';
-  const room = { id: nextRoom++, map, ranked, sockets: new Set(), match: new SIM.Match({ firstId: 100000, map, noBots: ranked }), boardT: 0 };
+  const room = { id: nextRoom++, map, ranked, sockets: new Set(), match: new SIM.Match({ firstId: 100000, map, noBots: ranked, serverShots: true }), boardT: 0 };
   rooms.set(room.id, room);
   return room;
 }
@@ -306,8 +306,7 @@ function startRankedMatch(map) {
     const entry = waiting.get(ws);
     if (!entry || ws.readyState !== 1) { waiting.delete(ws); continue; }
     const id = nextId++;
-    let p = room.match.addHuman(id, entry.acc.nick, 'auto', entry.acc.key === OWNER_NICK);
-    if (!p) p = room.match.addHuman(id, entry.acc.nick, p && p.team === 't' ? 'ct' : 't', entry.acc.key === OWNER_NICK);
+    const p = room.match.addHuman(id, entry.acc.nick, 'auto', entry.acc.key === OWNER_NICK);
     if (!p) { waiting.delete(ws); send(ws, { type: 'queue', state: 'error', error: 'Не удалось распределить команду. Попробуй снова.' }); continue; }
     p.key = entry.acc.key;
     const me = { id, key: entry.acc.key, name: entry.acc.nick, room, lastChat: 0 };
