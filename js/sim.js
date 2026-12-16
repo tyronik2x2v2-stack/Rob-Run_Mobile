@@ -348,6 +348,7 @@
       this.bomb = { s: 'none', x: 0, z: 0, c: 0, site: null, t: 0, prog: 0, by: 0 };
       this.nextId = opts.firstId || 1000;
       this.noBots = !!opts.noBots;
+      this.serverShots = !!opts.serverShots;
       this.botSkill = opts.botSkill || [0.55, 0.85];
       this.time = 0;
       this.usedNames = new Set();
@@ -637,6 +638,7 @@
         p.yaw += clamp(delta, -maxTurn, maxTurn);
       }
       if (Number.isFinite(+s.pi)) p.pitch = clamp(p.pitch + clamp(+s.pi - p.pitch, -10 * elapsed - 0.08, 10 * elapsed + 0.08), -1.5, 1.5);
+      p.aim = !!s.a;
       p.crouch = !!s.c; p.use = !!s.u;
       if (s.sl === 1 || s.sl === 2 || s.sl === 3) { if (p.inv[s.sl]) p.slot = s.sl; }
     }
@@ -674,17 +676,24 @@
         return;
       }
 
-      const rays = Array.isArray(s.rays) ? s.rays.slice(0, w.pellets || 1) : [];
-      if (!rays.length || rays.length !== (w.pellets || 1)) return;
-      p.ammo[wid].mag--;
+      const pelletCount = w.pellets || 1;
       const moving = clamp((p.moved || 0) / RULES.walk, 0, 1);
       let maxSpread = w.spread + w.moveSpread * moving + (p.ground ? 0 : 0.08) + 0.045;
-      if (w.scope && !s.aim) maxSpread += w.noScopeSpread || 0;
+      if (w.scope && !p.aim) maxSpread += w.noScopeSpread || 0;
       if (p.crouch) maxSpread *= 0.7;
       maxSpread = Math.min(0.32, maxSpread + 0.02);
-      const baseX = -Math.sin(p.yaw) * Math.cos(p.pitch);
-      const baseY = Math.sin(p.pitch);
-      const baseZ = -Math.cos(p.yaw) * Math.cos(p.pitch);
+      const rays = [];
+      if (this.serverShots) {
+        for (let i = 0; i < pelletCount; i++) {
+          const yaw = p.yaw + (Math.random() * 2 - 1) * maxSpread;
+          const pitch = p.pitch + (Math.random() * 2 - 1) * maxSpread;
+          rays.push({ x: -Math.sin(yaw) * Math.cos(pitch), y: Math.sin(pitch), z: -Math.cos(yaw) * Math.cos(pitch) });
+        }
+      } else if (Array.isArray(s.rays)) {
+        rays.push(...s.rays.slice(0, pelletCount));
+      }
+      if (rays.length !== pelletCount) return;
+      p.ammo[wid].mag--;
       const hits = new Map();
       let firstEnd = null;
 
@@ -693,8 +702,6 @@
         const length = Math.hypot(+ray.x, +ray.y, +ray.z);
         if (length < 0.95 || length > 1.05) continue;
         const dx = +ray.x / length, dy = +ray.y / length, dz = +ray.z / length;
-        const dot = dx * baseX + dy * baseY + dz * baseZ;
-        if (dot < Math.cos(maxSpread)) continue;
 
         const wallT = rayBoxes(ox, oy, oz, dx, dy, dz, w.range);
         let best = null;
