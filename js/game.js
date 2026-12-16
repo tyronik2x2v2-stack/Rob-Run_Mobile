@@ -1066,7 +1066,6 @@ function applyMe(me) {
   const changedSlot = me.inv.findIndex((id, i) => id && id !== L.inv[i]);
   L.inv = me.inv;
   [me.inv[0], me.inv[1], 'knife'].forEach((w) => { if (w && !L.ammo[w]) { const W = WEAPONS[w]; L.ammo[w] = { mag: W.mag || 0, res: W.reserve || 0 }; } });
-  if (G.mode === 'net' && me.ammo) for (const [wid, ammo] of Object.entries(me.ammo)) L.ammo[wid] = { mag: ammo.mag, res: ammo.res };
   // The snapshot is authoritative even when a purchase event and the new
   // inventory arrive in different WebSocket messages, or a slot is reused.
   if (spawn) L.slot = L.inv[0] ? 1 : L.inv[1] ? 2 : 3;
@@ -1076,6 +1075,8 @@ function applyMe(me) {
     L.ammo[bought.id] = { mag: bought.mag, res: bought.reserve };
     L.reloadT = 0; L.drawT = 0.45; L.aim = false;
   } else if (L.slot !== 3 && !L.inv[L.slot - 1]) L.slot = L.inv[0] ? 1 : L.inv[1] ? 2 : 3;
+  if (G.mode === 'net' && me.ammo) for (const [wid, ammo] of Object.entries(me.ammo)) L.ammo[wid] = { mag: ammo.mag, res: ammo.res };
+  if (G.mode === 'net' && me.reload > 0 && me.reloadWeapon === curWeapon()) L.reloadT = me.reload;
   if (G.running && (spawn || vm?.userData.wid !== curWeapon())) {
     buildViewmodel();
     updateSlotsUI();
@@ -1337,7 +1338,7 @@ function meleeAttack(w) {
 function startReload() {
   const wid = curWeapon(), w = WEAPONS[wid], am = L.ammo[wid];
   if (!w || w.melee || !am || L.reloadT > 0 || am.mag >= w.mag || am.res <= 0) return;
-  if (G.mode === 'net') wsSend({ type: 'reload', w: wid });
+  if (G.mode === 'net') { wsSend({ type: 'reload', w: wid }); return; }
   L.reloadT = w.reload; L.aim = false;
   sfx.reload('release', w);
 }
@@ -2131,6 +2132,10 @@ async function startNet(mode = 'casual') {
     else if (m.type === 'board') G.board = m.l;
     else if (m.type === 'chat') { if (m.sys) addChat('', m.text, '', false, true); else addChat(m.from, m.text, TEAM_COLOR[m.team], m.owner); }
     else if (m.type === 'pong') G.rtt = Math.round(performance.now() - m.t);
+    else if (m.type === 'reload') {
+      const w = WEAPONS[m.w];
+      if (w && m.w === curWeapon()) { L.reloadT = Number(m.duration) || w.reload; L.aim = false; sfx.reload('release', w); }
+    }
     else if (m.type === 'buyerr') toast(m.msg);
     else if (m.type === 'auth_error') { failure = m.error; logout(); $('authErr').textContent = m.error; ws.close(); }
     else if (m.type === 'kicked') { toast(m.reason); leaveGame(); }
