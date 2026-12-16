@@ -623,7 +623,7 @@
         p.y = clamp(wantedY, Math.max(0, p.y - 14 * elapsed - 0.12), Math.min(2.8, p.y + 10 * elapsed + 0.12));
         p.y = Math.max(floor, p.y);
         p.ground = p.y <= floor + 0.04;
-        p.moved = Math.hypot(p.x - (tx - dx), p.z - (tz - dz)) / elapsed;
+        p.moved = Math.hypot(dx, dz) / elapsed;
       } else p.moved = 0;
       if (Number.isFinite(+s.ya)) p.yaw = +s.ya;
       if (Number.isFinite(+s.pi)) p.pitch = clamp(+s.pi, -1.5, 1.5);
@@ -1005,7 +1005,9 @@
     meState(id) {
       const p = this.players.get(id);
       if (!p) return null;
-      return { id, team: p.team, hp: p.hp, ar: p.armor, hm: p.helmet, kit: p.kit, m: p.money, inv: [p.inv[1], p.inv[2]], sl: p.slot, al: p.alive, rs: p.rs, buy: this.canBuy(p), x: r2(p.x), z: r2(p.z), y: r2(p.y), ya: r2(p.yaw) };
+      const ammo = {};
+      for (const wid of [p.inv[1], p.inv[2]]) if (wid && p.ammo[wid]) ammo[wid] = { mag: p.ammo[wid].mag, res: p.ammo[wid].res };
+      return { id, team: p.team, hp: p.hp, ar: p.armor, hm: p.helmet, kit: p.kit, m: p.money, inv: [p.inv[1], p.inv[2]], ammo, reload: Math.max(0, p.reloadUntil - this.time), reloadWeapon: p.reloadWeapon, sl: p.slot, al: p.alive, rs: p.rs, buy: this.canBuy(p), x: r2(p.x), z: r2(p.z), y: r2(p.y), ya: r2(p.yaw) };
     }
     board() {
       return this.list().map((p) => ({ id: p.id, n: p.name, t: p.team, k: p.kills, assists:p.assists, stars:p.stars, adr:Math.round(p.damageDone/Math.max(1,p.rounds)), hs:Math.round(100*p.heads/Math.max(1,p.kills)), d: p.deaths, m: p.money, b: p.bot ? 1 : 0, o: p.owner ? 1 : 0, pg: p.ping, a: p.alive ? 1 : 0 }));
