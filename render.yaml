@@ -1,27 +1,24 @@
-# Render Blueprint: онлайн-сервер Breach Point (бесплатный тариф).
-# Render → New → Blueprint → выбери этот репозиторий — всё создастся само.
+# Public, always-on Breach Point server. A single instance owns all live rooms.
 services:
   - type: web
-    name: breach-point-rob-run-mobile
+    name: breach-point-public
     runtime: node
-    plan: free
+    branch: server/public-matchmaking-6.7.0
+    plan: starter
     region: frankfurt
     buildCommand: npm ci --omit=dev
     startCommand: node server.js
     healthCheckPath: /api/health
+    disk:
+      name: breach-point-data
+      mountPath: /var/data
+      sizeGB: 1
     envVars:
       - key: NODE_VERSION
-        value: "20"
+        value: "22"
+      - key: DATA_DIR
+        value: /var/data
       - key: SESSION_SECRET
         generateValue: true
-      - key: OWNER_PASSWORD        # пароль для ника Qweeky — впиши свой при создании
+      - key: OWNER_PASSWORD
         sync: false
-      - key: DATABASE_URL          # аккаунты хранятся в базе (иначе пропадут при перезапуске)
-        fromDatabase:
-          name: breach-point-db
-          property: connectionString
-
-databases:
-  - name: breach-point-db
-    plan: free
-    region: frankfurt
