@@ -14,7 +14,7 @@ run-name: Breach Point · ${{ github.ref_name }} · #${{ github.run_number }}
 
 on:
   push:
-    branches: [main, 'claude/**', 'arena/**']
+    branches: [main, 'claude/**', 'arena/**', 'server/**']
     tags: ['v*']
   workflow_dispatch:
     inputs:
@@ -44,6 +44,8 @@ jobs:
       - id: v
         run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
       - run: npm ci --no-audit --no-fund
+      - name: Unit tests
+        run: npm test
       - name: Сборка www/
         run: |
           npm run build:web
