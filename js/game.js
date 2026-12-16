@@ -1058,9 +1058,15 @@ function applyMe(me) {
     $('deathCam').classList.add('hidden');
   }
   L.alive = me.al;
+  if (G.mode === 'net' && !spawn) {
+    const error = Math.hypot(me.x - L.x, me.z - L.z);
+    if (error > 1.4) { L.x = me.x; L.z = me.z; L.y = me.y; }
+    else if (error > 0.12) { L.x = lerp(L.x, me.x, 0.28); L.z = lerp(L.z, me.z, 0.28); L.y = lerp(L.y, me.y, 0.25); }
+  }
   const changedSlot = me.inv.findIndex((id, i) => id && id !== L.inv[i]);
   L.inv = me.inv;
   [me.inv[0], me.inv[1], 'knife'].forEach((w) => { if (w && !L.ammo[w]) { const W = WEAPONS[w]; L.ammo[w] = { mag: W.mag || 0, res: W.reserve || 0 }; } });
+  if (G.mode === 'net' && me.ammo) for (const [wid, ammo] of Object.entries(me.ammo)) L.ammo[wid] = { mag: ammo.mag, res: ammo.res };
   // The snapshot is authoritative even when a purchase event and the new
   // inventory arrive in different WebSocket messages, or a slot is reused.
   if (spawn) L.slot = L.inv[0] ? 1 : L.inv[1] ? 2 : 3;
@@ -1331,10 +1337,12 @@ function meleeAttack(w) {
 function startReload() {
   const wid = curWeapon(), w = WEAPONS[wid], am = L.ammo[wid];
   if (!w || w.melee || !am || L.reloadT > 0 || am.mag >= w.mag || am.res <= 0) return;
+  if (G.mode === 'net') wsSend({ type: 'reload', w: wid });
   L.reloadT = w.reload; L.aim = false;
   sfx.reload('release', w);
 }
 function finishReload() {
+  if (G.mode === 'net') return; // multiplayer ammunition is committed by the server snapshot
   const wid = curWeapon(), w = WEAPONS[wid], am = L.ammo[wid];
   if (!am) return;
   const need = w.mag - am.mag, take = Math.min(need, am.res);
