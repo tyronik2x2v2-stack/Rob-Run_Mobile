@@ -616,20 +616,27 @@
         const tz = clamp(Number.isFinite(+s.z) ? +s.z : p.z, -MAP.d + RULES.radius, MAP.d - RULES.radius);
         let dx = tx - p.x, dz = tz - p.z;
         const distance = Math.hypot(dx, dz);
-        const maxStep = RULES.walk * 1.28 * elapsed + 0.14;
+        const maxStep = RULES.walk * 1.2 * elapsed + 0.035;
         if (distance > maxStep) { dx *= maxStep / distance; dz *= maxStep / distance; }
         const nx = p.x + dx, nz = p.z + dz;
         if (!blockedAt(nx, p.z, RULES.radius, p.y)) p.x = nx;
         if (!blockedAt(p.x, nz, RULES.radius, p.y)) p.z = nz;
         const floor = groundAt(p.x, p.z, RULES.radius - 0.05, p.y);
-        const wantedY = Number.isFinite(+s.y) ? +s.y : p.y;
-        p.y = clamp(wantedY, Math.max(0, p.y - 14 * elapsed - 0.12), Math.min(2.8, p.y + 10 * elapsed + 0.12));
-        p.y = Math.max(floor, p.y);
-        p.ground = p.y <= floor + 0.04;
+        const requestedY = Number.isFinite(+s.y) ? +s.y : p.y;
+        // The client may request a jump, but vertical motion is simulated here.
+        if (p.ground && requestedY > floor + 0.08) p.vy = RULES.jump;
+        p.vy = (p.vy || 0) - RULES.gravity * elapsed;
+        const nextY = p.y + p.vy * elapsed;
+        if (nextY <= floor) { p.y = floor; p.vy = 0; p.ground = true; }
+        else { p.y = Math.min(2.8, nextY); p.ground = false; }
         p.moved = Math.hypot(dx, dz) / elapsed;
       } else p.moved = 0;
-      if (Number.isFinite(+s.ya)) p.yaw = +s.ya;
-      if (Number.isFinite(+s.pi)) p.pitch = clamp(+s.pi, -1.5, 1.5);
+      if (Number.isFinite(+s.ya)) {
+        const delta = angDiff(p.yaw, +s.ya);
+        const maxTurn = 14 * elapsed + 0.08;
+        p.yaw += clamp(delta, -maxTurn, maxTurn);
+      }
+      if (Number.isFinite(+s.pi)) p.pitch = clamp(p.pitch + clamp(+s.pi - p.pitch, -10 * elapsed - 0.08, 10 * elapsed + 0.08), -1.5, 1.5);
       p.crouch = !!s.c; p.use = !!s.u;
       if (s.sl === 1 || s.sl === 2 || s.sl === 3) { if (p.inv[s.sl]) p.slot = s.sl; }
     }
@@ -638,11 +645,6 @@
       this.u();
       const p = this.players.get(id);
       if (!p || !p.alive || !this.canFight() || !s) return;
-      if (Number.isFinite(+s.ya)) {
-        const turn = Math.atan2(Math.sin(+s.ya - p.yaw), Math.cos(+s.ya - p.yaw));
-        if (Math.abs(turn) <= 1.25) p.yaw = +s.ya;
-      }
-      if (Number.isFinite(+s.pi) && Math.abs(+s.pi - p.pitch) <= 0.9) p.pitch = clamp(+s.pi, -1.5, 1.5);
       if (s.w) { for (const sl of [1, 2, 3]) if (p.inv[sl] === s.w) p.slot = sl; }
       const wid = p.inv[p.slot];
       const w = WEAPONS[wid];
@@ -676,10 +678,10 @@
       if (!rays.length || rays.length !== (w.pellets || 1)) return;
       p.ammo[wid].mag--;
       const moving = clamp((p.moved || 0) / RULES.walk, 0, 1);
-      let maxSpread = w.spread + w.moveSpread * moving + (p.ground ? 0 : 0.08) + 0.075;
+      let maxSpread = w.spread + w.moveSpread * moving + (p.ground ? 0 : 0.08) + 0.045;
       if (w.scope && !s.aim) maxSpread += w.noScopeSpread || 0;
       if (p.crouch) maxSpread *= 0.7;
-      maxSpread = Math.min(0.32, maxSpread + 0.025);
+      maxSpread = Math.min(0.32, maxSpread + 0.02);
       const baseX = -Math.sin(p.yaw) * Math.cos(p.pitch);
       const baseY = Math.sin(p.pitch);
       const baseZ = -Math.cos(p.yaw) * Math.cos(p.pitch);
