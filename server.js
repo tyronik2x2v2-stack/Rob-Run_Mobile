@@ -306,10 +306,11 @@ function startRankedMatch(map) {
     .map((ws) => ({ ws, entry: waiting.get(ws) }))
     .filter((item) => item.entry && item.ws.readyState === 1)
     .sort((a, b) => normStats(b.entry.acc).rating - normStats(a.entry.acc).rating);
+  const snakeTeams = ['t', 'ct', 'ct', 't', 't', 'ct', 'ct', 't', 't', 'ct'];
   for (const [index, item] of rankedEntries.entries()) {
     const { ws, entry } = item;
     const id = nextId++;
-    const preferredTeam = index % 2 === 0 ? 't' : 'ct';
+    const preferredTeam = snakeTeams[index];
     const p = room.match.addHuman(id, entry.acc.nick, preferredTeam, entry.acc.key === OWNER_NICK);
     if (!p) { waiting.delete(ws); send(ws, { type: 'queue', state: 'error', error: 'Не удалось распределить команду. Попробуй снова.' }); continue; }
     p.key = entry.acc.key;
