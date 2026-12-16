@@ -1,6 +1,6 @@
 {
   "name": "rob-run-mobile",
-  "version": "6.6.0",
+  "version": "6.7.0",
   "description": "Breach Point — тактический шутер 5×5 для телефонов (Android + iPhone): онлайн, боты, автообновление",
   "main": "server.js",
   "scripts": {
@@ -11,7 +11,8 @@
     "ios:sync": "npm run build:web && npx cap sync ios",
     "ios:open": "npx cap open ios",
     "android:add": "npm run build:web && npx cap add android",
-    "android:sync": "npm run build:web && npx cap sync android"
+    "android:sync": "npm run build:web && npx cap sync android",
+    "test": "node --test test/*.test.js"
   },
   "dependencies": {
     "@capgo/capacitor-updater": "6.53.0",
