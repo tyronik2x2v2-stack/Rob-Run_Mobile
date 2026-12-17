@@ -33,7 +33,7 @@ function toast(text, ms) {
 }
 
 /* ---------- Настройки ---------- */
-const SET = Object.assign({ sens: 1, vol: 0.8, hq: false, leftFire: true, finish: 'ember', sight: 'dynamic', rotateRadar: false },
+const SET = Object.assign({ sens: 1, vol: 0.8, hq: false, leftFire: true, finish: 'ember', sight: 'dynamic', rotateRadar: false, teamSize: 5 },
   (() => { try { return JSON.parse(localStorage.getItem('bp_settings') || '{}'); } catch (e) { return {}; } })());
 function saveSettings() { localStorage.setItem('bp_settings', JSON.stringify(SET)); }
 
@@ -2029,7 +2029,7 @@ function startSolo() {
   G.mode = 'solo';
   if (!ACC.nick) ACC.nick = 'Гость';
   buildMap(G.prefMap);
-  G.match = new SIM.Match({ firstId: 100, botSkill: lobby.skill(), map: G.prefMap });
+  G.match = new SIM.Match({ firstId: 100, botSkill: lobby.skill(), map: G.prefMap, teamSize: SET.teamSize });
   G.match.infinite = !!SET.infinite;
   G.match.headsOnly = !!SET.headsOnly;
   G.myId = 1;
