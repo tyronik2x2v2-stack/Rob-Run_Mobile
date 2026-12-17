@@ -56,7 +56,9 @@
 #menu .launch #level,#menu .launch #btnSolo{flex:1 1 46%;min-width:0}
 #menu #btnRanked{background:linear-gradient(110deg,#d7e7f5,#9bb8d2);color:#102033;border:0}
 #menu #btnRanked:after{content:' »';margin-left:.5em}
-#menu[data-mode=net] :is(#level,#btnSolo),#menu[data-mode=solo] #btnNet{display:none}
+#menu[data-mode=net] :is(#level,#btnSolo,#trainingRules),#menu[data-mode=solo] #btnNet{display:none}
+#menu .launch #trainingRules{flex:1 1 46%;min-width:0;background:#142b3b;color:#fff;border:1px solid #45697b;border-radius:4px;padding:.35em}
+#terminalStatus{position:absolute;left:50%;top:calc(47px + env(safe-area-inset-top));transform:translateX(-50%);white-space:nowrap;max-width:49vw;overflow:hidden;text-overflow:ellipsis;font-size:clamp(10px,2vw,13px);color:#fcd34d;background:#131b25d9;padding:4px 8px;border-radius:5px;pointer-events:none}
 #operatorStage,#preview{touch-action:none;cursor:grab}
 #operatorStage{flex:1;display:flex;align-items:flex-end;justify-content:center;padding-bottom:3vh}
 .stepper{justify-content:center;gap:12px;cursor:default;text-align:center}
