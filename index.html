@@ -206,6 +206,20 @@ input.field:focus{border-color:#f59e0b}
 #serverError{color:#fca5a5}
 .serverLink{background:none;border:0;color:#a6d8ff;padding:6px 0;text-align:left;font-size:12px}
 .serverActions{display:flex;gap:8px;margin-top:8px}
+
+/* Tactical preview: responsive interface, no extra rendering passes. */
+#menu{background:linear-gradient(90deg,rgba(9,14,19,.98),rgba(9,14,19,.88) 34%,rgba(9,14,19,.22) 68%,rgba(9,14,19,.08))}
+#menu>header{background:#101820e8;border-bottom:1px solid #bda16a66}
+#menu>header nav button{border-radius:2px;letter-spacing:.06em}
+#menu>header nav button:focus-visible,#menu button:focus-visible,#buyMenu button:focus-visible{outline:2px solid #e4bd76;outline-offset:2px}
+#matchOptions{scrollbar-width:thin;scrollbar-color:#a58c61 transparent}
+#menu .gold{background:linear-gradient(110deg,#d7b778,#a78a51);color:#14191e;border:1px solid #e8cb90;box-shadow:none}
+#buyMenu .panel{background:#111a23f5;border:1px solid #a58c6177}
+#buyGrid{gap:10px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+#buyGrid button{transition:background-color .12s,border-color .12s;touch-action:manipulation}
+#buyGrid button:focus-visible{outline:2px solid #e4bd76}
+@media(prefers-reduced-motion:reduce){#menu *,#buyMenu *{animation:none!important;transition:none!important}}
+
 </style>
 <link rel="stylesheet" href="assets/fps/interface.css">
 <style>
