@@ -30,6 +30,7 @@
 |---|---|---|
 | 🤖 Android | `BreachPoint-X.Y.Z.apk` | открыть на телефоне → разрешить установку → «Установить» |
 | 🍏 iPhone / iPad | `BreachPoint-unsigned-X.Y.Z.ipa` | подписать своим Apple ID (Sideloadly / AltStore / Xcode) |
+| 💻 Windows (ПК) | `BreachPoint-PC-X.Y.Z.exe` / `BreachPoint-PC-X.Y.Z.zip` | запусти exe → «Подробнее» → «Выполнить в любом случае»; zip — распаковать и запустить |
 | 🌐 Браузер | — | `node server.js` и открыть `http://<IP>:3000` |
 
 Игра работает в альбомной ориентации: поверни телефон горизонтально.
@@ -156,6 +157,12 @@ npm run android:add   # Android-проект (нужен Android SDK), даль�
 npm run ios:add       # iOS-проект (нужен Mac + Xcode)
 OWNER_PASSWORD=мой-пароль node server.js   # веб-версия и онлайн на :3000
 ```
+
+## 🖥 Версия для ПК (Windows)
+
+Сборка: `npm run desktop:build` (нужны `npm install --no-save electron electron-builder png-to-ico`).
+Workflow `.github/workflows/desktop-release.yml` (если добавлен) собирает установщик
+`BreachPoint-PC-X.Y.Z.exe` и портативную `BreachPoint-PC-X.Y.Z.zip` и прикрепляет их к релизу.
 
 ## 🎨 3D-модели (CC0)
 
