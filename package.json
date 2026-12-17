@@ -2,7 +2,7 @@
   "name": "rob-run-mobile",
   "version": "6.8.0",
   "description": "Breach Point — тактический шутер 5×5 для телефонов (Android + iPhone): онлайн, боты, автообновление",
-  "main": "server.js",
+  "main": "desktop/main.js",
   "scripts": {
     "capacitor:sync:after": "node scripts/ios-motion.js",
     "start": "node server.js",
@@ -12,7 +12,9 @@
     "ios:open": "npx cap open ios",
     "android:add": "npm run build:web && npx cap add android",
     "android:sync": "npm run build:web && npx cap sync android",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "desktop:start": "electron .",
+    "desktop:build": "npm run build:web && electron-builder --win --publish never"
   },
   "dependencies": {
     "@capgo/capacitor-updater": "6.53.0",
@@ -27,5 +29,39 @@
     "@capacitor/cli": "^6.2.4",
     "@capacitor/core": "^6.2.4",
     "@capacitor/ios": "^6.2.4"
+  },
+  "author": "Breach Point",
+  "build": {
+    "appId": "ru.breachpoint.desktop",
+    "productName": "Breach Point",
+    "author": "Breach Point",
+    "directories": {
+      "output": "dist-desktop"
+    },
+    "files": [
+      "desktop/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "www",
+        "to": "www"
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "zip"
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "allowToChangeInstallationDirectory": false
+    },
+    "compression": "maximum"
   }
 }
