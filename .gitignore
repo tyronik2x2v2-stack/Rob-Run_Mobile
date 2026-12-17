@@ -6,3 +6,5 @@ server.log
 
 /android/
 /ios/
+dist-desktop/
+build/
