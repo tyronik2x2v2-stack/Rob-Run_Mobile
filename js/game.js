@@ -113,7 +113,7 @@ function onResize() {
 }
 function applyQuality() {
   if (!renderer) return;
-  renderer.setPixelRatio(Math.min(devicePixelRatio, SET.hq ? 2 : 1.3));
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, SET.hq ? 2 : (isTouch ? 1.15 : 1.3)));
   renderer.shadowMap.autoUpdate = !!SET.hq;
   renderer.shadowMap.needsUpdate = true;
   district.quality();
