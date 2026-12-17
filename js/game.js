@@ -1706,6 +1706,18 @@ function updateHud() {
   $('wName').textContent = w.name + (L.reloadT > 0 ? ' · перезарядка…' : '');
   $('ammoVal').textContent = w.melee ? '—' : G.mode === 'solo' && G.match.infinite ? '∞' : (am ? am.mag : 0);
   $('reserveVal').textContent = w.melee ? '—' : (am ? am.res : 0);
+  const terminals = G.mode === 'solo' ? G.match?.terminal?.sites : null;
+  const terminalStatus = $('terminalStatus');
+  terminalStatus.classList.toggle('hidden', !terminals);
+  if (terminals) {
+    const id = L.alive ? SIM.inSite(L.x, L.z) : null;
+    const site = id && terminals[id];
+    const line = !site ? 'Терминалы A и B · удерживай зону 3 с'
+      : site.contested ? 'Терминал ' + id + ' · в зоне противник'
+      : site.owner === G.team ? 'Терминал ' + id + ' · под нашим контролем'
+      : 'Терминал ' + id + ' · ' + Math.floor(100 * site.progress / SIM.TERMINAL_RULES.capture) + '%';
+    if (terminalStatus.textContent !== line) terminalStatus.textContent = line;
+  }
   // заряд / разминирование
   const iCarry = G.bomb.s === 'carried' && G.bomb.c === G.myId;
   $('bombIcon').classList.toggle('hidden', !iCarry);
@@ -1768,6 +1780,17 @@ function drawMinimap() {
   }
   const g = mm.g;
   g.clearRect(0, 0, mm.cv.width, mm.cv.height);
+  const jam = G.mode === 'solo' ? G.match?.radarJamRemaining(G.team) || 0 : 0;
+  if (jam > 0) {
+    g.save();
+    g.fillStyle = '#fbbf24';
+    g.font = 'bold 21px sans-serif';
+    g.textAlign = 'center';
+    g.fillText('РАДАР ОТКЛЮЧЁН', mm.cv.width / 2, mm.cv.height / 2 - 4);
+    g.fillText(Math.ceil(jam) + ' с', mm.cv.width / 2, mm.cv.height / 2 + 25);
+    g.restore();
+    return;
+  }
   g.save();
   if (SET.rotateRadar && L.alive) {
     const center = mmPt(L.x, L.z);
@@ -1776,6 +1799,16 @@ function drawMinimap() {
     g.translate(-center.x, -center.y);
   }
   g.drawImage(mm.bg, 0, 0);
+  const terminals = G.mode === 'solo' ? G.match?.terminal?.sites : null;
+  if (terminals) {
+    for (const [id, terminal] of Object.entries(terminals)) {
+      const site = MAP.sites[id];
+      const p = mmPt(site.x, site.z);
+      g.strokeStyle = TEAM_COLOR[terminal.owner] || '#fbbf24';
+      g.lineWidth = 2;
+      g.beginPath(); g.arc(p.x, p.y, 12, 0, Math.PI * 2); g.stroke();
+    }
+  }
   const t = now();
   for (const a of actors.values()) {
     if (!a.alive) continue;
@@ -2009,6 +2042,12 @@ function flushSoloEvents() {
   if (!G.match) return;
   const evs = G.match.events.splice(0);
   if (evs.length) handleEvents(evs);
+  const capture = evs.find((e) => e.e === 'terminalCapture');
+  if (capture) {
+    toast(capture.team === G.team
+      ? 'Терминал ' + capture.site + ' захвачен · радар соперника отключён'
+      : 'Соперник захватил терминал ' + capture.site + ' · наш радар отключён');
+  }
 }
 let soloAcc = 0, boardAcc = 0;
 function soloStep(dt) {
@@ -2029,7 +2068,11 @@ function startSolo() {
   G.mode = 'solo';
   if (!ACC.nick) ACC.nick = 'Гость';
   buildMap(G.prefMap);
-  G.match = new SIM.Match({ firstId: 100, botSkill: lobby.skill(), map: G.prefMap, teamSize: Number($('teamSize')?.value || SET.teamSize) });
+  G.match = new SIM.Match({
+    firstId: 100, botSkill: lobby.skill(), map: G.prefMap,
+    teamSize: Number($('teamSize')?.value || SET.teamSize),
+    terminalTraining: $('trainingRules').value === 'terminal'
+  });
   G.match.infinite = !!SET.infinite;
   G.match.headsOnly = !!SET.headsOnly;
   G.myId = 1;

@@ -53,6 +53,8 @@
     walk: 5.3, eye: 1.62, crouchEye: 1.15, radius: 0.35, gravity: 20, jump: 6.9, boomRadius: 14
   };
 
+  const TERMINAL_RULES = Object.freeze({ capture: 3, jam: 12 });
+
   /* ======================= Карты (все оригинальные) ======================= */
   const MAPS = {};
   /* ---------- «Песчаник»: склады в пустыне ---------- */
@@ -353,6 +355,8 @@
       this.time = 0;
       this.usedNames = new Set();
       this.mapId = MAPS[opts.map] ? opts.map : 'sand';
+      this.terminalTraining = opts.terminalTraining === true;
+      this.terminal = null;
       this.teamSize = Math.max(1, Math.min(5, Number(opts.teamSize) || RULES.teamSize));
       useMap(this.mapId);
     }
@@ -448,6 +452,12 @@
         p.hits.clear();
       }
       this.phase = 'freeze'; this.timer = RULES.freeze; this.elapsed = 0;
+      if (this.terminalTraining) {
+        this.terminal = { sites: {}, jamUntil: { t: 0, ct: 0 } };
+        for (const id of Object.keys(this.u().sites)) {
+          this.terminal.sites[id] = { owner: null, team: null, progress: 0, contested: false };
+        }
+      }
       this.bomb = { s: 'none', x: 0, z: 0, c: 0, site: null, t: 0, prog: 0, by: 0 };
       for (const team of ['t', 'ct']) {
         this.list(team).forEach((p, i) => {
@@ -799,6 +809,40 @@
       return null;
     }
 
+    /* ---------- Терминалы (только локальная тренировка) ---------- */
+    radarJamRemaining(team) {
+      return this.terminal ? Math.max(0, (this.terminal.jamUntil[team] || 0) - this.time) : 0;
+    }
+    updateTerminals(dt) {
+      if (!this.terminal || !['live', 'planted'].includes(this.phase)) return;
+      const occupied = {};
+      for (const p of this.players.values()) {
+        if (!p.alive) continue;
+        const id = inSite(p.x, p.z);
+        if (id) (occupied[id] ||= new Set()).add(p.team);
+      }
+      for (const [id, site] of Object.entries(this.terminal.sites)) {
+        const teams = occupied[id];
+        site.contested = (teams?.size || 0) > 1;
+        const team = teams?.size === 1 ? teams.values().next().value : null;
+        if (!team || team === site.owner) {
+          site.team = null;
+          site.progress = 0;
+          continue;
+        }
+        if (team !== site.team) { site.team = team; site.progress = 0; }
+        site.progress += dt;
+        if (site.progress + 1e-8 >= TERMINAL_RULES.capture) {
+          site.owner = team;
+          site.team = null;
+          site.progress = 0;
+          const opponent = team === 't' ? 'ct' : 't';
+          this.terminal.jamUntil[opponent] = this.time + TERMINAL_RULES.jam;
+          this.emit({ e: 'terminalCapture', site: id, team });
+        }
+      }
+    }
+
     /* ---------- главный шаг ---------- */
     tick(dt) {
       this.u();
@@ -825,6 +869,7 @@
       this.updateBomb(dt);
       for (const p of this.players.values()) if (p.bot && p.alive) this.botThink(p, dt);
       this.checkElim();
+      this.updateTerminals(dt);
     }
 
     /* ======================= Боты ======================= */
@@ -1039,7 +1084,7 @@
   }
 
   return {
-    WEAPONS, GEAR, BUY_ORDER, W_IDS, RULES, MAPS, MAP_IDS, useMap, Match, cur: () => ({ map: MAP, boxes: BOXES }),
+    WEAPONS, GEAR, BUY_ORDER, W_IDS, RULES, TERMINAL_RULES, MAPS, MAP_IDS, useMap, Match, cur: () => ({ map: MAP, boxes: BOXES }),
     groundAt, blockedAt, moveActor, rayBoxes, lineOfSight, rayActor, eyeY, inSite, nearestNode, findPath, defaultPistol
   };
 });
