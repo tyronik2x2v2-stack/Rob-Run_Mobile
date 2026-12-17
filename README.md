@@ -173,3 +173,8 @@ OWNER_PASSWORD=мой-пароль node server.js   # веб-версия и о�
 Шрифт Oswald распространяется по SIL Open Font License. Текст лицензии находится в `assets/fps/fonts/Oswald-LICENSE.txt`. Иллюстрация на экране входа создана для Breach Point с помощью генератора изображений.
 
 Игра использует Three.js r128, `RGBELoader`, `GLTFLoader` и `SkeletonUtils`. Анимации идут через `AnimationMixer`, звуки синтезируются WebAudio.
+
+
+### Версия 6.8.0
+
+Добавлен выбор размера тренировочного матча с ботами от 1×1 до 5×5. Релиз собирается GitHub Actions для Android и iPhone.
