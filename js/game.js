@@ -2029,7 +2029,7 @@ function startSolo() {
   G.mode = 'solo';
   if (!ACC.nick) ACC.nick = 'Гость';
   buildMap(G.prefMap);
-  G.match = new SIM.Match({ firstId: 100, botSkill: lobby.skill(), map: G.prefMap, teamSize: SET.teamSize });
+  G.match = new SIM.Match({ firstId: 100, botSkill: lobby.skill(), map: G.prefMap, teamSize: Number($('teamSize')?.value || SET.teamSize) });
   G.match.infinite = !!SET.infinite;
   G.match.headsOnly = !!SET.headsOnly;
   G.myId = 1;
