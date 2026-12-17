@@ -353,6 +353,7 @@
       this.time = 0;
       this.usedNames = new Set();
       this.mapId = MAPS[opts.map] ? opts.map : 'sand';
+      this.teamSize = Math.max(1, Math.min(5, Number(opts.teamSize) || RULES.teamSize));
       useMap(this.mapId);
     }
     u() { return useMap(this.mapId); }
@@ -384,8 +385,8 @@
       this.u();
       const humans = (t) => this.list(t).filter((p) => !p.bot).length;
       let team = pref === 't' || pref === 'ct' ? pref : (humans('t') <= humans('ct') ? 't' : 'ct');
-      if (humans(team) >= RULES.teamSize) team = team === 't' ? 'ct' : 't';
-      if (humans(team) >= RULES.teamSize) return null;
+      if (humans(team) >= this.teamSize) team = team === 't' ? 'ct' : 't';
+      if (humans(team) >= this.teamSize) return null;
       // занимаем место бота
       const bot = this.list(team).filter((p) => p.bot).sort((a, b) => a.alive - b.alive)[0];
       if (bot) this.removePlayer(bot.id);
@@ -406,8 +407,8 @@
       if (this.noBots) return;
       for (const team of ['t', 'ct']) {
         let list = this.list(team);
-        while (list.length > RULES.teamSize && list.some((p) => p.bot)) { this.removePlayer(list.find((p) => p.bot).id); list = this.list(team); }
-        while (list.length < RULES.teamSize) { this.newPlayer(this.nextId++, this.botName(), team, true); list = this.list(team); }
+        while (list.length > this.teamSize && list.some((p) => p.bot)) { this.removePlayer(list.find((p) => p.bot).id); list = this.list(team); }
+        while (list.length < this.teamSize) { this.newPlayer(this.nextId++, this.botName(), team, true); list = this.list(team); }
       }
     }
     humansCount() { return this.list().filter((p) => !p.bot).length; }
