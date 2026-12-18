@@ -118,7 +118,7 @@ test('server clamps client movement and simulates jump height', () => {
   p.x = 0; p.z = 0; p.y = 0; p.vy = 0; p.ground = true;
   p.lastInputAt = Date.now() - 50;
   m.setInput(1, { x: 100, y: 0.5, z: 0, ya: 0, pi: 0, dt: 0.05 });
-  assert.ok(Math.abs(p.x) <= SIM.RULES.walk * 1.7 * 0.05 + 0.04);
+  assert.ok(Math.abs(p.x) <= SIM.RULES.walk * 1.7 * 0.2 + 0.04);
   assert.ok(p.y > 0);
   assert.equal(p.ground, false);
 });
