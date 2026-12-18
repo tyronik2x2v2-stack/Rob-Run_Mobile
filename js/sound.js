@@ -238,7 +238,10 @@ const sfx = (() => {
     beep: v => play('1780', 0.45 * Math.max(0.25, v)),
     buy: () => cue(880, 1320), win: () => cue(523, 784, 988, 1175),
     lose: () => cue(392, 330, 247), start: () => cue(523, 784),
-    plant: () => cue(1350, 1350, 1750), msg: () => cue(1024), cash: () => cue(1470)
+    plant: () => cue(1350, 1350, 1750), msg: () => cue(1024), cash: () => cue(1470),
+    found: () => cue(784, 1047, 1319, 1568), tick: () => play('click', 0.08, null, null, 0, 1.7),
+    spawn: () => play('draw', 0.1, null, null, 0, 0.7),
+    reveal: tier => tier >= 3 ? cue(523, 659, 784, 1047, 1319) : tier >= 1 ? cue(659, 880, 1175) : cue(880, 1175)
   };
 })();
 if (typeof module !== 'undefined') module.exports = soundDesign;

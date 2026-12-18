@@ -329,8 +329,11 @@ const district = (() => {
       const lampMat = new THREE.MeshBasicMaterial({ color: 0xf2f6ff });
       const caseMat = new THREE.MeshLambertMaterial({ color: 0x2c333b });
       for (const lx of [-15.5, -4, 4, 15.5]) for (const lz of [-10.5, 10.5]) {
-        root.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.14, 0.5), lampMat), { position: new THREE.Vector3(lx, 5.6, lz) }));
-        root.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.22, 0.8), caseMat), { position: new THREE.Vector3(lx, 5.78, lz) }));
+        const lamp = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.14, 0.5), lampMat);
+        lamp.position.set(lx, 5.6, lz);
+        const housing = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.22, 0.8), caseMat);
+        housing.position.set(lx, 5.78, lz);
+        root.add(lamp, housing);
       }
       const cable = new THREE.MeshBasicMaterial({ color: 0x171c23 });
       for (const cx of [-15, 15]) {

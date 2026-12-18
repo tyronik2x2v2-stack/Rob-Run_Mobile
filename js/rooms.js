@@ -111,7 +111,7 @@ const directRooms = (() => {
     if (!window.Peer || !window.RTCPeerConnection) return status('Открой игру в браузере с WebRTC.');
     const code=mode==='join' ? $('inviteCode').value.toUpperCase().trim() :
       mode==='quick' ? 'OPEN-'+G.prefMap.toUpperCase() : random();
-    if (!/^[A-HJ-NP-Z2-9]{8}$|^OPEN-(SAND|BAZAAR|PORT)$/.test(code))
+    if (!/^[A-HJ-NP-Z2-9]{8}$|^OPEN-(SAND|BAZAAR|PORT|TOWER|METRO)$/.test(code))
       return status('Проверь код комнаты.');
     const name=$('roomNick').value.trim().slice(0,16);
     if (!name) return status('Введи имя игрока.');

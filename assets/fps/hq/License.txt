@@ -1,0 +1,10 @@
+SPDX-License-Identifier: CC0-1.0
+Ultimate Modular Sci-Fi Pack — by Quaternius (https://quaternius.com/packs/ultimatemodularscifi.html)
+Source used: https://github.com/Malcolmnixon/Quaternius-Modular-Scifi-Pack (CC0 1.0, Godot port of the pack)
+The meshes were converted from the Godot scenes to binary glTF (.glb) for Breach Point.
+Used in the main-menu "HQ" lobby: floor tiles, walls, columns, platforms, consoles, crates.
+
+Creative Commons Zero 1.0 Universal (CC0 1.0) — Public Domain Dedication
+https://creativecommons.org/publicdomain/zero/1.0/
+You may copy, modify, distribute and use this artwork for any purpose, including commercially,
+without asking permission or providing attribution.

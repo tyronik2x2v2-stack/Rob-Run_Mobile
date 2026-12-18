@@ -54,15 +54,19 @@ const hub = (() => {
     page=next;
     document.querySelectorAll('#menu nav [data-page]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.page===page));
     $('playPage').classList.toggle('hidden',active());
-    $('storePage').classList.toggle('hidden',!active());
+    $('storePage').classList.toggle('hidden',!active() || page==='cases');
+    $('casesPage').classList.toggle('hidden',page!=='cases');
+    $('hqTags').classList.toggle('hidden',active());
     $('credits').textContent=collection.credits;
+    if (page==='cases') { equipment.remove(pivot); pivot=null; cases.open(); return; }
     if (!active()) { equipment.remove(pivot); pivot=null; return; }
     selected=page==='locker'?SET.finish:collection.skins.find(([id,,cost])=>cost&&!collection.owns(id))?.[0] || SET.finish;
     $('skinList').scrollTop=0;
     sync();
   }
   function sync(){
-    if(!active())return;
+    $('credits').textContent=collection.credits;
+    if(!active()||page==='cases')return;
     const locker=page==='locker';
     const visible=collection.skins.filter(([id,,price])=>locker?collection.owns(id):price);
     if(!visible.some(([id])=>selected===id))selected=visible[0][0];
@@ -110,6 +114,7 @@ const hub = (() => {
     yaw=.14; pitch=-.12; drift=0;
   }
   function frame(dt){
+    if(page==='cases'){cases.frame(dt);return;}
     const w=$('preview').clientWidth,h=$('preview').clientHeight;
     if(!w || !h || !pivot)return;
     const ratio=Math.min(devicePixelRatio,2);
@@ -143,7 +148,8 @@ const hub = (() => {
       if(price)button('Продать · '+resale+' КР',()=>actions('sell'));
       if(id===SET.finish)button('✓ Выбрано',null);
       else button('Применить',()=>{collection.trade(id,'equip');sync();},true);
-    } else if(price>collection.credits)button('Не хватает '+(price-collection.credits)+' КР',null);
+    } else if(item()[3]==='case')button('Только из кейса',null);
+    else if(price>collection.credits)button('Не хватает '+(price-collection.credits)+' КР',null);
     else button('Купить · '+price+' КР',()=>actions('buy'),true);
   }
   return {open,init,frame,active,sync};

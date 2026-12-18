@@ -362,16 +362,18 @@ input.field:focus{border-color:#f59e0b}
       <button data-page="play">Играть</button>
       <button data-page="locker">Инвентарь</button>
       <button data-page="shop" id="btnMarket">Магазин</button>
+      <button data-page="cases" id="btnCases">Кейсы</button>
       <button id="btnTop">Рейтинг</button>
     </nav>
     <b class="wallet"><span id="credits"></span> КР</b>
     <button id="btnSettings" aria-label="Настройки"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 6h6m4 0h10M2 12h12m4 0h4M2 18h4m4 0h12"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg></button>
   </header>
+  <div id="hqTags" aria-hidden="true"></div>
   <div id="playPage">
     <div id="matchOptions">
       <div id="profile">
         <div id="lvl"><span id="lvlNum">1</span><small>УР.</small></div>
-        <div><div class="nm" id="accNick"></div><div class="st" id="accStats"></div><div class="xp"><i id="xpBar"></i></div></div>
+        <div><div class="nm"><span id="accNick"></span><b id="rankBadge" class="rankBadge">1 000</b></div><div class="st" id="accStats"></div><div class="xp"><i id="xpBar"></i></div></div>
         <button id="btnLogout">Войти</button>
       </div>
       <div class="queue"><button data-mode="net">Онлайн</button><button data-mode="solo">Тренировка с ботами</button></div>
@@ -409,8 +411,24 @@ input.field:focus{border-color:#f59e0b}
       <small>Облики хранятся на устройстве. За обычный раунд +50 КР при победе и +20 КР при поражении.</small>
     </div>
   </div>
-  <footer><button id="btnHelp">Помощь</button><button id="menuServer">Игровой сервер</button><button id="updateCheck">Обновления · <span id="verLabel">v6.6.0</span></button></footer>
+  <div id="casesPage" class="hidden">
+    <div id="caseShelf">
+      <div class="kicker">КЕЙС  /  <span>ПОЛЕВАЯ СЕРИЯ</span></div>
+      <div class="caseBox"><i></i><b>Полевой кейс</b><small>8 оформлений оружия</small></div>
+      <div class="caseButtons"><button class="gold" id="caseBuy">Открыть · 150 КР</button><button id="caseFree">Бесплатный кейс дня</button></div>
+      <div id="caseOdds"></div>
+      <small class="caseNote">Кейсы открываются только за КР, заработанные в матчах. Повтор возвращает 60% стоимости оформления.</small>
+    </div>
+    <div id="caseSide"><div class="kicker">СОДЕРЖИМОЕ</div><div id="caseContents"></div></div>
+    <div id="caseRoll" class="hidden"><div id="caseWindow"><div id="caseStrip"></div><i class="caseMarker"></i></div></div>
+    <div id="caseResult" class="hidden"><div class="casePrizeCard"><small id="casePrizeTier"></small><div id="casePrize"></div><b id="casePrizeName"></b><span id="casePrizeNote"></span><div class="caseActions"><button id="caseEquip" class="gold">Применить</button><button id="caseAgain">Ещё кейс</button><button id="caseDone">Готово</button></div></div></div>
+  </div>
+  <footer><button id="btnHelp">Помощь</button><button id="menuServer">Игровой сервер</button><button id="updateCheck">Обновления · <span id="verLabel">v7.0.0</span></button></footer>
 </div>
+
+<div id="mmBar" class="hidden" role="status"><i class="mmSpin"></i><div><b id="mmTitle"></b><small id="mmSub"></small></div><span id="mmTime">0:00</span><button id="mmCancel" aria-label="Отменить поиск">✕</button></div>
+<div class="overlay hidden" id="mmFound"><div class="mmCard"><small>МАТЧ НАЙДЕН</small><img id="mmMap" alt=""><b id="mmMapName"></b><span id="mmMode"></span><div id="mmDots"></div><button id="mmAccept">Принять</button><div class="mmLeft"><i id="mmLeft"></i></div></div></div>
+<div class="hidden" id="mmLoad"><div id="mmLoadImg"></div><div class="mmLoadInfo"><small>ЗАГРУЗКА КАРТЫ</small><b id="mmLoadMap"></b><span id="mmLoadDesc"></span><em id="mmLoadTeam"></em><p id="mmLoadTip"></p><div class="mmLoadTrack"><i id="mmLoadBar"></i></div></div></div>
 
 <div class="overlay hidden" id="rooms">
   <div class="panel">
@@ -555,6 +573,9 @@ input.field:focus{border-color:#f59e0b}
 <script src="vendor/profile-kdf.js"></script>
 <script src="js/profiles.js"></script>
 <script src="js/hub.js"></script>
+<script src="js/hq.js"></script>
+<script src="js/queue.js"></script>
+<script src="js/cases.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>

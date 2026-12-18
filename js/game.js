@@ -57,6 +57,8 @@ const MODEL_LIST = {
   'ind-g': 'assets/fps/ind/building-g.glb', 'ind-k': 'assets/fps/ind/building-k.glb',
   chimney: 'assets/fps/ind/chimney-large.glb', tank: 'assets/fps/ind/detail-tank.glb'
 };
+// штаб в главном меню (Quaternius «Ultimate Modular Sci-Fi», CC0)
+if (typeof HQ_MODELS !== 'undefined') HQ_MODELS.forEach((n) => { MODEL_LIST['hq:' + n] = 'assets/fps/hq/' + n + '.glb'; });
 const modelReady = (k) => !!(MODEL[k] && MODEL[k].isObject3D);
 
 function loadAll() {
@@ -511,7 +513,7 @@ function makeBombMesh() {
 }
 
 /* ---------- Автообновление ---------- */
-const APP_VERSION = '6.6.0';
+const APP_VERSION = '7.0.0';
 const GH_REPO = 'tyronik2x2v2-stack/Rob-Run_Mobile';
 const RELEASES_API = 'https://api.github.com/repos/' + GH_REPO + '/releases?per_page=15';
 const UPD = { busy: false, ready: null, lastCheck: 0, version: '', progress: 0, registration: null };
@@ -2114,10 +2116,12 @@ async function startNet(mode = 'casual') {
       $('btnLogout').disabled = true;
       if (rankedButton) rankedButton.textContent = 'Отменить поиск';
       $('netStatus').textContent = 'Поиск рейтингового матча · ' + m.players + ' / ' + m.required + ' игроков';
+      matchQueue.queue(m.players, m.required, () => wsSend({ type: 'cancel_queue' }));
     } else if (m.type === 'queue' && (m.state === 'cancelled' || m.state === 'error')) {
       G.queueMode = false;
       if (rankedButton) rankedButton.textContent = 'Рейтинговый матч';
       $('netStatus').textContent = m.state === 'cancelled' ? 'Поиск отменён.' : (m.error || 'Не удалось найти матч.');
+      matchQueue.idle();
       disable(false);
       if (G.ws === ws) { G.ws = null; ws.close(); }
     } else if (m.type === 'welcome') {
@@ -2143,6 +2147,7 @@ async function startNet(mode = 'casual') {
   ws.onclose = () => {
     clearTimeout(failT);
     disable(false);
+    if (!G.running) matchQueue.idle();
     if (G.ws !== ws) return;
     G.ws = null;
     G.queueMode = false;
@@ -2164,6 +2169,8 @@ function enterGame() {
   $('fireBtnL').classList.toggle('hidden', !SET.leftFire || !isTouch);
   if (!isTouch) { $('stickZone').classList.add('hidden'); ['fireBtn', 'aimBtn', 'jumpBtn', 'crouchBtn', 'reloadBtn'].forEach((id) => $(id).classList.add('hidden')); }
   showcase.group && (showcase.group.visible = false);
+  hq.leave();
+  matchQueue.reveal();
   for (const a of actors.values()) a.body.group.visible = true;
   if (G.mode === 'net') {
     L.slot = 2; L.inv = [null, SIM.defaultPistol(G.team)];
@@ -2197,6 +2204,7 @@ const showcase = { group: null, body: null, yaw: 0, idx: 0, t: 0 };
 const SHOW_LIST = [['ct', 0], ['t', 0], ['ct', 1], ['t', 1], ['ct', 2], ['t', 2]];
 function scRot(x, z) { const a = MAP.showcase.a; return [x * Math.cos(a) + z * Math.sin(a), -x * Math.sin(a) + z * Math.cos(a)]; }
 function buildShowcase() {
+  if (hq.ready()) { hq.sync(); return; }
   equipment.remove(showcase.group);
   const [team, v] = SHOW_LIST[showcase.idx % SHOW_LIST.length];
   const body = makeBody(team, v, 'menu');
@@ -2232,7 +2240,8 @@ const collection = (() => {
   const skins = [
     ['ember','Янтарь',0], ['ice','Лёд',0], ['graphite','Графит',0],
     ['orchid','Неон',200], ['toxic','Кислота',350], ['sunset','Закат',500],
-    ['tide','Прилив',150], ['ruby','Разлом',400], ['solar','Зенит',600]
+    ['tide','Прилив',150], ['ruby','Разлом',400], ['solar','Зенит',600],
+    ['aurora','Аврора',1200,'case'], ['gold','Золото',2500,'case']
   ];
   const data = Object.assign({credits:250, owned:[], training:null}, JSON.parse(localStorage.getItem('bp_collection') || '{}'));
   const save = () => localStorage.setItem('bp_collection',JSON.stringify(data));
@@ -2283,7 +2292,25 @@ const collection = (() => {
       target.innerHTML=r.top.length ? '<div>ELO · старт 1000 · учитываются только рейтинговые матчи 5×5</div>'+rows(r.top.slice(0,20).map(p=>({...p,me:p.nick===ACC.nick,score:p.rating??p.score??1000}))) : 'На сервере пока нет игроков.';
     } catch { target.textContent='Сервер недоступен. Таблица тренировок работает без сети.'; }
   }
-  return {options,skins,owns,trade,get credits(){return data.credits;},reward,ranking};
+  // Cases: spend credits, then either a new finish or credits for a duplicate.
+  function spend(amount) {
+    if (!(amount >= 0) || data.credits < amount) return false;
+    data.credits -= amount; save(); return true;
+  }
+  function grant(id) {
+    const item = skins.find(([key])=>key===id);
+    if (!item) return null;
+    if (owns(id)) { const back = Math.floor(item[2] * .6); data.credits += back; save(); return {dup:true, credits:back}; }
+    data.owned.push(id); save(); options();
+    return {dup:false, credits:0};
+  }
+  function equip(id) { if (owns(id)) { SET.finish = id; saveSettings(); options(); buildShowcase(); } }
+  function freeCase() {
+    const day = new Date().toISOString().slice(0,10);
+    return data.freeDay !== day;
+  }
+  function useFree() { data.freeDay = new Date().toISOString().slice(0,10); save(); }
+  return {options,skins,owns,trade,get credits(){return data.credits;},reward,ranking,spend,grant,equip,freeCase,useFree};
 })();
 
 function levelOf(st) {
@@ -2292,19 +2319,32 @@ function levelOf(st) {
   const a = (lvl - 1) * (lvl - 1) * 120, b = lvl * lvl * 120;
   return { lvl, frac: (xp - a) / (b - a) };
 }
+// ELO bands, each with its own colour on the rating badge.
+const RANK_TIERS = [[1100, '#b0c3d9', 'Новобранец'], [1250, '#8cc6ff', 'Боец'], [1400, '#4b7bff', 'Ветеран'],
+  [1550, '#8a52ff', 'Специалист'], [1700, '#d63ae8', 'Мастер'], [1850, '#ec4b4b', 'Элита'], [Infinity, '#f0b93a', 'Легенда']];
+function rankTier(rating) {
+  const [, color, name] = RANK_TIERS.find(([max]) => rating < max);
+  return { color, name };
+}
 function updateMenuHeader() {
   const st = ACC.stats || {};
   const lv = levelOf(st);
   $('lvlNum').textContent = lv.lvl;
   $('xpBar').style.width = Math.round(lv.frac * 100) + '%';
   const kd = st.deaths ? (st.kills / st.deaths).toFixed(2) : (st.kills || 0).toFixed(2);
-  $('accStats').textContent = (ACC.local ? 'На устройстве · ' : '') + 'ELO ' + (st.rating || 1000) + '  ·  K/D ' + kd + '  ·  Побед ' + (st.wins || 0) + '  ·  Матчей ' + (st.matches || 0);
+  const rating = st.rating || 1000, tier = rankTier(rating);
+  $('accStats').textContent = (ACC.local ? 'На устройстве · ' : '') + 'K/D ' + kd + '  ·  Побед ' + (st.wins || 0) + '  ·  Матчей ' + (st.matches || 0);
+  const badge = $('rankBadge');
+  badge.textContent = rating.toLocaleString('ru-RU');
+  badge.style.setProperty('--tier', tier.color);
+  badge.title = 'Рейтинг ELO · ' + tier.name;
 }
 function showMenu() {
   if (UPD.ready) readyUpdate(UPD.ready);
   $('auth').classList.add('hidden');
   $('menu').classList.remove('hidden');
-  if (showcase.group) showcase.group.visible = true; else buildShowcase();
+  if (hq.ready()) hq.enter();
+  else if (showcase.group) showcase.group.visible = true; else buildShowcase();
   applyAccount();
   hub.open("play");
 }
@@ -2356,7 +2396,7 @@ function setupMenu() {
 
   $('btnNet').onclick = () => { sfx.click(); audio(); startNet('casual'); };
   $('btnRanked').onclick = () => { sfx.click(); audio(); startNet('ranked'); };
-  $('btnSolo').onclick = () => { sfx.click(); audio(); startSolo(); };
+  matchQueue.init();
 
   $('btnHelp').onclick = () => { sfx.click(); info('КАК ИГРАТЬ', HELP); };
   $('infoClose').onclick = () => { sfx.click(); $('infoOv').classList.add('hidden'); };
@@ -2422,6 +2462,9 @@ function frame() {
     if (mmT <= 0) { mmT = 0.12; drawMinimap(); }
   } else if (window.DEBUG_CAM) {
     window.DEBUG_CAM(dt);
+  } else if (hq.ready() && !$('menu').classList.contains('hidden')) {
+    hq.frame(dt);
+    return;
   } else {
     menuCamera(dt);
     updateFx(dt);

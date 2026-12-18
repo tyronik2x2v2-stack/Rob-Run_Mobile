@@ -1,5 +1,5 @@
 // Breach Point — service worker: офлайн-кэш игры
-const VERSION = 'bp-v6.9.0';
+const VERSION = 'bp-v7.0.0';
 const CORE = [
   './',
   './index.html',
@@ -76,7 +76,37 @@ const CORE = [
   './assets/fps/surfaces/timber.jpg',
   './assets/fps/surv/Textures/colormap.png',
   './assets/fps/surv/barrel.glb',
-  './assets/fps/surv/crate.glb'
+  './assets/fps/surv/crate.glb',
+  './js/sim.core.js',
+  './js/sim.match.js',
+  './js/hq.js',
+  './js/queue.js',
+  './js/cases.js',
+  './assets/fps/tower-view.jpg',
+  './assets/fps/metro-view.jpg',
+  './assets/fps/hq/column_1.glb',
+  './assets/fps/hq/column_slim.glb',
+  './assets/fps/hq/details_arrow.glb',
+  './assets/fps/hq/details_hexagon.glb',
+  './assets/fps/hq/floor_tile_basic.glb',
+  './assets/fps/hq/floor_tile_basic_2.glb',
+  './assets/fps/hq/floor_tile_side.glb',
+  './assets/fps/hq/long_window_wall_side_a.glb',
+  './assets/fps/hq/props_base.glb',
+  './assets/fps/hq/props_capsule.glb',
+  './assets/fps/hq/props_computer.glb',
+  './assets/fps/hq/props_computer_small.glb',
+  './assets/fps/hq/props_container_full.glb',
+  './assets/fps/hq/props_crate.glb',
+  './assets/fps/hq/props_crate_long.glb',
+  './assets/fps/hq/props_shelf_tall.glb',
+  './assets/fps/hq/props_teleporter_1.glb',
+  './assets/fps/hq/props_vessel_tall.glb',
+  './assets/fps/hq/roof_tile_light.glb',
+  './assets/fps/hq/three_windows_wall_side_a.glb',
+  './assets/fps/hq/wall_1.glb',
+  './assets/fps/hq/wall_2.glb',
+  './assets/fps/hq/wall_5.glb'
 ];
 
 // Download every file into the new version's cache. An incomplete install
