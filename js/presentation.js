@@ -12,7 +12,9 @@ const equipment = (() => {
     sunset: ['#331437','#88204b','#fb5035','#ffd487'],
     ember: ['#182533', '#384959', '#e25718', '#ffb444'],
     ice: ['#14213e', '#32539f', '#11c9ce', '#abffff'],
-    graphite: ['#181d23', '#323a44', '#4b5662', '#a8b7c3']
+    graphite: ['#181d23', '#323a44', '#4b5662', '#a8b7c3'],
+    aurora: ['#123028', '#1d3b34', '#4ee6a8', '#b8ffe4'],
+    gold: ['#241c0d', '#3b2f16', '#e8b64c', '#ffe9b0']
   };
   const maps = new Map(), projections = new WeakMap();
   function pattern(id) {
