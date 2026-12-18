@@ -359,7 +359,8 @@ input.field:focus{border-color:#f59e0b}
   <header>
     <div class="wordmark"><i></i>BREACH <b>POINT</b></div>
     <nav aria-label="Главное меню">
-      <button data-page="play">Играть</button>
+      <button data-page="home" class="navHome" aria-label="Лобби"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 11l9-7 9 7M5 9.5V20h5v-6h4v6h5V9.5"/></svg></button>
+      <button data-page="play" class="navPlay" id="navPlay">Играть</button>
       <button data-page="locker">Инвентарь</button>
       <button data-page="shop" id="btnMarket">Магазин</button>
       <button data-page="cases" id="btnCases">Кейсы</button>
@@ -370,23 +371,14 @@ input.field:focus{border-color:#f59e0b}
   </header>
   <div id="hqTags" aria-hidden="true"></div>
   <div id="playPage">
-    <div id="matchOptions">
+    <div id="homeSide">
       <div id="profile">
         <div id="lvl"><span id="lvlNum">1</span><small>УР.</small></div>
         <div><div class="nm"><span id="accNick"></span><b id="rankBadge" class="rankBadge">1 000</b></div><div class="st" id="accStats"></div><div class="xp"><i id="xpBar"></i></div></div>
         <button id="btnLogout">Войти</button>
       </div>
-      <div class="queue"><button data-mode="net">Онлайн</button><button data-mode="solo">Тренировка с ботами</button></div>
-      <div class="kicker">КАРТА <span id="mapSub"></span></div>
-      <div id="mapPick"></div>
-      <div class="kicker">КОМАНДА</div>
-      <div id="teamPick"><button data-team="t">Налётчики</button><button data-team="auto">Авто</button><button data-team="ct">Спецназ</button></div>
-      <div class="launch">
-        <button class="gold" id="btnNet">Быстрая игра · с ботами</button>
-        <button class="gold" id="btnRanked">Рейтинговый матч · 10 игроков</button>
-        <select id="level" aria-label="Уровень ботов"><option value="easy">Новичок</option><option value="normal">Обычный</option><option value="hard">Эксперт</option></select><select id="teamSize" aria-label="Размер матча с ботами"><option value="1">1 × 1</option><option value="2">2 × 2</option><option value="3">3 × 3</option><option value="4">4 × 4</option><option value="5" selected>5 × 5</option></select>
-        <button class="gold" id="btnSolo">Начать тренировку</button>
-      </div>
+      <button id="homeMode" class="homeMode"><small>ВЫБРАННЫЙ РЕЖИМ</small><b id="homeModeName"></b><span id="homeModeSub"></span><em>Изменить ›</em></button>
+      <button class="gold" id="homeGo">Найти матч</button>
       <div id="netStatus" role="status"></div>
     </div>
     <div id="operatorStage">
@@ -396,6 +388,27 @@ input.field:focus{border-color:#f59e0b}
         <button id="opNext" aria-label="Следующий облик">›</button>
       </div>
     </div>
+  </div>
+  <div id="playPanel" class="hidden">
+    <div class="ppTop"><div class="kicker">ИГРАТЬ  /  <span>ВЫБЕРИ РЕЖИМ</span></div></div>
+    <div class="queue ppModes">
+      <button data-mode="solo"><i>🤖</i><b>Тренировка с ботами</b><span>Офлайн · 1×1 … 5×5 · без интернета</span><em class="ok">Доступно</em></button>
+      <button data-mode="net"><i>👥</i><b>Онлайн с друзьями</b><span>Быстрый матч по карте, комната по коду · боты занимают свободные места</span><em class="ok">Без сервера</em></button>
+      <button data-mode="ranked"><i>🏆</i><b>Рейтинговый 5×5</b><span>Матч на выделенном сервере · ELO и таблица лидеров</span><em id="ppRankedState">Проверка…</em></button>
+    </div>
+    <div class="ppBody">
+      <div class="ppMaps"><div class="kicker">КАРТА <span id="mapSub"></span></div><div id="mapPick"></div></div>
+      <div class="ppOpts">
+        <div class="kicker">КОМАНДА</div>
+        <div id="teamPick"><button data-team="t">Налётчики</button><button data-team="auto">Авто</button><button data-team="ct">Спецназ</button></div>
+        <div class="ppSolo"><div class="kicker">РАЗМЕР И СЛОЖНОСТЬ</div>
+          <div class="ppRow"><select id="teamSize" aria-label="Размер матча с ботами"><option value="1">1 × 1</option><option value="2">2 × 2</option><option value="3">3 × 3</option><option value="4">4 × 4</option><option value="5" selected>5 × 5</option></select><select id="level" aria-label="Уровень ботов"><option value="easy">Новичок</option><option value="normal">Обычный</option><option value="hard">Эксперт</option></select></div></div>
+        <p class="ppNet">Откроется окно сети: «Быстрый матч» соединяет с игроками на этой карте напрямую, «Комната для друзей» даёт код приглашения. Сервер не нужен.</p>
+        <div class="ppRanked"><p id="ppServerText"></p><button id="ppServer">Настроить сервер</button></div>
+      </div>
+    </div>
+    <div class="ppFoot"><button id="ppBack">‹ В лобби</button><button class="gold" id="ppGo">Найти матч</button></div>
+    <div class="hidden"><button id="btnNet"></button><button id="btnRanked"></button><button id="btnSolo"></button></div>
   </div>
   <div id="storePage" class="hidden">
     <div id="inspect">
@@ -423,7 +436,7 @@ input.field:focus{border-color:#f59e0b}
     <div id="caseRoll" class="hidden"><div id="caseWindow"><div id="caseStrip"></div><i class="caseMarker"></i></div></div>
     <div id="caseResult" class="hidden"><div class="casePrizeCard"><small id="casePrizeTier"></small><div id="casePrize"></div><b id="casePrizeName"></b><span id="casePrizeNote"></span><div class="caseActions"><button id="caseEquip" class="gold">Применить</button><button id="caseAgain">Ещё кейс</button><button id="caseDone">Готово</button></div></div></div>
   </div>
-  <footer><button id="btnHelp">Помощь</button><button id="menuServer">Игровой сервер</button><button id="updateCheck">Обновления · <span id="verLabel">v7.0.0</span></button></footer>
+  <footer><button id="btnHelp">Помощь</button><button id="menuServer">Игровой сервер</button><button id="updateCheck">Обновления · <span id="verLabel">v7.1.0</span></button></footer>
 </div>
 
 <div id="mmBar" class="hidden" role="status"><i class="mmSpin"></i><div><b id="mmTitle"></b><small id="mmSub"></small></div><span id="mmTime">0:00</span><button id="mmCancel" aria-label="Отменить поиск">✕</button></div>

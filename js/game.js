@@ -513,7 +513,7 @@ function makeBombMesh() {
 }
 
 /* ---------- Автообновление ---------- */
-const APP_VERSION = '7.0.0';
+const APP_VERSION = '7.1.0';
 const GH_REPO = 'tyronik2x2v2-stack/Rob-Run_Mobile';
 const RELEASES_API = 'https://api.github.com/repos/' + GH_REPO + '/releases?per_page=15';
 const UPD = { busy: false, ready: null, lastCheck: 0, version: '', progress: 0, registration: null };
@@ -688,7 +688,7 @@ function setupAutoUpdate() {
 
 /* ---------- Онлайн-сервер ---------- */
 const DEFAULT_SERVER = '';
-const REMOTE_SERVER_CFG = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/Rob-Run_Mobile/release/breach-point-6.6.0/server.json';
+const REMOTE_SERVER_CFG = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/Rob-Run_Mobile/main/server.json';
 const SERVER_KEY = 'bp_server';
 const SERVER_QUERY = new URLSearchParams(location.search).get('server');
 
@@ -817,6 +817,7 @@ function setupServerSettings() {
     updateAuthScope();
     $('netStatus').textContent = '';
     $('authErr').textContent = '';
+    hub.checkServer?.();
   };
 }
 
@@ -2346,7 +2347,7 @@ function showMenu() {
   if (hq.ready()) hq.enter();
   else if (showcase.group) showcase.group.visible = true; else buildShowcase();
   applyAccount();
-  hub.open("play");
+  hub.open("home");
 }
 function info(title, html) {
   $('infoTitle').textContent = title;
@@ -2367,6 +2368,7 @@ function selectMap(id, quiet) {
   document.querySelectorAll('#mapPick button').forEach((b) => b.classList.toggle('sel', b.dataset.map === id));
   $('mapSub').textContent = '5 × 5   /   ' + SIM.MAPS[id].name.toUpperCase();
   if (!G.running) { buildMap(id); buildShowcase(); }
+  hub.summary?.();
 }
 function setupMenu() {
   document.querySelectorAll('#teamPick button').forEach((b) => {

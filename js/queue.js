@@ -28,10 +28,11 @@ const matchQueue = (() => {
       started = performance.now();
       clearInterval(timer); timer = setInterval(clock, 250); clock();
       $('mmBar').classList.remove('hidden');
+      $('menu').classList.add('searching');
     }
     $('mmCancel').classList.toggle('hidden', !cancel);
   }
-  function hideBanner() { $('mmBar').classList.add('hidden'); clearInterval(timer); timer = 0; onCancel = null; }
+  function hideBanner() { $('menu').classList.remove('searching'); $('mmBar').classList.add('hidden'); clearInterval(timer); timer = 0; onCancel = null; }
   function idle() { clear(); hideBanner(); $('mmFound').classList.add('hidden'); state = 'idle'; }
 
   // Training: short search, accept card, then loading.

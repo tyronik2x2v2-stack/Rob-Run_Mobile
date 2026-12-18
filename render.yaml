@@ -1,23 +1,20 @@
-# Public, always-on Breach Point server. A single instance owns all live rooms.
+# Free Render Blueprint for the Breach Point server (accounts, rating, ranked 5x5).
+# Render → New → Blueprint → this repository → Apply. Set OWNER_PASSWORD when asked.
+# The free instance sleeps after 15 minutes without players and wakes in up to a minute.
+# Its disk is temporary: add DATABASE_URL (free PostgreSQL, e.g. neon.tech) to keep accounts.
 services:
   - type: web
-    name: breach-point-public
+    name: breach-point-server
     runtime: node
-    branch: server/public-matchmaking-6.7.0
-    plan: starter
+    plan: free
+    branch: main
     region: frankfurt
     buildCommand: npm ci --omit=dev
     startCommand: node server.js
     healthCheckPath: /api/health
-    disk:
-      name: breach-point-data
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
       - key: NODE_VERSION
         value: "22"
-      - key: DATA_DIR
-        value: /var/data
       - key: SESSION_SECRET
         generateValue: true
       - key: OWNER_PASSWORD

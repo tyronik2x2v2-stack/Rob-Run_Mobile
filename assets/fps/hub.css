@@ -234,3 +234,55 @@
  #menu #hqTags .hqTag[data-kind=invite] span{display:none}
 }
 #menu #hqTags .hqTag[data-outer=true] span{display:none}
+/* ---- 7.1: лобби и экран «Играть» ---- */
+#menu nav .navHome{padding:0 1.1vw}
+#menu nav .navHome svg{width:clamp(18px,2vw,24px);display:block}
+#menu nav .navPlay{color:#151c24;background:linear-gradient(110deg,#ffcb5c,#ff992e);margin:0 .6vw;padding:0 2.2vw;letter-spacing:.08em;clip-path:polygon(8% 0,100% 0,92% 100%,0 100%)}
+#menu nav .navPlay[aria-pressed=true]{color:#151c24;background:linear-gradient(110deg,#fff1c4,#ffbf55);box-shadow:none}
+#homeSide{width:clamp(280px,33vw,440px);margin-left:var(--edge);padding:var(--gap) 2px;display:flex;flex-direction:column;justify-content:flex-end;gap:var(--gap);overflow:auto;padding-bottom:4vh}
+#homeSide>*{flex-shrink:0}
+#menu #homeSide #profile{border-bottom:0;background:#0a1420c4;padding:10px 12px;border:1px solid #ffffff1f}
+#menu .homeMode{display:grid;grid-template-columns:1fr auto;text-align:left;gap:2px 10px;padding:10px 12px;background:#0a1420d9;border:1px solid #ffffff26;text-transform:none}
+.homeMode small{grid-column:1/-1;font:800 10px system-ui;letter-spacing:.18em;color:#bed0e0}
+.homeMode b{font:700 clamp(17px,3.4vh,26px) var(--condensed);text-transform:uppercase;color:#fff}
+.homeMode span{grid-column:1;font:600 clamp(10px,1.7vh,13px) system-ui;color:#9fb3c8}
+.homeMode em{grid-column:2;grid-row:2/4;align-self:center;font:700 13px var(--condensed);font-style:normal;color:var(--gold);text-transform:uppercase}
+#menu #homeGo{font-size:calc(var(--type)*1.35);padding:.5em}
+#menu #homeGo:after,#menu #ppGo:after{content:'  ▶';font-size:.7em}
+#playPanel{position:relative;z-index:2;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:var(--gap);padding:2.2vh var(--edge) 2vh;min-height:0;
+  background:linear-gradient(180deg,#07101bf2,#07101be6 60%,#07101bf5)}
+#playPanel.hidden{display:none}
+.ppTop .kicker span{float:none;color:var(--gold)}
+#menu .ppModes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#menu .ppModes button{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;text-transform:none;padding:10px 12px 12px;min-height:clamp(64px,17vh,140px);
+  background:linear-gradient(160deg,#1a2b3f,#0f1a27);border:1px solid #ffffff22;flex:none}
+#menu .ppModes button[aria-pressed=true]{border-color:var(--gold);background:linear-gradient(160deg,#4a3518,#1a1a17);box-shadow:inset 0 -3px var(--gold),0 0 22px #ffb63733;color:inherit}
+.ppModes i{font-style:normal;font-size:clamp(18px,4vh,30px);line-height:1}
+.ppModes b{font:700 clamp(15px,2.9vh,24px) var(--condensed);text-transform:uppercase;color:#fff}
+.ppModes span{font:500 clamp(10px,1.7vh,13px) system-ui;color:#a9bccf;line-height:1.3}
+.ppModes em{position:absolute;right:8px;top:8px;font:800 10px system-ui;font-style:normal;letter-spacing:.06em;padding:2px 6px;background:#ffffff1c;color:#c9d6e2;text-transform:uppercase}
+.ppModes em.ok{background:#3ee08a2e;color:#7ff0b4}
+.ppModes em.off{background:#ff4d4d2e;color:#ff9b9b}
+.ppBody{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:3vw;min-height:0}
+.ppMaps,.ppOpts{display:flex;flex-direction:column;gap:var(--gap);min-height:0;overflow:auto;touch-action:pan-y;scrollbar-width:thin}
+#menu #mapPick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#menu #mapPick button{position:relative;height:clamp(52px,15vh,120px)}
+.ppRow{display:flex;gap:6px}
+.ppRow select{flex:1}
+.ppOpts p{margin:0;font:500 clamp(11px,1.8vh,14px)/1.4 system-ui;color:#b6c8d9}
+#menu[data-mode=solo] :is(.ppNet,.ppRanked),#menu[data-mode=net] :is(.ppSolo,.ppRanked),#menu[data-mode=ranked] :is(.ppSolo,.ppNet){display:none}
+#menu #ppServer{border:1px solid #ffffff3a;padding:.4em .8em;margin-top:8px;background:#17283bda;font-size:calc(var(--type)*.8)}
+.ppFoot{display:flex;justify-content:space-between;align-items:center;gap:10px}
+#menu #ppBack{font-size:calc(var(--type)*.85);color:#c4d2e0;padding:.4em .8em}
+#menu #ppGo{flex:0 1 clamp(200px,30vw,380px);font-size:calc(var(--type)*1.35);padding:.45em}
+@media(max-height:510px){
+ #menu .ppModes button{min-height:0;padding:6px 8px 7px}
+ .ppModes span{display:none}
+ .ppModes i{display:none}
+ #menu #mapPick button{height:17vh}
+ #playPanel{padding-top:1.4vh}
+ #homeSide{padding-bottom:2vh}
+}
+@media(max-width:740px){#menu nav .navPlay{padding:0 3vw}}
+#menu #homeGo{flex:none}
+#menu.searching :is(#homeGo,#ppGo){pointer-events:none;filter:grayscale(.7) brightness(.75)}

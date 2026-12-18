@@ -3,10 +3,10 @@
 // The game loads the hub before its model library is ready. WebGL is only
 // needed here when a player first opens the collection.
 const hub = (() => {
-  let page='play', selected, model=0, yaw=0, pitch=0, holding=false;
+  let page='home', selected, model=0, yaw=0, pitch=0, holding=false;
   let gl, scene, camera, pivot, drift=0;
   const models=['falcon','storm','hawk','hornet','ram','p9','magnum'];
-  const active=()=>page!=='play';
+  const active=()=>page==='locker'||page==='shop'||page==='cases';
   const item=()=>collection.skins.find(([id])=>id===selected);
   function drag(node, rotate) {
     let x,y,pointer;
@@ -37,11 +37,20 @@ const hub = (() => {
     function mode(value){
       $('menu').dataset.mode=value;
       document.querySelectorAll('.queue button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===value));
+      summary();
     }
-    mode(localStorage.getItem('bp_queue')==='solo'?'solo':'net');
+    const saved=localStorage.getItem('bp_queue');
+    mode(['solo','net','ranked'].includes(saved)?saved:'solo');
     document.querySelectorAll('.queue button').forEach(b=>b.onclick=()=>{
       mode(b.dataset.mode); localStorage.setItem('bp_queue',b.dataset.mode); sfx.click();
     });
+    $('teamSize').addEventListener('change',summary);
+    $('level').addEventListener('change',summary);
+    $('homeMode').onclick=()=>{sfx.click();open('play');};
+    $('ppBack').onclick=()=>{sfx.click();open('home');};
+    $('ppGo').onclick=$('homeGo').onclick=go;
+    $('ppServer').onclick=()=>$('menuServer').click();
+    checkServer();
     document.querySelectorAll('#menu nav [data-page]').forEach(b=>b.onclick=()=>{sfx.click();open(b.dataset.page);});
     function step(delta){
       model=(model+delta+models.length)%models.length;
@@ -50,13 +59,60 @@ const hub = (() => {
     $('modelPrev').onclick=()=>step(-1);
     $('modelNext').onclick=()=>step(1);
   }
+  // What the lobby's "find match" button will start, by mode.
+  const MODES={
+    solo:{name:'Тренировка с ботами',sub:()=>$('teamSize').value+' × '+$('teamSize').value+' · '+$('level').selectedOptions[0].text},
+    net:{name:'Онлайн с друзьями',sub:()=>'Быстрый матч или комната по коду'},
+    ranked:{name:'Рейтинговый 5×5',sub:()=>server===true?'Выделенный сервер':'Сервер не подключён'}
+  };
+  let server=null;
+  function summary(){
+    const m=MODES[$('menu').dataset.mode]||MODES.solo;
+    $('homeModeName').textContent=m.name;
+    $('homeModeSub').textContent=m.sub()+' · '+SIM.MAPS[G.prefMap||'sand'].name;
+    const ranked=$('menu').dataset.mode==='ranked';
+    $('ppGo').textContent=$('homeGo').textContent=ranked&&server!==true?'Подключить сервер':$('menu').dataset.mode==='net'?'Играть онлайн':'Найти матч';
+  }
+  async function checkServer(){
+    const state=$('ppRankedState'), text=$('ppServerText');
+    server=null; state.className=''; state.textContent='Проверка…';
+    try{
+      await serverReady;
+      const base=apiBase();
+      if(!base) throw Error('none');
+      await verifyServer(base);
+      server=true; state.className='ok'; state.textContent='Сервер онлайн';
+      text.textContent='Подключено: '+base.replace(/^https?:\/\//,'')+'. Нужен аккаунт этого сервера.';
+    }catch(e){
+      server=false; state.className='off'; state.textContent='Нет сервера';
+      text.textContent=e.message==='none'
+        ? 'Выделенный сервер ещё не запущен. Тренировка и «Онлайн с друзьями» работают без него. Чтобы включить рейтинг, запусти сервер (инструкция в README) и укажи его адрес.'
+        : 'Сервер не отвечает: '+e.message+' Бесплатный сервер просыпается до минуты — попробуй ещё раз.';
+    }
+    summary();
+  }
+  function go(){
+    sfx.click(); audio();
+    const m=$('menu').dataset.mode;
+    if(m==='net'){ $('btnNet').click(); return; }
+    if(m==='ranked'){
+      if(server!==true){ $('menuServer').click(); return; }
+      open('home'); $('btnRanked').click(); return;
+    }
+    open('home'); $('btnSolo').click();
+  }
   function open(next){
+    if(next==='play'&&page==='play')next='home';
     page=next;
     document.querySelectorAll('#menu nav [data-page]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.page===page));
-    $('playPage').classList.toggle('hidden',active());
+    $('menu').dataset.page=page;
+    $('playPanel').classList.toggle('hidden',page!=='play');
+    if(page==='play')checkServer();
+    summary();
+    $('playPage').classList.toggle('hidden',page!=='home');
     $('storePage').classList.toggle('hidden',!active() || page==='cases');
     $('casesPage').classList.toggle('hidden',page!=='cases');
-    $('hqTags').classList.toggle('hidden',active());
+    $('hqTags').classList.toggle('hidden',page!=='home');
     $('credits').textContent=collection.credits;
     if (page==='cases') { equipment.remove(pivot); pivot=null; cases.open(); return; }
     if (!active()) { equipment.remove(pivot); pivot=null; return; }
@@ -152,5 +208,5 @@ const hub = (() => {
     else if(price>collection.credits)button('Не хватает '+(price-collection.credits)+' КР',null);
     else button('Купить · '+price+' КР',()=>actions('buy'),true);
   }
-  return {open,init,frame,active,sync};
+  return {open,init,frame,active,sync,summary,checkServer};
 })();
