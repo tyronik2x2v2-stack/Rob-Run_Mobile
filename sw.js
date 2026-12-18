@@ -19,8 +19,6 @@ const CORE = [
   './vendor/profile-kdf.js',
   './js/profiles.js',
   './js/game.js',
-  './js/game2.js',
-  './js/game3.js',
   './js/lobby.js',
   './version.json',
   './icons/icon-180.png',
