@@ -70,7 +70,7 @@ button:active{filter:brightness(1.35)}
 .chat{width:16px;height:12px;border:2px solid currentColor;border-radius:3px;position:relative}
 .chat:after{content:'';position:absolute;bottom:-6px;left:1px;border:3px solid transparent;border-left-color:white}
 .shield{clip-path:polygon(50% 0,95% 16%,90% 68%,50% 100%,10% 68%,5% 16%);width:15px;height:18px;background:#9bdcff}
-#crosshair i{background:#66ffdf;box-shadow:0 0 2px #081727}
+#crosshair i{background:var(--xh,#66ffdf);box-shadow:0 0 2px #081727}
 .cbtn{border:1px solid #f7fbffa1;backdrop-filter:none;background:#07131e69}
 #fireBtn,#fireBtnL{border-color:#ffb34eeb;color:#fff4da;background:#2c160e65;box-shadow:inset 0 0 16px #fc7c2444}
 #fireBtn.on,#fireBtnL.on,.cbtn.sel{background:#fb942baf}
@@ -118,3 +118,19 @@ button:active{filter:brightness(1.35)}
 .rankRow{display:grid;grid-template-columns:30px 1fr 64px 78px;padding:5px;border-bottom:1px solid #ffffff25}
 .rankRow b:last-child{color:#ffb044;text-align:right}
 #infoOv .panel{touch-action:pan-y}
+
+/* --- v6.9.0: выносливость, перезарядка, пинг, FPS, гранаты, цифры урона --- */
+#pingBox{position:absolute;left:calc(12px + env(safe-area-inset-left));top:calc(84px + env(safe-area-inset-top));font:700 12px var(--condensed);letter-spacing:.05em;color:#7fe7a0;background:#0a141ebf;border-radius:3px;padding:3px 7px}
+#pingBox.bad{color:#ff9b8a}
+#fpsBox{position:absolute;left:calc(12px + env(safe-area-inset-left));top:calc(58px + env(safe-area-inset-top));font:700 12px var(--condensed);letter-spacing:.05em;color:#cfe0ea;background:#0a141ebf;border-radius:3px;padding:3px 7px}
+#nadeBox{position:absolute;right:calc(12px + env(safe-area-inset-right));bottom:calc(96px + env(safe-area-inset-bottom));font:700 15px var(--condensed);color:#ffd44d;background:#0a141ec9;border-radius:3px;padding:4px 9px}
+#stamBar{position:absolute;left:50%;bottom:calc(64px + env(safe-area-inset-bottom));width:120px;margin-left:-60px;height:4px;border-radius:2px;background:#0a141eaa;overflow:hidden}
+#stamBar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#4fd6ff,#7fe7a0)}
+#reloadBar{position:absolute;left:50%;top:calc(50% + 46px);width:150px;margin-left:-75px;height:5px;border-radius:3px;background:#0a141eaa;overflow:hidden}
+#reloadBar i{display:block;height:100%;width:0;background:var(--accent)}
+#sprintBtn{width:50px;height:50px;right:calc(130px + env(safe-area-inset-right));bottom:calc(142px + env(safe-area-inset-bottom));font-size:13px;letter-spacing:.04em}
+#sprintBtn.sel{background:#1b334588;border:1px solid #7fe7a0}
+#nadeBtn{width:44px;height:44px;right:calc(196px + env(safe-area-inset-right));bottom:calc(56px + env(safe-area-inset-bottom));font-size:17px}
+.dmgNum{position:absolute;transform:translate(-50%,-50%);font:800 20px var(--condensed);letter-spacing:.05em;color:#ffd44d;text-shadow:0 1px 3px #000c;animation:dmgUp .7s ease-out forwards;pointer-events:none}
+.dmgNum.head{color:#ff8352;font-size:24px}
+@keyframes dmgUp{0%{opacity:0;margin-top:6px}18%{opacity:1}100%{opacity:0;margin-top:-42px}}
