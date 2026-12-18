@@ -51,6 +51,14 @@ const soundDesign = (() => {
       if (id === 'pulse') {
         ring(0, 0.7, 0.064, 130, 1760, 0.034);
         ring(0.019, 0.23, 0.09, 568, 1320, 0.055);
+      } else if (id === 'wasp') {
+        ring(0, 0.5, 0.05, 880, 2600, 0.03);
+        ring(0.012, 0.18, 0.06, 420, 1800, 0.04);
+      } else if (id === 'vulcan') {
+        ring(0, 0.62, 0.09, 96, 900, 0.07);
+        ring(0.03, 0.2, 0.07, 210, 640, 0.09);
+      } else if (id === 'skif') {
+        ring(0.02, 0.3, 0.05, 240, 1180, 0.06);
       }
       // Short reflections, then a diffuse dark tail.
       for (const delay of [0.038, 0.069, 0.126, 0.203]) {
@@ -78,6 +86,23 @@ const soundDesign = (() => {
       clack(0, 0.88, id === 'seat' ? 364 : 1265);
       clack(id === 'seat' ? 0.035 : 0.086, 0.89, 675);
       wash(0.003, 0.74, 0.03, 140, 3200);
+    } else if (id === 'nadeboom') {
+      // Низкий раскат, глубже обычного заряда.
+      const n = this.hz * 0.6;
+      const out = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const t = i / this.hz, k = 1 - t / 0.6;
+        out[i] = (Math.random() * 2 - 1) * Math.pow(k, 2.4) * Math.sin(t * 34) * 0.92 + Math.sin(t * 52) * Math.pow(k, 3) * 0.3;
+      }
+      return out;
+    } else if (id === 'pin') {
+      const n = this.hz * 0.09;
+      const out = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const t = i / this.hz, k = 1 - t / 0.09;
+        out[i] = Math.sin(t * 2200 * Math.PI) * k * k * 0.4;
+      }
+      return out;
     } else if (id === 'boom' || id === 'hurt') {
       const d = id === 'boom' ? 0.33 : 0.049;
       wash(0, 2, d, 25, 690);
@@ -208,6 +233,8 @@ const sfx = (() => {
     reload: (id, w) => play(id, 0.41, null, null, 0, w.slot === 2 ? 1.15 : 0.93),
     hit: () => play('hit', 0.34), head: () => play('head', 0.49),
     hurt: () => play('hurt', 0.4), boom: () => play('boom', 0.88),
+    nadeBoom: (x, z) => play('nadeboom', 0.82, x, z, 62),
+    nadePin: (x, z) => play('pin', 0.3, x, z, 18),
     beep: v => play('1780', 0.45 * Math.max(0.25, v)),
     buy: () => cue(880, 1320), win: () => cue(523, 784, 988, 1175),
     lose: () => cue(392, 330, 247), start: () => cue(523, 784),
