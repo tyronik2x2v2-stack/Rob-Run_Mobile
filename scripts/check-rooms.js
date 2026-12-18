@@ -29,9 +29,17 @@ for (const map of sim.MAP_IDS) {
   assert.equal(player(10),null);
   assert.equal(last(10,'full').type,'full');
   for(let i=0;i<130;i++) room.tick();
+  const before=last(0,'s').pl.find(p=>p[0]===two);
   room.input(two,{type:'in',x:1,y:0,z:2,ya:1,pi:0,dt:.05});
   room.tick();
-  assert.equal(last(0,'s').pl.find(p=>p[0]===two)[1],1);
+  const after=last(0,'s').pl.find(p=>p[0]===two);
+  const step=Math.hypot(after[1]-before[1],after[3]-before[3]);
+  const dBefore=Math.hypot(before[1]-1,before[3]-2);
+  const dAfter=Math.hypot(after[1]-1,after[3]-2);
+  assert.ok(after[6]&1,'player two must stay alive');
+  assert.ok(step>0.1,'server must move the player toward the requested point');
+  assert.ok(step<=sim.RULES.walk*1.2*0.2+0.06,'server must clamp the per-tick step');
+  assert.ok(dAfter<dBefore,'movement must approach the requested point');
   room.leave(two);room.tick();
   assert.equal(room.count(),9);
   assert(!last(0,'s').pl.some(p=>p[0]===two));
