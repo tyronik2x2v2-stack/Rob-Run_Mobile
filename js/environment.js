@@ -119,12 +119,21 @@ const district = (() => {
   function light(theme) {
     const port = theme.deco === 'port';
     const town = theme.deco === 'town';
+    const tower = theme.deco === 'tower';
+    const metro = theme.deco === 'metro';
     scene.background = new THREE.Color(theme.sky).convertSRGBToLinear();
-    scene.fog = new THREE.FogExp2(new THREE.Color(theme.fog).convertSRGBToLinear(), port ? 0.0095 : 0.008);
-    if (dome) dome.material.uniforms.tint.value.setHex(port ? 0xe9f3ff : 0xfffaff);
-    sun.position.set(town ? -47 : 40, port ? 44 : 52, town ? -26 : -38);
-    sun.color.setHex(port ? 0xfff1de : 0xffe6c6);
-    sun.intensity = port ? 2.45 : 2.8;
+    scene.fog = new THREE.FogExp2(new THREE.Color(theme.fog).convertSRGBToLinear(),
+      port ? 0.0095 : metro ? 0.013 : 0.008);
+    if (dome) dome.material.uniforms.tint.value.setHex(port ? 0xe9f3ff : metro ? 0x2a3242 : 0xfffaff);
+    if (metro) {
+      sun.position.set(24, 40, -20);
+      sun.color.setHex(0xdfe8ff);
+      sun.intensity = 1.25;
+    } else {
+      sun.position.set(town ? -47 : 40, tower ? 46 : port ? 44 : 52, town ? -26 : -38);
+      sun.color.setHex(port ? 0xfff1de : metro ? 0xdfe8ff : 0xffe6c6);
+      sun.intensity = port ? 2.45 : 2.8;
+    }
     renderer.shadowMap.needsUpdate = true;
   }
 
@@ -155,6 +164,8 @@ const district = (() => {
   function addDetails(map, root) {
     const town = map.theme.deco === 'town';
     const port = map.theme.deco === 'port';
+    const tower = map.theme.deco === 'tower';
+    const metro = map.theme.deco === 'metro';
     const steel = 0x36434c, dark = 0x18202a, trim = town ? 0xeee0ba : 0x9aa3a3;
     const unit = new THREE.BoxGeometry();
     const cubes = [];
@@ -182,7 +193,7 @@ const district = (() => {
               detail(span / 2, i + 1.3, 0.05, 2.56, 0.045, dark);
             } else {
               detail(0.64, i + 2.08, 0.68, 0.25, 0.036, 0xf0dec0);
-              detail(0.64, i + 1.85, 0.68, 0.05, 0.036, 0xe19535);
+              detail(0.64, i + 1.85, 0.68, 0.68, 0.036, 0xe19535);
             }
           }
           continue;
@@ -292,7 +303,7 @@ const district = (() => {
       }
     }
     // Painted lane markers and overhead utility lines never change collision bounds.
-    if (!town) {
+    if (!town && !metro && !tower) {
       for (const side of [-1, 1]) {
         for (const z of [-1, 1]) {
           const x = side * (port ? 33 : 31);
@@ -301,13 +312,42 @@ const district = (() => {
         }
       }
     }
-    const cable = new THREE.MeshBasicMaterial({ color: 0x171c23 });
-    for (const x of town ? [-8, 8] : [-23, 12]) {
-      for (const shift of [0, 0.4]) {
+    if (tower) {
+      // Красные маячки на углах технического блока и мачты антенны
+      const beacon = new THREE.MeshBasicMaterial({ color: 0xff5a3c });
+      for (const [bx, bz] of [[-6, -4.5], [6, -4.5], [-6, 4.5], [6, 4.5]]) {
+        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 3.2, 6), new THREE.MeshLambertMaterial({ color: 0x2b3138 }));
+        mast.position.set(bx, 10.6, bz);
+        root.add(mast);
+        const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), beacon);
+        lamp.position.set(bx, 12.3, bz);
+        root.add(lamp);
+      }
+    }
+    if (metro) {
+      // Потолочные светильники над платформой
+      const lampMat = new THREE.MeshBasicMaterial({ color: 0xf2f6ff });
+      const caseMat = new THREE.MeshLambertMaterial({ color: 0x2c333b });
+      for (const lx of [-15.5, -4, 4, 15.5]) for (const lz of [-10.5, 10.5]) {
+        root.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.14, 0.5), lampMat), { position: new THREE.Vector3(lx, 5.6, lz) }));
+        root.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.22, 0.8), caseMat), { position: new THREE.Vector3(lx, 5.78, lz) }));
+      }
+      const cable = new THREE.MeshBasicMaterial({ color: 0x171c23 });
+      for (const cx of [-15, 15]) {
         const path = new THREE.QuadraticBezierCurve3(
-          new THREE.Vector3(x, 7.8, -map.d), new THREE.Vector3(x + shift, 2.3 + shift * 3, 0),
-          new THREE.Vector3(x + 0.5, 7.8, map.d));
-        root.add(new THREE.Mesh(new THREE.TubeGeometry(path, 24, 0.031, 4), cable));
+          new THREE.Vector3(cx, 5.4, -map.d / 2), new THREE.Vector3(cx + 0.6, 4.2, 0),
+          new THREE.Vector3(cx, 5.4, map.d / 2));
+        root.add(new THREE.Mesh(new THREE.TubeGeometry(path, 20, 0.03, 4), cable));
+      }
+    } else if (!town) {
+      const cable = new THREE.MeshBasicMaterial({ color: 0x171c23 });
+      for (const x of [-23, 12]) {
+        for (const shift of [0, 0.4]) {
+          const path = new THREE.QuadraticBezierCurve3(
+            new THREE.Vector3(x, 7.8, -map.d), new THREE.Vector3(x + shift, 2.3 + shift * 3, 0),
+            new THREE.Vector3(x + 0.5, 7.8, map.d));
+          root.add(new THREE.Mesh(new THREE.TubeGeometry(path, 24, 0.031, 4), cable));
+        }
       }
     }
     const mesh = new THREE.InstancedMesh(unit, new THREE.MeshLambertMaterial(), cubes.length);
